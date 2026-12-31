@@ -1,8 +1,6 @@
 /**
- * ============================================================================
- * RESILIENT AI ROUTER, TRUE SSE STREAMING, SMART CACHE & MULTIMODAL PIPELINES
+ * Resilient AI Router, True SSE Streaming, Smart Cache & Multimodal Pipelines
  * Copyright (c) 2026 Yasser Abbas Haroon. All Rights Reserved.
- * ============================================================================
  */
 
 import { GATEWAY_CONFIG, MEDIA_MODELS } from '../config/models.js';

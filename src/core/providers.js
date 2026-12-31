@@ -1,8 +1,6 @@
 /**
- * ============================================================================
  * MULTI-PROVIDER ADAPTERS (TEXT LLMs, FLUX IMAGES, LTX-VIDEO, GEMINI TTS)
  * Copyright (c) 2026 Yasser Abbas Haroon. All Rights Reserved.
- * ============================================================================
  * Unified execution layer with strict per-call AbortController timeouts,
  * error classification (429 daily vs 429 RPM vs 401 vs 5xx vs timeout),
  * and normalized response contracts.

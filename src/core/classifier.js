@@ -1,8 +1,6 @@
 /**
- * ============================================================================
- * BILINGUAL (ARABIC + ENGLISH) TASK CLASSIFIER & MODEL RANKING ENGINE
+ * Bilingual (Arabic + English) Task Classifier & Model Ranking Engine
  * Copyright (c) 2026 Yasser Abbas Haroon. All Rights Reserved.
- * ============================================================================
  * Classifies incoming prompts into: image | video | code | document | chat
  * Extracts Arabic text overlay hints for FLUX images & voiceover hints for LTX-Video.
  * Dynamically ranks available text models by task affinity, quota headroom,

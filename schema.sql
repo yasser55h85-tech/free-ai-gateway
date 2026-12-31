@@ -1,11 +1,8 @@
--- ============================================================================
 -- Free AI Gateway v2.0 — Enterprise Multi-Tenant Cloudflare D1 (SQLite) Schema
 -- Copyright (c) 2026 Yasser Abbas Haroon. All Rights Reserved.
--- ============================================================================
 -- Copy & paste into Cloudflare Dashboard -> D1 -> Console -> Execute
 -- Or run: npx wrangler d1 execute free-ai-db --remote --file=./schema.sql
 -- Note: The Worker also self-bootstraps these tables automatically on first run.
--- ============================================================================
 
 -- 1. Users (Multi-Tenant Accounts with Role & Per-User Daily Quotas)
 CREATE TABLE IF NOT EXISTS users (

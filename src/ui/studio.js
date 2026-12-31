@@ -1,8 +1,6 @@
 /**
- * ============================================================================
  * FREE AI GATEWAY v2.0 — ENTERPRISE ARABIC RTL WEB STUDIO & ADMIN CONSOLE
  * Copyright (c) 2026 Yasser Abbas Haroon. All Rights Reserved.
- * ============================================================================
  * Zero localStorage secrets (HttpOnly Secure Cookies), HMAC Signed Media URLs,
  * True Token-by-Token SSE Streaming, Vision + Document Attachments, AES-GCM
  * BYOK Vault, Personal OpenAI Keys (fag_sk_*), Admin Control Panel, and PWA.

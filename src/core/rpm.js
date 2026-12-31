@@ -1,7 +1,5 @@
 /**
- * ============================================================================
- * SLIDING-WINDOW RPM GUARD & AUTH BRUTE-FORCE PROTECTOR
- * ============================================================================
+ * Sliding-Window RPM Guard & Auth Brute-Force Protector
  * Copyright (c) 2026 Yasser Abbas Haroon. All Rights Reserved.
  *
  * 1. Proactive RPM Guard: Tracks per-model request timestamps over a 60-second

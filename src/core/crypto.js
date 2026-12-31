@@ -1,8 +1,6 @@
 /**
- * ============================================================================
- * ENTERPRISE CRYPTOGRAPHY CORE (PURE WEB CRYPTO API)
+ * Enterprise Cryptography Core (Pure Web Crypto API)
  * Copyright (c) 2026 Yasser Abbas Haroon. All Rights Reserved.
- * ============================================================================
  * - PBKDF2-SHA256 (100,000 iterations, random 16-byte salt) password hashing
  * - AES-256-GCM authenticated encryption for per-user BYOK provider keys
  * - HMAC-SHA256 short-lived signed URLs for R2 media (zero token in URLs)

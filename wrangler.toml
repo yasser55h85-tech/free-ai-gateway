@@ -1,7 +1,5 @@
-# ============================================================================
 # Free AI Gateway v2.0 — Enterprise Multi-Tenant Cloudflare Workers Config
 # Copyright (c) 2026 Yasser Abbas Haroon. All Rights Reserved.
-# ============================================================================
 name = "free-ai-gateway"
 main = "dist/worker.js"
 compatibility_date = "2026-12-01"
@@ -26,7 +24,6 @@ bucket_name = "free-ai-media"
 [observability]
 enabled = true
 
-# ============================================================================
 # Secrets (Set via Cloudflare Dashboard -> Settings -> Variables and secrets):
 #   GATEWAY_KEY           (Required) Master Owner Admin password & signing fallback
 #   ENCRYPTION_KEY        (Recommended) Dedicated 32+ char secret for AES-256-GCM BYOK vault & HMAC URLs
@@ -40,4 +37,3 @@ enabled = true
 #   TURNSTILE_SITE_KEY    (Optional) Cloudflare Turnstile public site key for signup/login anti-bot
 #   TURNSTILE_SECRET_KEY  (Optional) Cloudflare Turnstile secret key
 #   ALLOW_PUBLIC_SIGNUP   (Optional) "true" (default) or "false" to make invite/admin-only
-# ============================================================================

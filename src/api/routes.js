@@ -1,8 +1,6 @@
 /**
- * ============================================================================
- * ENTERPRISE MULTI-TENANT HTTP, STREAMING, ADMIN, BYOK & PWA ROUTER
+ * Enterprise Multi-Tenant HTTP, Streaming, Admin, BYOK & PWA Router
  * Copyright (c) 2026 Yasser Abbas Haroon. All Rights Reserved.
- * ============================================================================
  */
 
 import {
@@ -81,9 +79,7 @@ export async function handleRequest(request, env, ctx) {
   const media = createMediaStore(env);
   const signingSecret = getMasterSigningSecret(env);
 
-  // ==========================================================================
   // 1. PUBLIC STUDIO HTML, REAL PNG/SVG PWA ICONS, WINDOWS INSTALLER & SW
-  // ==========================================================================
 
   if (method === 'GET' && (path === '/apple-touch-icon.png' || path === '/icon-192.png' || path === '/icon-512.png')) {
     const b64 =
@@ -126,10 +122,10 @@ export async function handleRequest(request, env, ctx) {
       '@echo off',
       'chcp 65001 >nul',
       'title Free AI Gateway — Windows Installer (Yasser Abbas Haroon)',
-      'echo ========================================================================',
+      'echo ------------------------------------------------------------------------',
       'echo   Free AI Gateway v2.0 — Windows Desktop App Installer',
       'echo   Copyright (c) 2026 Yasser Abbas Haroon. All Rights Reserved.',
-      'echo ========================================================================',
+      'echo ------------------------------------------------------------------------',
       'echo.',
       `set "APP_URL=${appUrl}"`,
       'set "BROWSER="',
@@ -242,9 +238,7 @@ self.addEventListener('fetch', (e) => {
     );
   }
 
-  // ==========================================================================
   // 2. PUBLIC HEALTH CHECK
-  // ==========================================================================
 
   if (method === 'GET' && path === '/api/health') {
     return jsonResponse(
@@ -279,9 +273,7 @@ self.addEventListener('fetch', (e) => {
     );
   }
 
-  // ==========================================================================
   // 3. HMAC-SHA256 SIGNED MEDIA STREAMING (ZERO API KEY IN URL!)
-  // ==========================================================================
 
   if (method === 'GET' && path.startsWith('/api/media/')) {
     const rawKey = decodeURIComponent(path.slice('/api/media/'.length));
@@ -304,9 +296,7 @@ self.addEventListener('fetch', (e) => {
   // Initialize D1 tables lazily once per isolate
   await db.init();
 
-  // ==========================================================================
   // 4. PUBLIC AUTHENTICATION ENDPOINTS (REGISTER, LOGIN, LOGOUT)
-  // ==========================================================================
 
   const clientIp = getClientIp(request);
 
@@ -434,9 +424,7 @@ self.addEventListener('fetch', (e) => {
     });
   }
 
-  // ==========================================================================
   // 5. AUTHENTICATED MULTI-TENANT BARRIER (COOKIE / fag_sk_* / GATEWAY_KEY)
-  // ==========================================================================
 
   const lockout = checkAuthLockout(clientIp);
   if (lockout.locked) {
@@ -477,9 +465,7 @@ self.addEventListener('fetch', (e) => {
       );
     }
 
-    // ========================================================================
     // 6. USER SELF-SERVICE: PERSONAL OPENAI KEYS (fag_sk_*) & BYOK VAULT
-    // ========================================================================
 
     if (method === 'GET' && path === '/api/user/keys') {
       const keys = await db.listUserApiKeys(currentUser.id);
@@ -521,9 +507,7 @@ self.addEventListener('fetch', (e) => {
       return jsonResponse({ ok: true }, 200, corsHeaders);
     }
 
-    // ========================================================================
     // 7. ADMIN CONTROL PANEL (STRICTLY ROLE === 'admin')
-    // ========================================================================
 
     if (path.startsWith('/api/admin/')) {
       if (currentUser.role !== 'admin') {
@@ -552,9 +536,7 @@ self.addEventListener('fetch', (e) => {
       }
     }
 
-    // ========================================================================
     // 8. MULTIMODAL OPENAI-COMPATIBLE API (/v1/*)
-    // ========================================================================
 
     if (method === 'GET' && path === '/v1/models') {
       const nowSec = Math.floor(Date.now() / 1000);
@@ -792,9 +774,7 @@ self.addEventListener('fetch', (e) => {
       });
     }
 
-    // ========================================================================
     // 9. LIVE STATUS & QUOTA DASHBOARD
-    // ========================================================================
 
     if (method === 'GET' && path === '/api/status') {
       const nowMs = Date.now();
@@ -915,9 +895,7 @@ self.addEventListener('fetch', (e) => {
       return jsonResponse({ ok: true }, 200, corsHeaders);
     }
 
-    // ========================================================================
     // 10. STRICTLY TENANT-ISOLATED PROJECTS CRUD & EXPORT
-    // ========================================================================
 
     if (method === 'GET' && path === '/api/projects') {
       const projects = await db.listProjects(currentUser.id, 80);
@@ -1010,9 +988,7 @@ self.addEventListener('fetch', (e) => {
       }
     }
 
-    // ========================================================================
     // 11. STUDIO UNIFIED CHAT & TRUE LIVE STREAMING (/api/chat & /api/chat/stream)
-    // ========================================================================
 
     if (method === 'POST' && (path === '/api/chat' || path === '/api/chat/stream')) {
       const wantStream = path === '/api/chat/stream';

@@ -1,8 +1,6 @@
 /**
- * ============================================================================
- * CLOUDFLARE R2 MEDIA STORAGE MANAGER (WITH RANGE STREAMING & FALLBACK)
+ * Cloudflare R2 Media Storage Manager (With Range Streaming & Fallback)
  * Copyright (c) 2026 Yasser Abbas Haroon. All Rights Reserved.
- * ============================================================================
  * Stores generated FLUX images, LTX-Video MP4s, and Gemini TTS WAV files in
  * Cloudflare R2 (env.MEDIA binding). Supports HTTP Range requests (206 Partial
  * Content) required for smooth HTML5 <video> and <audio> scrubbing.

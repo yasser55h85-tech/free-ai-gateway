@@ -1,8 +1,6 @@
 /**
- * ============================================================================
- * CLOUDFLARE D1 ENTERPRISE MULTI-TENANT REPOSITORY
+ * Cloudflare D1 Enterprise Multi-Tenant Repository
  * Copyright (c) 2026 Yasser Abbas Haroon. All Rights Reserved.
- * ============================================================================
  * Strictly enforces tenant isolation (user_id on every project/message/key),
  * AES-256-GCM encrypted BYOK vault, per-user daily quotas, global D1 rate limits,
  * smart response caching, and graceful in-memory fallback for local dev/testing.

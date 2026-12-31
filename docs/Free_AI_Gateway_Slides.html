@@ -3,502 +3,460 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>العرض التقديمي التفاعلي — Free AI Gateway v2.0 | Yasser Abbas Haroon</title>
+  <title>العرض التقديمي — Free AI Gateway v2.0 | Yasser Abbas Haroon</title>
   <meta name="author" content="Yasser Abbas Haroon" />
   <meta name="copyright" content="© 2026 Yasser Abbas Haroon. All Rights Reserved." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet" />
-  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
   <style>
     :root {
-      --bg-fallback: #0b111d;
-      --card-fallback: #121b2d;
-      --fg-fallback: #f1f5f9;
-      --muted-fallback: #94a3b8;
-      --border-fallback: rgba(148, 163, 184, 0.2);
-      --brand: #e67e22;
-      --brand-soft: rgba(230, 126, 34, 0.14);
-      --emerald: #10b981;
-      --emerald-soft: rgba(16, 185, 129, 0.14);
+      --bg: #07100e;
+      --surface: #0c1714;
+      --elevated: #11221d;
+      --fg: #eef6f3;
+      --muted: #98b5ab;
+      --border: rgba(148, 179, 168, 0.2);
+      --accent: #10b981;
+      --accent-hover: #34d399;
+      --accent-soft: rgba(16, 185, 129, 0.14);
+      --accent-border: rgba(16, 185, 129, 0.42);
+      --code-bg: #050c0a;
     }
-    * { box-sizing: border-box; }
+    html[data-theme="light"] {
+      --bg: #f5f9f7;
+      --surface: #ffffff;
+      --elevated: #ebf4f0;
+      --fg: #0b1f19;
+      --muted: #46665c;
+      --border: rgba(15, 45, 35, 0.15);
+      --accent: #059669;
+      --accent-hover: #047857;
+      --accent-soft: rgba(5, 150, 105, 0.11);
+      --accent-border: rgba(5, 150, 105, 0.38);
+      --code-bg: #0d1c17;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      margin: 0;
       min-height: 100vh;
+      display: flex;
+      flex-direction: column;
       font-family: 'Cairo', system-ui, -apple-system, sans-serif;
-      background-color: var(--background, var(--bg-fallback));
-      color: var(--foreground, var(--fg-fallback));
-      overflow-x: hidden;
+      background: var(--bg);
+      color: var(--fg);
+      line-height: 1.65;
+      transition: background 0.2s ease, color 0.2s ease;
     }
+    button { font-family: inherit; cursor: pointer; border: none; background: transparent; color: inherit; }
     .mono { font-family: 'IBM Plex Mono', ui-monospace, monospace; direction: ltr; unicode-bidi: embed; }
-    .surface-card {
-      background-color: var(--card, var(--card-fallback));
-      border: 1px solid var(--border, var(--border-fallback));
+
+    header {
+      position: sticky; top: 0; z-index: 30;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
     }
-    .muted-text { color: var(--muted-foreground, var(--muted-fallback)); }
-    .brand-badge {
-      background: var(--brand-soft);
-      color: var(--brand);
-      border: 1px solid rgba(230, 126, 34, 0.35);
+    .progress-track { width: 100%; height: 3px; background: var(--border); }
+    .progress-fill { height: 100%; background: var(--accent); transition: width 0.25s ease; }
+    .header-inner {
+      max-width: 1120px; margin: 0 auto; padding: 12px 20px;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
     }
-    .ok-badge {
-      background: var(--emerald-soft);
-      color: var(--emerald);
-      border: 1px solid rgba(16, 185, 129, 0.35);
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-icon {
+      width: 38px; height: 38px; border-radius: 10px;
+      background: var(--accent-soft); border: 1px solid var(--accent-border);
+      color: var(--accent); font-weight: 700; font-size: 14px;
+      display: grid; place-items: center;
     }
-    .slide { display: none; animation: slideFade 0.28s ease; }
+    .brand-name { font-weight: 800; font-size: 15px; line-height: 1.2; }
+    .brand-sub { font-size: 12px; color: var(--muted); }
+
+    .controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .chip {
+      padding: 4px 12px; border-radius: 999px; font-size: 12px; font-weight: 700;
+      background: var(--elevated); border: 1px solid var(--border);
+    }
+    .badge {
+      display: inline-block; padding: 3px 11px; border-radius: 999px; font-size: 12px; font-weight: 700;
+      background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent-border);
+    }
+    .btn {
+      padding: 6px 14px; border-radius: 9px; font-size: 13px; font-weight: 700;
+      background: var(--elevated); border: 1px solid var(--border);
+      transition: border-color 0.15s ease, transform 0.12s ease;
+    }
+    .btn:hover:not(:disabled) { border-color: var(--accent); }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-primary { background: var(--accent); color: #fff; border-color: transparent; }
+    .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+
+    main {
+      flex: 1; width: 100%; max-width: 1120px; margin: 0 auto; padding: 28px 20px;
+      display: flex; flex-direction: column; justify-content: center;
+    }
+    .slide { display: none; flex-direction: column; gap: 20px; animation: fadeIn 0.24s ease; }
     .slide.active { display: flex; }
-    @keyframes slideFade {
-      from { opacity: 0; transform: translateY(8px); }
-      to { opacity: 1; transform: translateY(0); }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 18px; padding: 24px;
     }
-    .progress-fill {
-      background: var(--brand);
-      transition: width 0.28s ease;
+    .hero-card { padding: 38px 32px; border-radius: 22px; }
+    h1 { font-size: clamp(26px, 4vw, 44px); font-weight: 900; line-height: 1.25; margin: 14px 0 12px; }
+    h2 { font-size: clamp(20px, 2.8vw, 30px); font-weight: 800; line-height: 1.3; margin-top: 6px; }
+    h3 { font-size: 16px; font-weight: 800; margin-bottom: 6px; }
+    .lead { font-size: 16px; color: var(--muted); max-width: 780px; margin-bottom: 24px; }
+    .muted { color: var(--muted); }
+    .accent { color: var(--accent); }
+
+    .grid { display: grid; gap: 14px; }
+    .grid-2 { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+    .grid-3 { grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); }
+    .grid-4 { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+    .grid-5 { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+
+    .stat-box {
+      padding: 16px; border-radius: 14px;
+      background: var(--elevated); border: 1px solid var(--border);
     }
-    .nav-btn {
-      background-color: var(--card, var(--card-fallback));
-      border: 1px solid var(--border, var(--border-fallback));
-      transition: all 0.16s ease;
-    }
-    .nav-btn:hover:not(:disabled) {
-      border-color: var(--brand);
-      transform: translateY(-1px);
-    }
-    .nav-btn:disabled { opacity: 0.4; cursor: not-allowed; }
-    .pill-dot {
-      width: 9px; height: 9px; border-radius: 999px;
-      background: var(--border, var(--border-fallback));
-      transition: all 0.2s ease; cursor: pointer;
-    }
-    .pill-dot.active { width: 26px; background: var(--brand); }
+    .stat-num { font-size: 28px; font-weight: 800; color: var(--accent); line-height: 1.1; }
+    .stat-label { font-size: 12.5px; color: var(--muted); margin-top: 4px; }
+
+    .tabs { display: flex; gap: 8px; flex-wrap: wrap; }
     .tab-btn {
-      border: 1px solid var(--border, var(--border-fallback));
-      transition: all 0.16s ease;
+      padding: 8px 16px; border-radius: 10px; font-size: 13.5px; font-weight: 700;
+      background: var(--surface); border: 1px solid var(--border); color: var(--muted);
     }
-    .tab-btn.active {
-      background: var(--brand);
-      color: #fff;
-      border-color: var(--brand);
+    .tab-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+    .step-list { list-style: none; display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
+    .step-item {
+      display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px;
+      border-radius: 12px; background: var(--elevated); border: 1px solid var(--border); font-size: 14px;
     }
+    .step-num {
+      width: 26px; height: 26px; border-radius: 50%; flex-shrink: 0;
+      background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent-border);
+      font-weight: 800; font-size: 12px; display: grid; place-items: center;
+    }
+
+    pre.code-box {
+      background: var(--code-bg); color: #e2f2ec; padding: 14px 16px;
+      border-radius: 12px; overflow-x: auto; font-size: 13px; line-height: 1.55;
+      border: 1px solid var(--border);
+    }
+
+    .pass-item {
+      display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px;
+      border-radius: 14px; background: var(--surface); border: 1px solid var(--border);
+    }
+    .pass-tag {
+      padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 800;
+      background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent-border);
+    }
+
+    footer {
+      border-top: 1px solid var(--border); padding: 14px 20px; background: var(--surface);
+    }
+    .footer-inner {
+      max-width: 1120px; margin: 0 auto;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    }
+    .dots { display: flex; align-items: center; gap: 7px; }
+    .dot {
+      width: 9px; height: 9px; border-radius: 999px; background: var(--border);
+      transition: all 0.2s ease;
+    }
+    .dot.active { width: 26px; background: var(--accent); }
+    .svg-wrap { overflow-x: auto; }
+    .svg-wrap svg { width: 100%; min-width: 680px; height: auto; display: block; }
   </style>
 </head>
-<body class="flex flex-col min-h-screen">
+<body>
 
-  <!-- TOP PROGRESS & HEADER -->
-  <header class="w-full sticky top-0 z-30 backdrop-blur-md border-b" style="border-color: var(--border, var(--border-fallback)); background: color-mix(in srgb, var(--background, var(--bg-fallback)) 88%, transparent);">
-    <div class="w-full h-1" style="background: var(--border, var(--border-fallback));">
-      <div id="progressBar" class="progress-fill h-full" style="width: 11%;"></div>
-    </div>
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
-      <div class="flex items-center gap-3">
-        <div class="w-9 h-9 rounded-xl flex items-center justify-center font-bold mono text-sm" style="background: var(--brand-soft); color: var(--brand); border: 1px solid rgba(230,126,34,0.4);">{I}</div>
+  <header>
+    <div class="progress-track"><div id="progressBar" class="progress-fill" style="width: 12.5%;"></div></div>
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-icon mono">{I}</div>
         <div>
-          <div class="font-extrabold text-sm sm:text-base leading-tight">Free AI Gateway v2.0 Enterprise</div>
-          <div class="text-xs muted-text">عرض تقديمي تفاعلي · حقوق Yasser Abbas Haroon</div>
+          <div class="brand-name">Free AI Gateway v2.0</div>
+          <div class="brand-sub">العرض التقديمي ودليل التشغيل · Yasser Abbas Haroon</div>
         </div>
       </div>
-      <div class="flex items-center gap-2">
-        <span id="slideCounter" class="mono text-xs px-3 py-1 rounded-full surface-card font-semibold">01 / 09</span>
-        <button id="prevBtn" class="nav-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold" type="button">السابق →</button>
-        <button id="nextBtn" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold text-white" style="background: var(--brand);" type="button">← التالي</button>
+      <div class="controls">
+        <button id="themeBtn" class="btn" type="button" title="تبديل الوضع الليلي والنهاري">☀️ نهاري</button>
+        <span id="slideCounter" class="chip mono">01 / 08</span>
+        <button id="prevBtn" class="btn" type="button">السابق →</button>
+        <button id="nextBtn" class="btn btn-primary" type="button">← التالي</button>
       </div>
     </div>
   </header>
 
-  <!-- SLIDES STAGE -->
-  <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 flex flex-col justify-center">
+  <main>
 
-    <!-- SLIDE 1: COVER -->
-    <section class="slide active flex-col gap-6" data-title="الغلاف">
-      <div class="surface-card rounded-3xl p-7 sm:p-12 relative overflow-hidden">
-        <div class="flex flex-wrap items-center gap-2 mb-5">
-          <span class="brand-badge text-xs font-bold px-3 py-1 rounded-full">v2.0 Enterprise Multi-Tenant SaaS</span>
-          <span class="ok-badge text-xs font-bold px-3 py-1 rounded-full">جاهز للنشر والتوزيع على آلاف المستخدمين</span>
+    <!-- SLIDE 1 -->
+    <section class="slide active" data-title="الغلاف">
+      <div class="card hero-card">
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <span class="badge">v2.0 Multi-Tenant SaaS</span>
+          <span class="badge">هوية Emerald Precision · ليلي / نهاري</span>
         </div>
-        <h1 class="text-3xl sm:text-5xl font-black leading-tight mb-4">
-          منصة <span style="color: var(--brand);">Free AI Gateway</span> الموحّدة
-        </h1>
-        <p class="text-base sm:text-xl muted-text max-w-3xl leading-relaxed mb-8">
-          بوابة ذكاء اصطناعي احترافية واستوديو عربي متكامل يدمج 6 مزوّدين عالميين و13 نموذجاً نصياً مع توليد الصور والفيديو والتعليق الصوتي العربي، مبنيّة بالكامل على Cloudflare Workers + D1 + R2 بتكلفة صفرية وأمان مؤسسي.
+        <h1>بوابة <span class="accent">Free AI Gateway</span> الموحّدة</h1>
+        <p class="lead">
+          منصة ذكاء اصطناعي موحّدة واستوديو عربي متكامل يجمع 6 مزوّدين عالميين و13 نموذجاً نصياً مع توليد الصور والفيديو والتعليق الصوتي العربي، مبنيّة على Cloudflare Workers + D1 + R2 بتكلفة صفرية وعزل كامل للمستخدمين.
         </p>
 
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-8">
-          <div class="rounded-2xl p-4 border" style="border-color: var(--border, var(--border-fallback));">
-            <div class="text-2xl sm:text-3xl font-black mono" style="color: var(--brand);">6</div>
-            <div class="text-xs sm:text-sm muted-text mt-1">مزوّدين عالميين موحّدين</div>
-          </div>
-          <div class="rounded-2xl p-4 border" style="border-color: var(--border, var(--border-fallback));">
-            <div class="text-2xl sm:text-3xl font-black mono" style="color: var(--emerald);">13+</div>
-            <div class="text-xs sm:text-sm muted-text mt-1">نموذج نص + صور + فيديو + صوت</div>
-          </div>
-          <div class="rounded-2xl p-4 border" style="border-color: var(--border, var(--border-fallback));">
-            <div class="text-2xl sm:text-3xl font-black mono" style="color: var(--brand);">3</div>
-            <div class="text-xs sm:text-sm muted-text mt-1">أنظمة تثبيت (Win · Android · iOS)</div>
-          </div>
-          <div class="rounded-2xl p-4 border" style="border-color: var(--border, var(--border-fallback));">
-            <div class="text-2xl sm:text-3xl font-black mono" style="color: var(--emerald);">8/8</div>
-            <div class="text-xs sm:text-sm muted-text mt-1">اختبارات أمنية وتشغيلية ناجحة</div>
-          </div>
+        <div class="grid grid-4" style="margin-bottom:24px;">
+          <div class="stat-box"><div class="stat-num mono">6</div><div class="stat-label">مزوّدين عالميين في بوابة واحدة</div></div>
+          <div class="stat-box"><div class="stat-num mono">13+</div><div class="stat-label">نموذج نص + صور + فيديو + صوت</div></div>
+          <div class="stat-box"><div class="stat-num mono">3</div><div class="stat-label">أنظمة تثبيت (Win · Android · iOS)</div></div>
+          <div class="stat-box"><div class="stat-num mono">8 / 8</div><div class="stat-label">اختبارات أمنية وتشغيلية ناجحة</div></div>
         </div>
 
-        <div class="flex flex-wrap items-center justify-between gap-3 pt-5 border-t" style="border-color: var(--border, var(--border-fallback));">
-          <div class="text-sm font-bold">إعداد وتطوير وحقوق الملكية الفكرية: <span style="color: var(--brand);">Yasser Abbas Haroon</span></div>
-          <div class="text-xs muted-text">استخدم الأسهم (← / →) أو الأزرار بالأعلى للتنقل بين الشرائح</div>
+        <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px; padding-top:16px; border-top:1px solid var(--border); font-size:13.5px;">
+          <div><strong>تطوير وحقوق الملكية:</strong> <span class="accent">Yasser Abbas Haroon</span></div>
+          <div class="muted">استخدم أسهم لوحة المفاتيح (← / →) أو الأزرار بالأعلى للتنقل</div>
         </div>
       </div>
     </section>
 
-    <!-- SLIDE 2: ARCHITECTURE DIAGRAM (INLINE SVG) -->
-    <section class="slide flex-col gap-5" data-title="المعمارية الهندسية">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <span class="brand-badge text-xs font-bold px-3 py-1 rounded-full">02 · المعمارية السحابية</span>
-          <h2 class="text-2xl sm:text-3xl font-black mt-2">كيف تعمل البوابة الموحّدة على حافة Cloudflare؟</h2>
-        </div>
-        <span class="mono text-xs muted-text">Zero-Server · Edge Latency &lt; 50ms</span>
+    <!-- SLIDE 2 -->
+    <section class="slide" data-title="المعمارية">
+      <div>
+        <span class="badge">02 · المعمارية السحابية</span>
+        <h2>كيف تعمل المنصة على Cloudflare Workers؟</h2>
       </div>
-
-      <div class="surface-card rounded-2xl p-4 sm:p-6 overflow-x-auto">
-        <svg viewBox="0 0 960 400" class="w-full h-auto min-w-[680px]" xmlns="http://www.w3.org/2000/svg">
+      <div class="card svg-wrap">
+        <svg viewBox="0 0 960 390" xmlns="http://www.w3.org/2000/svg">
           <defs>
-            <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-              <path d="M 0 1 L 10 5 L 0 9 z" fill="#e67e22"/>
-            </marker>
-            <marker id="arrG" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
               <path d="M 0 1 L 10 5 L 0 9 z" fill="#10b981"/>
             </marker>
           </defs>
+          <rect x="690" y="16" width="250" height="48" rx="11" fill="rgba(16,185,129,0.1)" stroke="#10b981" stroke-width="1.4"/>
+          <text x="815" y="37" text-anchor="middle" fill="currentColor" font-size="13.5" font-weight="800">Google AI Studio</text>
+          <text x="815" y="54" text-anchor="middle" fill="#98b5ab" font-size="11">Gemma 4 31B · Gemini 2.5 + TTS</text>
 
-          <!-- Providers Column (Right in RTL visual reading) -->
-          <rect x="690" y="18" width="250" height="50" rx="12" fill="rgba(230,126,34,0.12)" stroke="#e67e22" stroke-width="1.5"/>
-          <text x="815" y="40" text-anchor="middle" fill="currentColor" font-size="14" font-weight="800">Google AI Studio</text>
-          <text x="815" y="58" text-anchor="middle" fill="#94a3b8" font-size="11">Gemma 4 31B · Gemini 2.5 + TTS</text>
+          <rect x="690" y="76" width="250" height="48" rx="11" fill="rgba(16,185,129,0.1)" stroke="#10b981" stroke-width="1.4"/>
+          <text x="815" y="97" text-anchor="middle" fill="currentColor" font-size="13.5" font-weight="800">Groq LPU</text>
+          <text x="815" y="114" text-anchor="middle" fill="#98b5ab" font-size="11">GPT-OSS 120B · Llama 3.3 70B</text>
 
-          <rect x="690" y="80" width="250" height="50" rx="12" fill="rgba(16,185,129,0.1)" stroke="#10b981" stroke-width="1.5"/>
-          <text x="815" y="102" text-anchor="middle" fill="currentColor" font-size="14" font-weight="800">Groq LPU Engine</text>
-          <text x="815" y="120" text-anchor="middle" fill="#94a3b8" font-size="11">GPT-OSS 120B · Llama 3.3 70B</text>
+          <rect x="690" y="136" width="250" height="48" rx="11" fill="rgba(148,179,168,0.08)" stroke="#648278" stroke-width="1.3"/>
+          <text x="815" y="157" text-anchor="middle" fill="currentColor" font-size="13.5" font-weight="800">NVIDIA NIM</text>
+          <text x="815" y="174" text-anchor="middle" fill="#98b5ab" font-size="11">Nemotron 550B · Qwen Coder 32B</text>
 
-          <rect x="690" y="142" width="250" height="50" rx="12" fill="rgba(148,163,184,0.1)" stroke="#64748b" stroke-width="1.5"/>
-          <text x="815" y="164" text-anchor="middle" fill="currentColor" font-size="14" font-weight="800">NVIDIA NIM</text>
-          <text x="815" y="182" text-anchor="middle" fill="#94a3b8" font-size="11">Nemotron 550B · Qwen Coder 32B</text>
+          <rect x="690" y="196" width="250" height="48" rx="11" fill="rgba(148,179,168,0.08)" stroke="#648278" stroke-width="1.3"/>
+          <text x="815" y="217" text-anchor="middle" fill="currentColor" font-size="13.5" font-weight="800">OpenRouter Free</text>
+          <text x="815" y="234" text-anchor="middle" fill="#98b5ab" font-size="11">Free Pool · Gemma 4 Free</text>
 
-          <rect x="690" y="204" width="250" height="50" rx="12" fill="rgba(148,163,184,0.1)" stroke="#64748b" stroke-width="1.5"/>
-          <text x="815" y="226" text-anchor="middle" fill="currentColor" font-size="14" font-weight="800">OpenRouter Free</text>
-          <text x="815" y="244" text-anchor="middle" fill="#94a3b8" font-size="11">Free Pool · Gemma 4 Free</text>
+          <rect x="690" y="256" width="250" height="48" rx="11" fill="rgba(16,185,129,0.1)" stroke="#10b981" stroke-width="1.4"/>
+          <text x="815" y="277" text-anchor="middle" fill="currentColor" font-size="13.5" font-weight="800">Cloudflare Workers AI</text>
+          <text x="815" y="294" text-anchor="middle" fill="#98b5ab" font-size="11">FLUX.1-schnell · Llama · Qwen</text>
 
-          <rect x="690" y="266" width="250" height="50" rx="12" fill="rgba(230,126,34,0.12)" stroke="#e67e22" stroke-width="1.5"/>
-          <text x="815" y="288" text-anchor="middle" fill="currentColor" font-size="14" font-weight="800">Cloudflare Workers AI</text>
-          <text x="815" y="306" text-anchor="middle" fill="#94a3b8" font-size="11">FLUX.1-schnell · Llama · Qwen</text>
+          <rect x="690" y="316" width="250" height="48" rx="11" fill="rgba(148,179,168,0.08)" stroke="#648278" stroke-width="1.3"/>
+          <text x="815" y="337" text-anchor="middle" fill="currentColor" font-size="13.5" font-weight="800">Hugging Face Space</text>
+          <text x="815" y="354" text-anchor="middle" fill="#98b5ab" font-size="11">Lightricks LTX-Video Distilled</text>
 
-          <rect x="690" y="328" width="250" height="50" rx="12" fill="rgba(16,185,129,0.1)" stroke="#10b981" stroke-width="1.5"/>
-          <text x="815" y="350" text-anchor="middle" fill="currentColor" font-size="14" font-weight="800">Hugging Face Space</text>
-          <text x="815" y="368" text-anchor="middle" fill="#94a3b8" font-size="11">Lightricks LTX-Video Distilled</text>
+          <rect x="330" y="32" width="300" height="218" rx="16" fill="rgba(16,185,129,0.07)" stroke="#10b981" stroke-width="2"/>
+          <text x="480" y="62" text-anchor="middle" fill="#10b981" font-size="15.5" font-weight="900">Cloudflare Worker Core</text>
+          <text x="480" y="81" text-anchor="middle" fill="#98b5ab" font-size="11">Free AI Gateway v2.0 · Yasser Abbas Haroon</text>
 
-          <!-- Center Worker Engine -->
-          <rect x="330" y="36" width="300" height="220" rx="18" fill="rgba(230,126,34,0.08)" stroke="#e67e22" stroke-width="2"/>
-          <text x="480" y="66" text-anchor="middle" fill="#e67e22" font-size="16" font-weight="900">Cloudflare Worker Core</text>
-          <text x="480" y="86" text-anchor="middle" fill="#94a3b8" font-size="11">Free AI Gateway v2.0 — Yasser Abbas Haroon</text>
+          <rect x="348" y="98" width="126" height="58" rx="10" fill="rgba(148,179,168,0.09)" stroke="#648278"/>
+          <text x="411" y="122" text-anchor="middle" fill="currentColor" font-size="12" font-weight="700">Auto-Failover</text>
+          <text x="411" y="140" text-anchor="middle" fill="#98b5ab" font-size="10">تبديل فوري + RPM</text>
 
-          <rect x="348" y="102" width="126" height="58" rx="10" fill="rgba(148,163,184,0.1)" stroke="#475569"/>
-          <text x="411" y="126" text-anchor="middle" fill="currentColor" font-size="12" font-weight="700">Auto-Failover</text>
-          <text x="411" y="144" text-anchor="middle" fill="#94a3b8" font-size="10">تبديل فوري + RPM</text>
+          <rect x="486" y="98" width="126" height="58" rx="10" fill="rgba(148,179,168,0.09)" stroke="#648278"/>
+          <text x="549" y="122" text-anchor="middle" fill="currentColor" font-size="12" font-weight="700">PBKDF2 + Cookie</text>
+          <text x="549" y="140" text-anchor="middle" fill="#98b5ab" font-size="10">عزل المستخدمين</text>
 
-          <rect x="486" y="102" width="126" height="58" rx="10" fill="rgba(148,163,184,0.1)" stroke="#475569"/>
-          <text x="549" y="126" text-anchor="middle" fill="currentColor" font-size="12" font-weight="700">PBKDF2 + Cookie</text>
-          <text x="549" y="144" text-anchor="middle" fill="#94a3b8" font-size="10">عزل المستأجرين</text>
+          <rect x="348" y="170" width="126" height="58" rx="10" fill="rgba(16,185,129,0.1)" stroke="#10b981"/>
+          <text x="411" y="194" text-anchor="middle" fill="currentColor" font-size="12" font-weight="700">Smart Cache</text>
+          <text x="411" y="212" text-anchor="middle" fill="#98b5ab" font-size="10">توفير الحصة اليومية</text>
 
-          <rect x="348" y="174" width="126" height="58" rx="10" fill="rgba(16,185,129,0.1)" stroke="#10b981"/>
-          <text x="411" y="198" text-anchor="middle" fill="currentColor" font-size="12" font-weight="700">Smart Cache</text>
-          <text x="411" y="216" text-anchor="middle" fill="#94a3b8" font-size="10">توفير الحصة اليومية</text>
+          <rect x="486" y="170" width="126" height="58" rx="10" fill="rgba(16,185,129,0.1)" stroke="#10b981"/>
+          <text x="549" y="194" text-anchor="middle" fill="currentColor" font-size="12" font-weight="700">BYOK Vault</text>
+          <text x="549" y="212" text-anchor="middle" fill="#98b5ab" font-size="10">تشفير AES-256-GCM</text>
 
-          <rect x="486" y="174" width="126" height="58" rx="10" fill="rgba(16,185,129,0.1)" stroke="#10b981"/>
-          <text x="549" y="198" text-anchor="middle" fill="currentColor" font-size="12" font-weight="700">BYOK Vault</text>
-          <text x="549" y="216" text-anchor="middle" fill="#94a3b8" font-size="10">تشفير AES-256-GCM</text>
+          <rect x="330" y="286" width="142" height="78" rx="13" fill="rgba(148,179,168,0.09)" stroke="#648278" stroke-width="1.3"/>
+          <text x="401" y="314" text-anchor="middle" fill="currentColor" font-size="13.5" font-weight="800">Cloudflare D1</text>
+          <text x="401" y="334" text-anchor="middle" fill="#98b5ab" font-size="11">12 جدولاً معزولاً</text>
+          <text x="401" y="351" text-anchor="middle" fill="#98b5ab" font-size="10">الحصص · المشاريع · الكاش</text>
 
-          <!-- D1 & R2 bottom -->
-          <rect x="330" y="295" width="142" height="82" rx="14" fill="rgba(148,163,184,0.1)" stroke="#64748b" stroke-width="1.5"/>
-          <text x="401" y="324" text-anchor="middle" fill="currentColor" font-size="14" font-weight="800">Cloudflare D1</text>
-          <text x="401" y="344" text-anchor="middle" fill="#94a3b8" font-size="11">12 جدولاً معزولاً</text>
-          <text x="401" y="362" text-anchor="middle" fill="#94a3b8" font-size="10">الحصص · المشاريع · الكاش</text>
+          <rect x="488" y="286" width="142" height="78" rx="13" fill="rgba(148,179,168,0.09)" stroke="#648278" stroke-width="1.3"/>
+          <text x="559" y="314" text-anchor="middle" fill="currentColor" font-size="13.5" font-weight="800">Cloudflare R2</text>
+          <text x="559" y="334" text-anchor="middle" fill="#98b5ab" font-size="11">روابط HMAC موقّعة</text>
+          <text x="559" y="351" text-anchor="middle" fill="#98b5ab" font-size="10">صور · فيديو · 206 Range</text>
 
-          <rect x="488" y="295" width="142" height="82" rx="14" fill="rgba(148,163,184,0.1)" stroke="#64748b" stroke-width="1.5"/>
-          <text x="559" y="324" text-anchor="middle" fill="currentColor" font-size="14" font-weight="800">Cloudflare R2</text>
-          <text x="559" y="344" text-anchor="middle" fill="#94a3b8" font-size="11">روابط HMAC موقّعة</text>
-          <text x="559" y="362" text-anchor="middle" fill="#94a3b8" font-size="10">صور · فيديو · 206 Range</text>
+          <rect x="20" y="40" width="245" height="68" rx="13" fill="rgba(16,185,129,0.1)" stroke="#10b981" stroke-width="1.4"/>
+          <text x="142" y="69" text-anchor="middle" fill="currentColor" font-size="13.5" font-weight="800">تطبيق الاستوديو (PWA)</text>
+          <text x="142" y="90" text-anchor="middle" fill="#98b5ab" font-size="11">Windows · Android · iPhone</text>
 
-          <!-- Clients Left -->
-          <rect x="20" y="42" width="245" height="72" rx="14" fill="rgba(230,126,34,0.12)" stroke="#e67e22" stroke-width="1.5"/>
-          <text x="142" y="72" text-anchor="middle" fill="currentColor" font-size="14" font-weight="800">تطبيق الاستوديو (PWA)</text>
-          <text x="142" y="94" text-anchor="middle" fill="#94a3b8" font-size="11">Windows · Android · iPhone</text>
+          <rect x="20" y="132" width="245" height="68" rx="13" fill="rgba(148,179,168,0.08)" stroke="#648278" stroke-width="1.3"/>
+          <text x="142" y="161" text-anchor="middle" fill="currentColor" font-size="13.5" font-weight="800">OpenAI API (/v1)</text>
+          <text x="142" y="182" text-anchor="middle" fill="#98b5ab" font-size="11">Python · Cursor · VS Code · n8n</text>
 
-          <rect x="20" y="136" width="245" height="72" rx="14" fill="rgba(16,185,129,0.1)" stroke="#10b981" stroke-width="1.5"/>
-          <text x="142" y="166" text-anchor="middle" fill="currentColor" font-size="14" font-weight="800">OpenAI API (/v1)</text>
-          <text x="142" y="188" text-anchor="middle" fill="#94a3b8" font-size="11">Python · Cursor · VS Code · n8n</text>
+          <rect x="20" y="224" width="245" height="68" rx="13" fill="rgba(148,179,168,0.08)" stroke="#648278" stroke-width="1.3"/>
+          <text x="142" y="253" text-anchor="middle" fill="currentColor" font-size="13.5" font-weight="800">لوحة المدير العام</text>
+          <text x="142" y="274" text-anchor="middle" fill="#98b5ab" font-size="11">إدارة المستخدمين والحصص</text>
 
-          <rect x="20" y="230" width="245" height="72" rx="14" fill="rgba(148,163,184,0.1)" stroke="#64748b" stroke-width="1.5"/>
-          <text x="142" y="260" text-anchor="middle" fill="currentColor" font-size="14" font-weight="800">لوحة المدير العام</text>
-          <text x="142" y="282" text-anchor="middle" fill="#94a3b8" font-size="11">إدارة المستخدمين والحصص</text>
+          <line x1="690" y1="40" x2="632" y2="90" stroke="#10b981" stroke-width="1.5" marker-end="url(#arrow)"/>
+          <line x1="690" y1="100" x2="632" y2="120" stroke="#10b981" stroke-width="1.5" marker-end="url(#arrow)"/>
+          <line x1="690" y1="160" x2="632" y2="150" stroke="#10b981" stroke-width="1.5" marker-end="url(#arrow)"/>
+          <line x1="690" y1="220" x2="632" y2="180" stroke="#10b981" stroke-width="1.5" marker-end="url(#arrow)"/>
+          <line x1="690" y1="280" x2="632" y2="210" stroke="#10b981" stroke-width="1.5" marker-end="url(#arrow)"/>
+          <line x1="690" y1="340" x2="632" y2="232" stroke="#10b981" stroke-width="1.5" marker-end="url(#arrow)"/>
 
-          <!-- Arrows -->
-          <line x1="690" y1="43" x2="632" y2="95" stroke="#e67e22" stroke-width="1.6" marker-end="url(#arr)"/>
-          <line x1="690" y1="105" x2="632" y2="125" stroke="#10b981" stroke-width="1.6" marker-end="url(#arrG)"/>
-          <line x1="690" y1="167" x2="632" y2="155" stroke="#e67e22" stroke-width="1.6" marker-end="url(#arr)"/>
-          <line x1="690" y1="229" x2="632" y2="185" stroke="#10b981" stroke-width="1.6" marker-end="url(#arrG)"/>
-          <line x1="690" y1="291" x2="632" y2="215" stroke="#e67e22" stroke-width="1.6" marker-end="url(#arr)"/>
-          <line x1="690" y1="353" x2="632" y2="235" stroke="#10b981" stroke-width="1.6" marker-end="url(#arrG)"/>
-
-          <line x1="330" y1="95" x2="268" y2="78" stroke="#e67e22" stroke-width="2" marker-end="url(#arr)"/>
-          <line x1="330" y1="165" x2="268" y2="172" stroke="#10b981" stroke-width="2" marker-end="url(#arrG)"/>
-          <line x1="330" y1="225" x2="268" y2="265" stroke="#e67e22" stroke-width="2" marker-end="url(#arr)"/>
-
-          <line x1="401" y1="256" x2="401" y2="293" stroke="#10b981" stroke-width="1.8" marker-end="url(#arrG)"/>
-          <line x1="559" y1="256" x2="559" y2="293" stroke="#e67e22" stroke-width="1.8" marker-end="url(#arr)"/>
+          <line x1="330" y1="90" x2="268" y2="74" stroke="#10b981" stroke-width="1.8" marker-end="url(#arrow)"/>
+          <line x1="330" y1="160" x2="268" y2="166" stroke="#10b981" stroke-width="1.8" marker-end="url(#arrow)"/>
+          <line x1="330" y1="220" x2="268" y2="256" stroke="#10b981" stroke-width="1.8" marker-end="url(#arrow)"/>
+          <line x1="401" y1="250" x2="401" y2="284" stroke="#10b981" stroke-width="1.6" marker-end="url(#arrow)"/>
+          <line x1="559" y1="250" x2="559" y2="284" stroke="#10b981" stroke-width="1.6" marker-end="url(#arrow)"/>
         </svg>
       </div>
     </section>
 
-    <!-- SLIDE 3: 6 PROVIDERS & QUOTA ENGINE -->
-    <section class="slide flex-col gap-5" data-title="المزوّدون والنماذج">
+    <!-- SLIDE 3 -->
+    <section class="slide" data-title="المزوّدون">
       <div>
-        <span class="brand-badge text-xs font-bold px-3 py-1 rounded-full">03 · تجميع القوة المجانية</span>
-        <h2 class="text-2xl sm:text-3xl font-black mt-2">6 مزوّدين عالميين في بوابة واحدة ذكية</h2>
+        <span class="badge">03 · المزوّدون والنماذج</span>
+        <h2>6 مزوّدين مجانيين يعملون معاً بتبديل تلقائي</h2>
       </div>
-      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        <div class="surface-card rounded-2xl p-5 flex flex-col gap-2">
-          <div class="flex items-center justify-between">
-            <strong class="text-base">Google AI Studio</strong>
-            <span class="brand-badge mono text-xs px-2 py-0.5 rounded-md">15,150 req/day</span>
-          </div>
-          <p class="text-xs muted-text">Gemma 4 31B (رؤية حاسوبية + دمج تلقائي لـ System Role)، Gemini 2.5 Flash &amp; Flash-Lite، و Gemini Arabic TTS.</p>
+      <div class="grid grid-3">
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;"><strong>Google AI Studio</strong><span class="badge mono">15,150/day</span></div>
+          <p class="muted" style="font-size:13.5px;">Gemma 4 31B مع دعم الرؤية، Gemini 2.5 Flash و Flash-Lite، إضافةً إلى Gemini Arabic TTS.</p>
         </div>
-        <div class="surface-card rounded-2xl p-5 flex flex-col gap-2">
-          <div class="flex items-center justify-between">
-            <strong class="text-base">Groq LPU</strong>
-            <span class="ok-badge mono text-xs px-2 py-0.5 rounded-md">2,000 req/day</span>
-          </div>
-          <p class="text-xs muted-text">سرعة خارقة عبر شرائح LPU لنموذجي OpenAI GPT-OSS 120B و Llama 3.3 70B Versatile مع بثّ فوري.</p>
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;"><strong>Groq LPU</strong><span class="badge mono">2,000/day</span></div>
+          <p class="muted" style="font-size:13.5px;">استجابة سريعة لنموذجي OpenAI GPT-OSS 120B و Llama 3.3 70B مع بث مباشر للتوكنات.</p>
         </div>
-        <div class="surface-card rounded-2xl p-5 flex flex-col gap-2">
-          <div class="flex items-center justify-between">
-            <strong class="text-base">NVIDIA NIM</strong>
-            <span class="brand-badge mono text-xs px-2 py-0.5 rounded-md">40 RPM</span>
-          </div>
-          <p class="text-xs muted-text">العملاق Nemotron 3 Ultra 550B للتحليل العميق و Qwen 2.5 Coder 32B للبرمجة والهندسة العكسية.</p>
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;"><strong>NVIDIA NIM</strong><span class="badge mono">40 RPM</span></div>
+          <p class="muted" style="font-size:13.5px;">نموذج Nemotron 3 Ultra 550B للتحليل العميق و Qwen 2.5 Coder 32B للمهام البرمجية.</p>
         </div>
-        <div class="surface-card rounded-2xl p-5 flex flex-col gap-2">
-          <div class="flex items-center justify-between">
-            <strong class="text-base">OpenRouter</strong>
-            <span class="ok-badge mono text-xs px-2 py-0.5 rounded-md">Free Pool</span>
-          </div>
-          <p class="text-xs muted-text">بوابة احتياطية مرنة لـ openrouter/free و Gemma 4 31B Free لضمان عدم توقف الخدمة أبداً.</p>
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;"><strong>OpenRouter Free</strong><span class="badge mono">Free Pool</span></div>
+          <p class="muted" style="font-size:13.5px;">طبقة احتياطية إضافية عبر openrouter/free و Gemma 4 Free عند ذروة الاستخدام.</p>
         </div>
-        <div class="surface-card rounded-2xl p-5 flex flex-col gap-2">
-          <div class="flex items-center justify-between">
-            <strong class="text-base">Cloudflare Workers AI</strong>
-            <span class="brand-badge mono text-xs px-2 py-0.5 rounded-md">Zero Keys</span>
-          </div>
-          <p class="text-xs muted-text">يعمل مدمجاً بدون مفاتيح خارجية: Llama 3.3 70B + Qwen Coder + صور FLUX.1-schnell عالية الدقة.</p>
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;"><strong>Cloudflare Workers AI</strong><span class="badge mono">مدمج</span></div>
+          <p class="muted" style="font-size:13.5px;">يعمل دون مفاتيح خارجية لنماذج Llama و Qwen وتوليد الصور عبر FLUX.1-schnell.</p>
         </div>
-        <div class="surface-card rounded-2xl p-5 flex flex-col gap-2">
-          <div class="flex items-center justify-between">
-            <strong class="text-base">Hugging Face LTX-Video</strong>
-            <span class="ok-badge mono text-xs px-2 py-0.5 rounded-md">Video + TTS</span>
-          </div>
-          <p class="text-xs muted-text">اكتشاف ديناميكي لنقاط Gradio لتوليد فيديو سينمائي مع تعليق صوتي عربي متزامن ودمج مباشر لملف WebM.</p>
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;"><strong>Hugging Face LTX-Video</strong><span class="badge mono">فيديو + صوت</span></div>
+          <p class="muted" style="font-size:13.5px;">توليد مقاطع فيديو مع تعليق صوتي عربي متزامن وإمكانية دمجهما في ملف WebM واحد.</p>
         </div>
       </div>
     </section>
 
-    <!-- SLIDE 4: CREATIVE STUDIO FEATURES -->
-    <section class="slide flex-col gap-5" data-title="مميزات الاستوديو">
+    <!-- SLIDE 4 -->
+    <section class="slide" data-title="مميزات الاستوديو">
       <div>
-        <span class="brand-badge text-xs font-bold px-3 py-1 rounded-full">04 · الاستوديو العربي المتكامل</span>
-        <h2 class="text-2xl sm:text-3xl font-black mt-2">كل أدوات الإنتاجية والإبداع في واجهة عربية واحدة</h2>
+        <span class="badge">04 · الاستوديو العربي (Emerald Precision)</span>
+        <h2>أدوات البرمجة والتصميم والوسائط في واجهة واحدة</h2>
       </div>
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div class="surface-card rounded-2xl p-5">
-          <h3 class="font-extrabold text-base mb-2" style="color: var(--brand);">⚡ بثّ حيّ بالتوكن (True SSE Streaming)</h3>
-          <p class="text-sm muted-text leading-relaxed">تظهر الكلمات لحظة بلحظة أثناء التوليد في الاستوديو وفي الـ API، مع استخراج تلقائي لأكواد HTML/CSS/JS وفتحها في <strong>درج المعاينة الحية (Live Preview)</strong> المعزول بـ sandbox.</p>
+      <div class="grid grid-2">
+        <div class="card">
+          <h3 class="accent">بث مباشر بالتوكن (SSE) ومعاينة حية</h3>
+          <p class="muted" style="font-size:14px;">تظهر الإجابات كلمة بكلمة فور توليدها، وتُفتح أكواد HTML/CSS/JS تلقائياً في لوحة معاينة معزولة (sandbox) مع خيار ملء الشاشة وتنزيل الكود.</p>
         </div>
-        <div class="surface-card rounded-2xl p-5">
-          <h3 class="font-extrabold text-base mb-2" style="color: var(--emerald);">🎨 صور FLUX + طبقة نص عربي نقية</h3>
-          <p class="text-sm muted-text leading-relaxed">يحلّ مشكلة تشوّه الحروف العربية في نماذج الصور عبر توليد الصورة الصافية ثم رسم النص العربي بخط Cairo الحاد عبر Canvas مع تحكم بالموضع واللون وحجم الخط.</p>
+        <div class="card">
+          <h3 class="accent">صور FLUX مع كتابة عربية واضحة</h3>
+          <p class="muted" style="font-size:14px;">يولّد الصورة صافية ثم يضيف النص العربي فوقها بخط Cairo عبر Canvas مع تحكم كامل بالموضع واللون وحجم الخط دون تشوّه الحروف.</p>
         </div>
-        <div class="surface-card rounded-2xl p-5">
-          <h3 class="font-extrabold text-base mb-2" style="color: var(--brand);">📄 سير ذاتية PDF + تحليل صور وملفات</h3>
-          <p class="text-sm muted-text leading-relaxed">تصميم سير ذاتية وتقارير وتصديرها بصيغة <strong>PDF A4</strong> نقية بضغطة زر، مع دعم رفع الصور (Vision) والملفات البرمجية والـ CSV والنصوص لتحليلها فوراً.</p>
+        <div class="card">
+          <h3 class="accent">سير ذاتية PDF وتحليل الصور والملفات</h3>
+          <p class="muted" style="font-size:14px;">تصميم سير ذاتية وتقارير جاهزة للحفظ بصيغة PDF A4، مع دعم رفع الصور (Vision) وملفات الكود و CSV و PDF لتحليلها مباشرةً.</p>
         </div>
-        <div class="surface-card rounded-2xl p-5">
-          <h3 class="font-extrabold text-base mb-2" style="color: var(--emerald);">🎙️ إملاء صوتي + قراءة + دمج فيديو ناطق</h3>
-          <p class="text-sm muted-text leading-relaxed">التحدث بالعربية مباشرة عبر المايكروفون، قراءة الردود بصوت Gemini الطبيعي، ودمج فيديو LTX مع التعليق الصوتي في ملف فيديو واحد جاهز للتنزيل.</p>
+        <div class="card">
+          <h3 class="accent">إملاء صوتي عربي ودمج فيديو ناطق</h3>
+          <p class="muted" style="font-size:14px;">دعم التحدث بالعربية عبر المايكروفون، قراءة الردود بصوت Gemini الطبيعي، ودمج الفيديو مع الصوت في ملف واحد قابل للتنزيل.</p>
         </div>
       </div>
     </section>
 
-    <!-- SLIDE 5: MULTI-TENANCY & BYOK -->
-    <section class="slide flex-col gap-5" data-title="تعدد المستخدمين و BYOK">
+    <!-- SLIDE 5 -->
+    <section class="slide" data-title="تعدد المستخدمين">
       <div>
-        <span class="brand-badge text-xs font-bold px-3 py-1 rounded-full">05 · الجاهزية لآلاف المستخدمين</span>
-        <h2 class="text-2xl sm:text-3xl font-black mt-2">تعدد مستخدمين معزول + خزنة BYOK + لوحة المدير</h2>
+        <span class="badge">05 · تعدد المستخدمين و BYOK</span>
+        <h2>جاهز لاستضافة آلاف المستخدمين بعزل كامل</h2>
       </div>
-      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div class="surface-card rounded-2xl p-6 flex flex-col gap-3">
-          <div class="text-2xl">🛡️</div>
-          <h3 class="font-extrabold text-lg">عزل مطلق لكل مستخدم</h3>
-          <p class="text-sm muted-text leading-relaxed">كل مستخدم يسجّل حسابه بكلمة مرور محمية بـ <span class="mono">PBKDF2-SHA256</span> (100,000 دورة) ويحصل على مشاريعه ومحادثاته وحصته اليومية المعزولة كلياً عن بقية المستخدمين.</p>
+      <div class="grid grid-3">
+        <div class="card">
+          <h3>عزل تام لكل حساب</h3>
+          <p class="muted" style="font-size:14px;">حسابات مستقلة بكلمات مرور محمية بـ <span class="mono">PBKDF2-SHA256</span> (100,000 دورة)، ومشاريع ومحادثات معزولة لكل مستخدم داخل D1.</p>
         </div>
-        <div class="surface-card rounded-2xl p-6 flex flex-col gap-3">
-          <div class="text-2xl">🔐</div>
-          <h3 class="font-extrabold text-lg">خزنة BYOK ومفاتيح API شخصية</h3>
-          <p class="text-sm muted-text leading-relaxed">يُصدر كل مستخدم مفاتيح <span class="mono">fag_sk_*</span> لربط برامجه، ويمكنه حفظ مفاتيح المزوّدين الخاصة به مشفّرة بـ <span class="mono">AES-256-GCM</span> لتجاوز الحصص اليومية بأمان تام.</p>
+        <div class="card">
+          <h3>خزنة BYOK ومفاتيح API</h3>
+          <p class="muted" style="font-size:14px;">يُصدر المستخدم مفتاح <span class="mono">fag_sk_*</span> لبرامجه، ويمكنه حفظ مفاتيح المزوّدين الخاصة به مشفّرةً بـ <span class="mono">AES-256-GCM</span>.</p>
         </div>
-        <div class="surface-card rounded-2xl p-6 flex flex-col gap-3">
-          <div class="text-2xl">👑</div>
-          <h3 class="font-extrabold text-lg">لوحة تحكم المدير العام</h3>
-          <p class="text-sm muted-text leading-relaxed">لوحة مركزية للمالك <strong>Yasser Abbas Haroon</strong> لمراقبة عدد المستخدمين، تخصيص حدود النص والوسائط لكل حساب، إيقاف الحسابات المخالفة، ومتابعة الكاش.</p>
+        <div class="card">
+          <h3>لوحة تحكم المدير العام</h3>
+          <p class="muted" style="font-size:14px;">متابعة عدد المستخدمين، ضبط الحصص اليومية للنصوص والوسائط لكل حساب، إيقاف الحسابات المخالفة، ومراقبة أداء الكاش.</p>
         </div>
       </div>
     </section>
 
-    <!-- SLIDE 6: INTERACTIVE CROSS-PLATFORM INSTALLER -->
-    <section class="slide flex-col gap-5" data-title="التثبيت على الأنظمة">
+    <!-- SLIDE 6 -->
+    <section class="slide" data-title="التثبيت على الأنظمة">
       <div>
-        <span class="brand-badge text-xs font-bold px-3 py-1 rounded-full">06 · Windows · Android · iPhone</span>
-        <h2 class="text-2xl sm:text-3xl font-black mt-2">تثبيت مباشر كتطبيق أصلي على كل أجهزتك</h2>
+        <span class="badge">06 · Windows · Android · iPhone</span>
+        <h2>تثبيت مباشر كتطبيق مستقل على جميع أجهزتك</h2>
       </div>
-      <div class="flex flex-wrap gap-2" id="osTabBar">
-        <button type="button" class="tab-btn active px-4 py-2 rounded-xl text-sm font-bold" data-os="win">🖥️ Windows 10/11</button>
-        <button type="button" class="tab-btn px-4 py-2 rounded-xl text-sm font-bold" data-os="and">🤖 Android</button>
-        <button type="button" class="tab-btn px-4 py-2 rounded-xl text-sm font-bold" data-os="ios">🍎 iPhone / iPad</button>
+      <div class="tabs" id="osTabBar">
+        <button type="button" class="tab-btn active" data-os="win">Windows 10 / 11</button>
+        <button type="button" class="tab-btn" data-os="and">Android</button>
+        <button type="button" class="tab-btn" data-os="ios">iPhone / iPad</button>
       </div>
-      <div id="osGuideCard" class="surface-card rounded-2xl p-6"></div>
+      <div id="osGuideCard" class="card"></div>
     </section>
 
-    <!-- SLIDE 7: HOW TO USE WORKFLOW -->
-    <section class="slide flex-col gap-5" data-title="خطوات الاستخدام">
+    <!-- SLIDE 7 -->
+    <section class="slide" data-title="دليل الاستخدام">
       <div>
-        <span class="brand-badge text-xs font-bold px-3 py-1 rounded-full">07 · دليل الاستخدام السريع</span>
-        <h2 class="text-2xl sm:text-3xl font-black mt-2">5 خطوات فقط من التشغيل حتى الاحتراف</h2>
+        <span class="badge">07 · خطوات الاستخدام</span>
+        <h2>5 خطوات عملية للبدء والربط عبر API</h2>
       </div>
-      <div class="grid grid-cols-1 sm:grid-cols-5 gap-3">
-        <div class="surface-card rounded-2xl p-4 flex flex-col gap-2">
-          <span class="mono font-bold text-lg" style="color: var(--brand);">01</span>
-          <strong class="text-sm">إنشاء الحساب</strong>
-          <p class="text-xs muted-text">سجّل حسابك الجديد أو ادخل كمالك عبر GATEWAY_KEY.</p>
-        </div>
-        <div class="surface-card rounded-2xl p-4 flex flex-col gap-2">
-          <span class="mono font-bold text-lg" style="color: var(--brand);">02</span>
-          <strong class="text-sm">اختر وضع المهمة</strong>
-          <p class="text-xs muted-text">تلقائي، برمجة، سيرة ذاتية PDF، صورة FLUX، أو فيديو صوتي.</p>
-        </div>
-        <div class="surface-card rounded-2xl p-4 flex flex-col gap-2">
-          <span class="mono font-bold text-lg" style="color: var(--brand);">03</span>
-          <strong class="text-sm">أرفق أو تكلّم</strong>
-          <p class="text-xs muted-text">ارفع صورة للتحليل، ملف كود أو CSV، أو استخدم المايكروفون.</p>
-        </div>
-        <div class="surface-card rounded-2xl p-4 flex flex-col gap-2">
-          <span class="mono font-bold text-lg" style="color: var(--brand);">04</span>
-          <strong class="text-sm">عاين وصدّر</strong>
-          <p class="text-xs muted-text">افتح المعاينة الحية، صدّر PDF أو HTML أو حمّل الصورة/الفيديو.</p>
-        </div>
-        <div class="surface-card rounded-2xl p-4 flex flex-col gap-2">
-          <span class="mono font-bold text-lg" style="color: var(--emerald);">05</span>
-          <strong class="text-sm">اربط عبر API</strong>
-          <p class="text-xs muted-text">أصدر مفتاح <span class="mono">fag_sk_*</span> واربطه مع Python و Cursor.</p>
-        </div>
+      <div class="grid grid-5">
+        <div class="card"><div class="mono accent" style="font-weight:800; font-size:18px;">01</div><h3 style="margin-top:6px;">إنشاء الحساب</h3><p class="muted" style="font-size:13px;">سجّل حسابك الجديد أو ادخل كمالك عبر GATEWAY_KEY.</p></div>
+        <div class="card"><div class="mono accent" style="font-weight:800; font-size:18px;">02</div><h3 style="margin-top:6px;">اختيار الوضع</h3><p class="muted" style="font-size:13px;">تلقائي، برمجة، سيرة ذاتية PDF، صورة FLUX، أو فيديو صوتي.</p></div>
+        <div class="card"><div class="mono accent" style="font-weight:800; font-size:18px;">03</div><h3 style="margin-top:6px;">الإرفاق والصوت</h3><p class="muted" style="font-size:13px;">ارفع صورة أو ملف كود/CSV أو استخدم الإملاء الصوتي.</p></div>
+        <div class="card"><div class="mono accent" style="font-weight:800; font-size:18px;">04</div><h3 style="margin-top:6px;">المعاينة والتصدير</h3><p class="muted" style="font-size:13px;">اعرض النتيجة حية وصدّر PDF أو HTML أو حمّل الوسائط.</p></div>
+        <div class="card"><div class="mono accent" style="font-weight:800; font-size:18px;">05</div><h3 style="margin-top:6px;">الربط البرمجي</h3><p class="muted" style="font-size:13px;">أصدر مفتاح <span class="mono">fag_sk_*</span> واربطه مع Python و Cursor.</p></div>
       </div>
-
-      <div class="surface-card rounded-2xl p-4 sm:p-5">
-        <div class="text-xs font-bold mb-2 muted-text">مثال الربط الفوري مع Python OpenAI SDK:</div>
-        <pre class="mono text-xs sm:text-sm overflow-x-auto p-3 rounded-xl" style="background: rgba(0,0,0,0.28);">from openai import OpenAI
+      <div class="card">
+        <div class="muted" style="font-size:13px; font-weight:700; margin-bottom:8px;">مثال الربط مع مكتبة OpenAI الرسمية في Python:</div>
+        <pre class="code-box mono">from openai import OpenAI
 
 client = OpenAI(base_url="https://YOUR-WORKER.workers.dev/v1", api_key="fag_sk_YOUR_KEY")
 resp = client.chat.completions.create(model="auto", stream=True, messages=[{"role": "user", "content": "مرحباً"}])</pre>
       </div>
     </section>
 
-    <!-- SLIDE 8: SECURITY AUDIT SCORECARD -->
-    <section class="slide flex-col gap-5" data-title="التدقيق الأمني">
+    <!-- SLIDE 8 -->
+    <section class="slide" data-title="التدقيق الأمني">
       <div>
-        <span class="ok-badge text-xs font-bold px-3 py-1 rounded-full">08 · التدقيق الأمني النهائي · 100% نجاح</span>
-        <h2 class="text-2xl sm:text-3xl font-black mt-2">حصن أمني مُختبَر ومُدقّق بالكامل</h2>
+        <span class="badge">08 · التدقيق الأمني والتقني</span>
+        <h2>نتائج الفحص النهائي (8 / 8 اختبارات ناجحة)</h2>
       </div>
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-        <div class="surface-card rounded-xl p-4 flex items-start gap-3">
-          <span class="ok-badge px-2 py-0.5 rounded-md text-xs font-bold">PASS</span>
-          <div><strong class="text-sm">Zero localStorage Secrets</strong><p class="text-xs muted-text mt-0.5">كوكيز HttpOnly Secure SameSite=Lax محمية ضد هجمات XSS.</p></div>
-        </div>
-        <div class="surface-card rounded-xl p-4 flex items-start gap-3">
-          <span class="ok-badge px-2 py-0.5 rounded-md text-xs font-bold">PASS</span>
-          <div><strong class="text-sm">HMAC-SHA256 Signed R2 URLs</strong><p class="text-xs muted-text mt-0.5">توقيع مؤقت للصور والفيديوهات دون تسريب المفاتيح في الروابط.</p></div>
-        </div>
-        <div class="surface-card rounded-xl p-4 flex items-start gap-3">
-          <span class="ok-badge px-2 py-0.5 rounded-md text-xs font-bold">PASS</span>
-          <div><strong class="text-sm">حظر SVG XSS + CSP ديناميكي</strong><p class="text-xs muted-text mt-0.5">فحص صارم لملفات Vision وقبول JPEG/PNG/WebP فقط مع CSP محكم.</p></div>
-        </div>
-        <div class="surface-card rounded-xl p-4 flex items-start gap-3">
-          <span class="ok-badge px-2 py-0.5 rounded-md text-xs font-bold">PASS</span>
-          <div><strong class="text-sm">حماية ضد التخمين والبوتات</strong><p class="text-xs muted-text mt-0.5">حظر 429 بعد 10 محاولات فاشلة + تكامل Cloudflare Turnstile.</p></div>
-        </div>
-        <div class="surface-card rounded-xl p-4 flex items-start gap-3">
-          <span class="ok-badge px-2 py-0.5 rounded-md text-xs font-bold">PASS</span>
-          <div><strong class="text-sm">عزل D1 الصارم + Redaction</strong><p class="text-xs muted-text mt-0.5">منع أي وصول عابر بين المستخدمين وإخفاء الأسرار من رسائل الأخطاء.</p></div>
-        </div>
-        <div class="surface-card rounded-xl p-4 flex items-start gap-3">
-          <span class="ok-badge px-2 py-0.5 rounded-md text-xs font-bold">PASS</span>
-          <div><strong class="text-sm">8/8 اختبارات آلية + حقوق 100%</strong><p class="text-xs muted-text mt-0.5">تغطية كاملة لحقوق Yasser Abbas Haroon في كل ملف وواجهة و API.</p></div>
-        </div>
+      <div class="grid grid-2">
+        <div class="pass-item"><span class="pass-tag">PASS</span><div><strong>Zero localStorage Secrets</strong><p class="muted" style="font-size:13px;">جلسات عبر كوكيز HttpOnly Secure SameSite=Lax محمية من XSS.</p></div></div>
+        <div class="pass-item"><span class="pass-tag">PASS</span><div><strong>HMAC-SHA256 Signed R2 URLs</strong><p class="muted" style="font-size:13px;">توقيع مؤقت للصور والفيديوهات بدون تمرير المفاتيح في الروابط.</p></div></div>
+        <div class="pass-item"><span class="pass-tag">PASS</span><div><strong>حظر SVG XSS وسياسة CSP</strong><p class="muted" style="font-size:13px;">قبول JPEG/PNG/WebP فقط لصور Vision مع تفعيل Turnstile شرطياً.</p></div></div>
+        <div class="pass-item"><span class="pass-tag">PASS</span><div><strong>حماية ضد التخمين والبوتات</strong><p class="muted" style="font-size:13px;">حظر مؤقت 429 بعد 10 محاولات فاشلة مع التحقق عبر Turnstile.</p></div></div>
+        <div class="pass-item"><span class="pass-tag">PASS</span><div><strong>عزل D1 وإخفاء الأسرار</strong><p class="muted" style="font-size:13px;">منع أي تداخل بين حسابات المستخدمين وتنظيف رسائل الأخطاء.</p></div></div>
+        <div class="pass-item"><span class="pass-tag">PASS</span><div><strong>حقوق الملكية الكاملة</strong><p class="muted" style="font-size:13px;">جميع الملفات المصدرية والواجهات موثّقة باسم Yasser Abbas Haroon.</p></div></div>
       </div>
-    </section>
-
-    <!-- SLIDE 9: UI THEME SELECTION -->
-    <section class="slide flex-col gap-5" data-title="خيارات الواجهة">
-      <div>
-        <span class="brand-badge text-xs font-bold px-3 py-1 rounded-full">09 · اختيار الهوية البصرية</span>
-        <h2 class="text-2xl sm:text-3xl font-black mt-2">اختر تصميم الواجهة الذي يليق بمنصتك</h2>
-      </div>
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div class="surface-card rounded-2xl p-5 border-2" style="border-color: var(--brand);">
-          <div class="flex items-center justify-between mb-2">
-            <strong class="text-base">1. Obsidian &amp; Copper (موصى به)</strong>
-            <span class="w-6 h-6 rounded-full" style="background: linear-gradient(135deg, #080d16 50%, #e67e22 50%);"></span>
-          </div>
-          <p class="text-xs muted-text">التصميم التنفيذي الدافئ: عمق داكن مريح للعين مع أزرار نحاسية فخمة وتباين مثالي للقراءة الطويلة.</p>
-        </div>
-        <div class="surface-card rounded-2xl p-5">
-          <div class="flex items-center justify-between mb-2">
-            <strong class="text-base">2. Royal Navy &amp; Gold</strong>
-            <span class="w-6 h-6 rounded-full" style="background: linear-gradient(135deg, #071226 50%, #d4a84f 50%);"></span>
-          </div>
-          <p class="text-xs muted-text">فخامة كحلية ملكية مع تفاصيل ذهبية هادئة بطابع مؤسسي راقٍ للشركات والقيادات.</p>
-        </div>
-        <div class="surface-card rounded-2xl p-5">
-          <div class="flex items-center justify-between mb-2">
-            <strong class="text-base">3. Emerald Precision</strong>
-            <span class="w-6 h-6 rounded-full" style="background: linear-gradient(135deg, #0a1412 50%, #10b981 50%);"></span>
-          </div>
-          <p class="text-xs muted-text">طابع علمي وهندسي فائق الوضوح باللون الفحمي والأخضر الزمردي للمطورين ومحللي البيانات.</p>
-        </div>
-        <div class="surface-card rounded-2xl p-5">
-          <div class="flex items-center justify-between mb-2">
-            <strong class="text-base">4. Porcelain Light + Dark Toggle</strong>
-            <span class="w-6 h-6 rounded-full" style="background: linear-gradient(135deg, #f8f7f4 50%, #111827 50%); border: 1px solid #94a3b8;"></span>
-          </div>
-          <p class="text-xs muted-text">واجهة نهارية دافئة بنقاء البورسلين مع زر تبديل فوري بين الوضعين النهاري والليلي.</p>
-        </div>
-      </div>
-      <div class="text-center text-xs muted-text pt-2">© 2026 Yasser Abbas Haroon — جميع الحقوق محفوظة</div>
     </section>
 
   </main>
 
-  <!-- FOOTER DOTS -->
-  <footer class="w-full py-4 px-4 border-t" style="border-color: var(--border, var(--border-fallback));">
-    <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
-      <div id="dotsWrap" class="flex items-center gap-2"></div>
-      <div class="text-xs muted-text font-semibold">© 2026 Yasser Abbas Haroon — Free AI Gateway v2.0</div>
+  <footer>
+    <div class="footer-inner">
+      <div id="dotsWrap" class="dots"></div>
+      <div class="muted" style="font-size:12.5px; font-weight:700;">© 2026 Yasser Abbas Haroon — Free AI Gateway v2.0</div>
     </div>
   </footer>
 
@@ -510,12 +468,19 @@ resp = client.chat.completions.create(model="auto", stream=True, messages=[{"rol
       const slideCounter = document.getElementById('slideCounter');
       const prevBtn = document.getElementById('prevBtn');
       const nextBtn = document.getElementById('nextBtn');
+      const themeBtn = document.getElementById('themeBtn');
       let current = 0;
+
+      themeBtn.addEventListener('click', () => {
+        const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+        document.documentElement.setAttribute('data-theme', isLight ? 'dark' : 'light');
+        themeBtn.textContent = isLight ? '☀️ نهاري' : '🌙 ليلي';
+      });
 
       slides.forEach((s, i) => {
         const dot = document.createElement('button');
         dot.type = 'button';
-        dot.className = 'pill-dot' + (i === 0 ? ' active' : '');
+        dot.className = 'dot' + (i === 0 ? ' active' : '');
         dot.title = s.getAttribute('data-title') || String(i + 1);
         dot.addEventListener('click', () => go(i));
         dotsWrap.appendChild(dot);
@@ -525,8 +490,7 @@ resp = client.chat.completions.create(model="auto", stream=True, messages=[{"rol
         current = Math.max(0, Math.min(slides.length - 1, idx));
         slides.forEach((s, i) => s.classList.toggle('active', i === current));
         Array.from(dotsWrap.children).forEach((d, i) => d.classList.toggle('active', i === current));
-        const pct = ((current + 1) / slides.length) * 100;
-        progressBar.style.width = pct + '%';
+        progressBar.style.width = (((current + 1) / slides.length) * 100) + '%';
         slideCounter.textContent = String(current + 1).padStart(2, '0') + ' / ' + String(slides.length).padStart(2, '0');
         prevBtn.disabled = current === 0;
         nextBtn.disabled = current === slides.length - 1;
@@ -541,30 +505,30 @@ resp = client.chat.completions.create(model="auto", stream=True, messages=[{"rol
 
       const osGuides = {
         win: {
-          title: '🖥️ التثبيت على Windows 10 و Windows 11',
+          title: 'التثبيت على Windows 10 و Windows 11',
           badge: 'مثبّت تلقائي + نافذة مستقلة',
           steps: [
-            'اضغط زر «تثبيت 📲» داخل المنصة واختر «تحميل مثبّت سطح المكتب لويندوز (.bat)» من المسار /install/windows.bat.',
-            'شغّل الملف بنقرتين ليُنشئ تلقائياً اختصاراً على سطح المكتب وفي قائمة ابدأ (Start Menu) ويفتح المنصة كبرنامج مستقل بوضع --app.',
-            'أو اضغط أيقونة التثبيت (⊕) في شريط عنوان Edge أو Chrome لتثبيتها مع دعم Window Controls Overlay والاختصارات السريعة.'
+            'اضغط زر «تثبيت 📲» داخل المنصة وحمّل ملف Install-FreeAI-Gateway-Windows.bat من المسار /install/windows.bat.',
+            'شغّل الملف ليُنشئ اختصاراً على سطح المكتب وفي قائمة ابدأ ويفتح التطبيق بنافذة مستقلة بوضع --app.',
+            'يمكنك أيضاً الضغط على أيقونة التثبيت (⊕) في شريط عنوان Edge أو Chrome.'
           ]
         },
         and: {
-          title: '🤖 التثبيت على هواتف وأجهزة Android',
+          title: 'التثبيت على أجهزة Android',
           badge: 'WebAPK + أيقونة PNG 512px',
           steps: [
             'افتح رابط المنصة في متصفح Google Chrome أو Samsung Internet.',
-            'اضغط «تثبيت فوري كتطبيق Android» داخل مركز التثبيت، أو من قائمة المتصفح (⋮) اختر «تثبيت التطبيق».',
-            'يعمل بملء الشاشة ضمن درج التطبيقات مع دعم الإملاء الصوتي بالمايكروفون واختصارات الضغط المطوّل (صورة FLUX / سيرة ذاتية PDF).'
+            'اضغط «تثبيت فوري كتطبيق Android» داخل نافذة التثبيت، أو من القائمة (⋮) اختر «تثبيت التطبيق».',
+            'يعمل التطبيق بملء الشاشة ضمن درج التطبيقات مع دعم المايكروفون والاختصارات السريعة.'
           ]
         },
         ios: {
-          title: '🍎 التثبيت على iPhone و iPad (iOS)',
-          badge: 'Apple Touch Icon 180×180 + Fullscreen',
+          title: 'التثبيت على iPhone و iPad (iOS)',
+          badge: 'Apple Touch Icon 180×180',
           steps: [
-            'افتح رابط المنصة عبر متصفح Safari الأصلي على iPhone أو iPad.',
-            'اضغط زر المشاركة (⬆️ Share) في أسفل الشاشة ثم مرّر واختر «إضافة إلى الشاشة الرئيسية» (Add to Home Screen).',
-            'اضغط «إضافة»؛ سيظهر التطبيق بأيقونته عالية الدقة PNG 180×180 ويعمل بوضع ملء الشاشة بدون شريط عنوان المتصفح.'
+            'افتح رابط المنصة في متصفح Safari الأصلي على iPhone أو iPad.',
+            'اضغط زر المشاركة (Share) أسفل الشاشة ثم اختر «إضافة إلى الشاشة الرئيسية» (Add to Home Screen).',
+            'اضغط «إضافة»؛ سيظهر التطبيق بأيقونته PNG 180×180 ويعمل بوضع ملء الشاشة الكامل.'
           ]
         }
       };
@@ -573,12 +537,12 @@ resp = client.chat.completions.create(model="auto", stream=True, messages=[{"rol
         const g = osGuides[os];
         document.querySelectorAll('#osTabBar .tab-btn').forEach((b) => b.classList.toggle('active', b.getAttribute('data-os') === os));
         document.getElementById('osGuideCard').innerHTML =
-          '<div class="flex flex-wrap items-center justify-between gap-2 mb-4">' +
-            '<h3 class="text-lg font-extrabold">' + g.title + '</h3>' +
-            '<span class="ok-badge text-xs font-bold px-3 py-1 rounded-full">' + g.badge + '</span>' +
+          '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">' +
+            '<h3>' + g.title + '</h3>' +
+            '<span class="badge">' + g.badge + '</span>' +
           '</div>' +
-          '<ol class="space-y-3 text-sm leading-relaxed">' +
-            g.steps.map((st, i) => '<li class="flex items-start gap-3"><span class="w-6 h-6 rounded-full brand-badge text-xs font-black flex items-center justify-center shrink-0">' + (i + 1) + '</span><span>' + st + '</span></li>').join('') +
+          '<ol class="step-list">' +
+            g.steps.map((st, i) => '<li class="step-item"><span class="step-num">' + (i + 1) + '</span><span>' + st + '</span></li>').join('') +
           '</ol>';
       }
 

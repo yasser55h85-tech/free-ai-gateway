@@ -1,8 +1,6 @@
 /**
- * ============================================================================
- * BINARY / BASE64 & RIFF-WAV ENCODING UTILITIES
+ * Binary / Base64 & RIFF-WAV Encoding Utilities
  * Copyright (c) 2026 Yasser Abbas Haroon. All Rights Reserved.
- * ============================================================================
  * Pure Web-Standard implementation (zero Node dependencies) for Cloudflare Workers.
  * Safely handles multi-megabyte buffers without call-stack overflow and wraps
  * Gemini TTS raw PCM16 (audio/L16;rate=24000) into standard playable WAV files.

@@ -1,11 +1,7 @@
-// ============================================================================
-// FREE AI GATEWAY — SINGLE-FILE CLOUDFLARE WORKER BUNDLE (dist/worker.js)
+// Free AI Gateway v2.0 - Single-File Cloudflare Worker Bundle
 // Copyright (c) 2026 Yasser Abbas Haroon. All Rights Reserved.
-// ============================================================================
-// Copy & paste directly into Cloudflare Workers Dashboard -> Edit Code -> Deploy
-// Bindings required:  DB (D1 Database), AI (Workers AI), MEDIA (R2 Bucket)
-// Secrets required:   GATEWAY_KEY, GEMINI_KEY, GROQ_KEY, OPENROUTER_KEY, NVIDIA_KEY
-// ============================================================================
+// Bindings: DB (D1), AI (Workers AI), MEDIA (R2)
+// Secrets:  GATEWAY_KEY, ENCRYPTION_KEY, GEMINI_KEY, GROQ_KEY, OPENROUTER_KEY, NVIDIA_KEY
 
 var __defProp = Object.defineProperty;
 var __name = (target, value) => __defProp(target, "name", { value, configurable: true });
@@ -5592,10 +5588,10 @@ async function handleRequest(request, env, ctx) {
       "@echo off",
       "chcp 65001 >nul",
       "title Free AI Gateway — Windows Installer (Yasser Abbas Haroon)",
-      "echo ========================================================================",
+      "echo ------------------------------------------------------------------------",
       "echo   Free AI Gateway v2.0 — Windows Desktop App Installer",
       "echo   Copyright (c) 2026 Yasser Abbas Haroon. All Rights Reserved.",
-      "echo ========================================================================",
+      "echo ------------------------------------------------------------------------",
       "echo.",
       `set "APP_URL=${appUrl}"`,
       'set "BROWSER="',

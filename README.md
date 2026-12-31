@@ -24,7 +24,7 @@
 ### 1. عبر لوحة Cloudflare (نسخ ولصق مباشر)
 1. أنشئ Worker جديداً وانسخ محتوى الملف المجمّع [`dist/worker.js`](dist/worker.js).
 2. اربط قاعدة بيانات D1 باسم `DB` (ونفّذ [`schema.sql`](schema.sql))، واربط Workers AI باسم `AI`، و R2 Bucket باسم `MEDIA`.
-3. أضف الأسرار (Secrets): `GATEWAY_KEY`, `ENCRYPTION_KEY`, ومفاتيح المزوّدين (`GOOGLE_KEY`, `GROQ_KEY`, `NVIDIA_KEY`, `OPENROUTER_KEY`).
+3. أضف الأسرار (Secrets): `GATEWAY_KEY`, `ENCRYPTION_KEY`, ومفاتيح المزوّدين (`GEMINI_KEY`, `GROQ_KEY`, `NVIDIA_KEY`, `OPENROUTER_KEY`).
 
 ### 2. عبر سطر الأوامر (Wrangler CLI)
 ```bash

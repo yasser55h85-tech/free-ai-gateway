@@ -1,8 +1,6 @@
 /**
- * ============================================================================
- * SECURITY, MULTI-TENANT AUTH, COOKIES, CSP, CORS & INPUT HARDENING
+ * Security, Multi-Tenant Auth, Cookies, CSP, CORS & Input Hardening
  * Copyright (c) 2026 Yasser Abbas Haroon. All Rights Reserved.
- * ============================================================================
  */
 
 import { sha256Hex } from './crypto.js';
@@ -150,7 +148,7 @@ export function extractBearerToken(request) {
 
 /**
  * Multi-Tenant Request Authenticator:
- * Supports 3 seamless authentication methods:
+ * Supports 3 direct authentication methods:
  *  1. HttpOnly Session Cookie (`fag_session`) -> standard multi-user web login
  *  2. Personal OpenAI API Key (`Authorization: Bearer fag_sk_...`) -> per-user SDK access
  *  3. Master Owner `GATEWAY_KEY` (`Authorization: Bearer <GATEWAY_KEY>`) -> Owner Admin access

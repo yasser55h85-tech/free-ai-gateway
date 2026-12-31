@@ -1,11 +1,8 @@
 /**
- * ============================================================================
  * FREE AI GATEWAY — CENTRAL PROVIDER & MODEL REGISTRY
- * ============================================================================
  * Copyright (c) 2026 Yasser Abbas Haroon. All Rights Reserved.
  * Free tier limits evolve over time. Edit any model ID, daily limit, RPM,
  * or priority weight in a single line right here without touching core logic.
- * ============================================================================
  */
 
 export const GATEWAY_CONFIG = {

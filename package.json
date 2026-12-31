@@ -8,6 +8,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "test": "node --test test/*.test.mjs",
+    "audit:clean": "node scripts/audit-cleanliness.mjs",
     "dev:local": "node scripts/local-server.mjs",
     "dev:wrangler": "npx wrangler dev",
     "deploy": "npm run build && npx wrangler deploy",
