@@ -1,0 +1,6854 @@
+// ============================================================================
+// FREE AI GATEWAY — SINGLE-FILE CLOUDFLARE WORKER BUNDLE (dist/worker.js)
+// Copyright (c) 2026 Yasser Abbas Haroon. All Rights Reserved.
+// ============================================================================
+// Copy & paste directly into Cloudflare Workers Dashboard -> Edit Code -> Deploy
+// Bindings required:  DB (D1 Database), AI (Workers AI), MEDIA (R2 Bucket)
+// Secrets required:   GATEWAY_KEY, GEMINI_KEY, GROQ_KEY, OPENROUTER_KEY, NVIDIA_KEY
+// ============================================================================
+
+var __defProp = Object.defineProperty;
+var __name = (target, value) => __defProp(target, "name", { value, configurable: true });
+
+// src/config/models.js
+var GATEWAY_CONFIG = {
+  brandName: "Free AI Gateway",
+  brandSubtitle: "بوابة الذكاء الاصطناعي المجانية الموحّدة",
+  author: "Yasser Abbas Haroon",
+  copyright: "© 2026 Yasser Abbas Haroon — جميع الحقوق محفوظة",
+  defaultTimeoutMs: 24e3,
+  maxContextMessages: 24,
+  maxContextChars: 48e3,
+  maxRequestBytes: 5 * 1024 * 1024,
+  // 5 MB safety limit (supports compressed vision uploads)
+  defaultTemperature: 0.7,
+  defaultMaxTokens: 4096
+};
+var TEXT_MODELS = [
+  {
+    id: "gemma-4-31b",
+    label: "Gemma 4 31B",
+    provider: "google",
+    providerLabel: "Google",
+    apiModel: "gemma-4-31b-it",
+    endpoint: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+    secretEnv: "GEMINI_KEY",
+    dailyLimit: 14400,
+    rpmLimit: 30,
+    timeoutMs: 22e3,
+    supportsVision: true,
+    supportsSystemRole: false,
+    // Automatically folded into first user turn to avoid Gemma 400 errors
+    strengths: { chat: 95, code: 85, document: 92 },
+    arabicScore: 92,
+    notes: "أعلى حصة يومية مجانية (14,400 طلب/يوم) + يدعم الصور"
+  },
+  {
+    id: "gpt-oss-120b",
+    label: "GPT-OSS 120B",
+    provider: "groq",
+    providerLabel: "Groq",
+    apiModel: "openai/gpt-oss-120b",
+    endpoint: "https://api.groq.com/openai/v1/chat/completions",
+    secretEnv: "GROQ_KEY",
+    dailyLimit: 1e3,
+    rpmLimit: 30,
+    timeoutMs: 18e3,
+    supportsVision: false,
+    supportsSystemRole: true,
+    strengths: { chat: 96, code: 94, document: 95 },
+    arabicScore: 95,
+    notes: "سرعة فائقة أقل من ثانية واستدلال قوي 120B"
+  },
+  {
+    id: "nemotron-3-ultra",
+    label: "Nemotron 3 Ultra",
+    provider: "nvidia",
+    providerLabel: "NVIDIA",
+    apiModel: "nvidia/nemotron-3-ultra-550b-a55b",
+    endpoint: "https://integrate.api.nvidia.com/v1/chat/completions",
+    secretEnv: "NVIDIA_KEY",
+    dailyLimit: 4e3,
+    rpmLimit: 40,
+    timeoutMs: 26e3,
+    supportsVision: false,
+    supportsSystemRole: true,
+    strengths: { chat: 90, code: 98, document: 91 },
+    arabicScore: 86,
+    notes: "عملاق 550B للبرمجة والهندسة المعقّدة (40 طلب/دقيقة)"
+  },
+  {
+    id: "qwen-coder-32b-nvidia",
+    label: "Qwen 2.5 Coder 32B",
+    provider: "nvidia",
+    providerLabel: "NVIDIA",
+    apiModel: "qwen/qwen2.5-coder-32b-instruct",
+    endpoint: "https://integrate.api.nvidia.com/v1/chat/completions",
+    secretEnv: "NVIDIA_KEY",
+    dailyLimit: 2e3,
+    rpmLimit: 40,
+    timeoutMs: 22e3,
+    supportsVision: false,
+    supportsSystemRole: true,
+    strengths: { chat: 78, code: 96, document: 84 },
+    arabicScore: 84,
+    notes: "متخصص في كتابة وتصحيح الأكواد بدقة عالية"
+  },
+  {
+    id: "llama-3.3-70b-groq",
+    label: "Llama 3.3 70B",
+    provider: "groq",
+    providerLabel: "Groq",
+    apiModel: "llama-3.3-70b-versatile",
+    endpoint: "https://api.groq.com/openai/v1/chat/completions",
+    secretEnv: "GROQ_KEY",
+    dailyLimit: 1e3,
+    rpmLimit: 30,
+    timeoutMs: 16e3,
+    supportsVision: false,
+    supportsSystemRole: true,
+    strengths: { chat: 91, code: 86, document: 90 },
+    arabicScore: 90,
+    notes: "استجابة شبه فورية للغة العربية والمحادثات اليومية"
+  },
+  {
+    id: "gemini-2.5-flash-lite",
+    label: "Gemini 2.5 Flash-Lite",
+    provider: "google",
+    providerLabel: "Google",
+    apiModel: "gemini-2.5-flash-lite",
+    endpoint: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+    secretEnv: "GEMINI_KEY",
+    dailyLimit: 500,
+    rpmLimit: 15,
+    timeoutMs: 2e4,
+    supportsVision: true,
+    supportsSystemRole: true,
+    strengths: { chat: 89, code: 85, document: 91 },
+    arabicScore: 95,
+    notes: "سريع وخفيف وممتاز باللغة العربية + تحليل الصور"
+  },
+  {
+    id: "gemini-2.5-flash",
+    label: "Gemini 2.5 Flash",
+    provider: "google",
+    providerLabel: "Google",
+    apiModel: "gemini-2.5-flash",
+    endpoint: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+    secretEnv: "GEMINI_KEY",
+    dailyLimit: 250,
+    rpmLimit: 10,
+    timeoutMs: 24e3,
+    supportsVision: true,
+    supportsSystemRole: true,
+    strengths: { chat: 97, code: 95, document: 98 },
+    arabicScore: 98,
+    notes: "دقة فائقة للوثائق العربية والبرمجة والرؤية البصرية"
+  },
+  {
+    id: "openrouter-free-auto",
+    label: "OpenRouter Free Auto",
+    provider: "openrouter",
+    providerLabel: "OpenRouter",
+    apiModel: "openrouter/free",
+    endpoint: "https://openrouter.ai/api/v1/chat/completions",
+    secretEnv: "OPENROUTER_KEY",
+    dailyLimit: 50,
+    rpmLimit: 20,
+    timeoutMs: 24e3,
+    supportsVision: true,
+    supportsSystemRole: true,
+    strengths: { chat: 88, code: 92, document: 88 },
+    arabicScore: 88,
+    notes: "موجّه OpenRouter المجاني التلقائي (ينتقي نموذج :free متاح)"
+  },
+  {
+    id: "gemma-4-31b-openrouter",
+    label: "Gemma 4 31B (OR)",
+    provider: "openrouter",
+    providerLabel: "OpenRouter",
+    apiModel: "google/gemma-4-31b-it:free",
+    endpoint: "https://openrouter.ai/api/v1/chat/completions",
+    secretEnv: "OPENROUTER_KEY",
+    dailyLimit: 50,
+    rpmLimit: 20,
+    timeoutMs: 24e3,
+    supportsVision: true,
+    supportsSystemRole: true,
+    strengths: { chat: 87, code: 86, document: 88 },
+    arabicScore: 91,
+    notes: "مسار احتياطي لـ Gemma 4 عبر OpenRouter المجاني"
+  },
+  {
+    id: "kilo-auto",
+    label: "Kilo Auto",
+    provider: "kilo",
+    providerLabel: "Kilo",
+    apiModel: "kilo/auto",
+    endpoint: "https://api.kilo.ai/api/gateway/chat/completions",
+    secretEnv: "KILO_KEY",
+    dailyLimit: 4e3,
+    rpmLimit: 30,
+    timeoutMs: 24e3,
+    supportsVision: true,
+    supportsSystemRole: true,
+    strengths: { chat: 91, code: 94, document: 90 },
+    arabicScore: 89,
+    notes: "مزوّد اختياري إضافي للبرمجة (يتفعّل تلقائياً عند إضافة KILO_KEY)"
+  },
+  {
+    id: "cf-llama-3.3-70b",
+    label: "Llama 3.3 70B (CF)",
+    provider: "cloudflare",
+    providerLabel: "Cloudflare",
+    apiModel: "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+    secretEnv: null,
+    // Built-in env.AI binding — no API key required
+    dailyLimit: 1e3,
+    rpmLimit: 60,
+    timeoutMs: 24e3,
+    supportsVision: false,
+    supportsSystemRole: true,
+    strengths: { chat: 85, code: 83, document: 84 },
+    arabicScore: 86,
+    notes: "يعمل داخل حساب Cloudflare مباشرةً بدون مفتاح API"
+  },
+  {
+    id: "cf-qwen-coder-32b",
+    label: "Qwen Coder 32B (CF)",
+    provider: "cloudflare",
+    providerLabel: "Cloudflare",
+    apiModel: "@cf/qwen/qwen2.5-coder-32b-instruct",
+    secretEnv: null,
+    dailyLimit: 1e3,
+    rpmLimit: 60,
+    timeoutMs: 24e3,
+    supportsVision: false,
+    supportsSystemRole: true,
+    strengths: { chat: 74, code: 90, document: 78 },
+    arabicScore: 80,
+    notes: "نموذج برمجة احتياطي مجاني مدمج في Cloudflare"
+  },
+  {
+    id: "cf-gemma-3-12b",
+    label: "Gemma 3 12B (CF)",
+    provider: "cloudflare",
+    providerLabel: "Cloudflare",
+    apiModel: "@cf/google/gemma-3-12b-it",
+    secretEnv: null,
+    dailyLimit: 1e3,
+    rpmLimit: 60,
+    timeoutMs: 2e4,
+    supportsVision: false,
+    supportsSystemRole: true,
+    strengths: { chat: 80, code: 76, document: 80 },
+    arabicScore: 85,
+    notes: "خط دفاع أخير مضمون داخل Workers AI (10K Neurons/يوم)"
+  }
+];
+var MEDIA_MODELS = {
+  image: {
+    id: "flux-1-schnell",
+    label: "FLUX.1 schnell",
+    provider: "cloudflare",
+    providerLabel: "Cloudflare",
+    apiModel: "@cf/black-forest-labs/flux-1-schnell",
+    dailyLimit: 100,
+    category: "images",
+    notes: "توليد صور احترافية مجاناً (~100 صورة/يوم)"
+  },
+  video: {
+    id: "ltx-video",
+    label: "LTX-Video",
+    provider: "huggingface",
+    providerLabel: "Lightricks / HF",
+    spaceUrl: "https://lightricks-ltx-video-distilled.hf.space",
+    dailyLimit: 25,
+    category: "video",
+    notes: "توليد مقاطع فيديو 5 ثوانٍ خلال ~20 ثانية عبر ZeroGPU"
+  },
+  tts: {
+    id: "gemini-tts",
+    label: "Gemini TTS",
+    provider: "google",
+    providerLabel: "Google",
+    apiModel: "gemini-2.5-flash-preview-tts",
+    fallbackModel: "gemini-2.5-flash-tts",
+    defaultVoice: "Aoede",
+    dailyLimit: 100,
+    category: "voice",
+    notes: "تعليق صوتي عربي طبيعي عالي الوضوح"
+  }
+};
+function getTextModelById(id) {
+  return TEXT_MODELS.find((m) => m.id === id || m.apiModel === id) || null;
+}
+__name(getTextModelById, "getTextModelById");
+function getTotalDailyTextQuota() {
+  return TEXT_MODELS.reduce((sum, m) => sum + m.dailyLimit, 0);
+}
+__name(getTotalDailyTextQuota, "getTotalDailyTextQuota");
+
+// src/core/rpm.js
+var modelTimestamps = /* @__PURE__ */ new Map();
+var authFailures = /* @__PURE__ */ new Map();
+var WINDOW_MS = 6e4;
+var AUTH_MAX_FAILURES = 10;
+var AUTH_LOCKOUT_MS = 5 * 6e4;
+function isWithinRpmLimit(modelId, rpmLimit, nowMs = Date.now()) {
+  if (!rpmLimit || rpmLimit <= 0) return true;
+  const list = pruneOld(modelTimestamps.get(modelId), nowMs);
+  modelTimestamps.set(modelId, list);
+  const effectiveCap = rpmLimit > 5 ? rpmLimit - 1 : rpmLimit;
+  return list.length < effectiveCap;
+}
+__name(isWithinRpmLimit, "isWithinRpmLimit");
+function recordRpmUsage(modelId, nowMs = Date.now()) {
+  const list = pruneOld(modelTimestamps.get(modelId), nowMs);
+  list.push(nowMs);
+  modelTimestamps.set(modelId, list);
+}
+__name(recordRpmUsage, "recordRpmUsage");
+function getCurrentRpmCount(modelId, nowMs = Date.now()) {
+  const list = pruneOld(modelTimestamps.get(modelId), nowMs);
+  modelTimestamps.set(modelId, list);
+  return list.length;
+}
+__name(getCurrentRpmCount, "getCurrentRpmCount");
+function resetRpmWindows() {
+  modelTimestamps.clear();
+}
+__name(resetRpmWindows, "resetRpmWindows");
+function pruneOld(arr, nowMs) {
+  if (!arr || arr.length === 0) return [];
+  const cutoff = nowMs - WINDOW_MS;
+  let i = 0;
+  while (i < arr.length && arr[i] < cutoff) i++;
+  return i === 0 ? arr : arr.slice(i);
+}
+__name(pruneOld, "pruneOld");
+function getClientIp(request) {
+  return request.headers.get("CF-Connecting-IP") || request.headers.get("X-Forwarded-For")?.split(",")[0]?.trim() || "unknown";
+}
+__name(getClientIp, "getClientIp");
+function checkAuthLockout(ip, nowMs = Date.now()) {
+  if (!ip || ip === "unknown") return { locked: false };
+  const rec = authFailures.get(ip);
+  if (!rec) return { locked: false };
+  if (rec.lockedUntil && rec.lockedUntil > nowMs) {
+    return {
+      locked: true,
+      retryAfterSec: Math.ceil((rec.lockedUntil - nowMs) / 1e3)
+    };
+  }
+  if (rec.lockedUntil && rec.lockedUntil <= nowMs) {
+    authFailures.delete(ip);
+  }
+  return { locked: false };
+}
+__name(checkAuthLockout, "checkAuthLockout");
+function recordAuthFailure(ip, nowMs = Date.now()) {
+  if (!ip || ip === "unknown") return;
+  const rec = authFailures.get(ip) || { count: 0, lockedUntil: 0 };
+  rec.count += 1;
+  if (rec.count >= AUTH_MAX_FAILURES) {
+    rec.lockedUntil = nowMs + AUTH_LOCKOUT_MS;
+  }
+  authFailures.set(ip, rec);
+}
+__name(recordAuthFailure, "recordAuthFailure");
+function clearAuthFailures(ip) {
+  if (ip) authFailures.delete(ip);
+}
+__name(clearAuthFailures, "clearAuthFailures");
+
+// src/core/classifier.js
+var VIDEO_PATTERNS = [
+  /(?:اعمل|اصنع|ول[ّ]?د|سوي|انشئ|أنشئ|اريد|أريد|بدي|ابغى)\s*(?:لي\s*)?(?:مقطع\s*)?فيديو/i,
+  /فيديو\s+(?:عن|لـ|ل|قصير|متحرك|مع\s*تعليق|بتعليق)/i,
+  /\b(?:generate|create|make|render)\s+(?:a\s+)?(?:short\s+)?video\b/i,
+  /\btext[- ]to[- ]video\b/i
+];
+var IMAGE_PATTERNS = [
+  /(?:ارسم|اصنع|ول[ّ]?د|صم[ّ]?م|اعمل|سوي|أنشئ|انشئ)\s*(?:لي\s*)?(?:صورة|لوغو|لوجو|شعار|بوستر|تصميم|رسمة|غلاف)/i,
+  /\b(?:generate|create|draw|design|render|paint)\s+(?:an?\s+)?(?:image|picture|photo|logo|illustration|poster|artwork)\b/i,
+  /\b(?:flux|text[- ]to[- ]image)\b/i
+];
+var DOCUMENT_PATTERNS = [
+  /(?:سيرة\s*ذاتية|السيرة\s*الذاتية|سي\s*في|cv\b|resume\b)/i,
+  /(?:تقرير\s*(?:رسمي|علمي|احترافي|pdf)|خطاب\s*رسمي|عقد\s*عمل|عرض\s*سعر|فاتورة|خطة\s*عمل)/i,
+  /\b(?:export\s+pdf|printable\s+report|formal\s+letter|invoice\s+template)\b/i
+];
+var CODE_PATTERNS = [
+  /(?:اكتب|اعمل|برمج|طو[ّ]?ر|ابني|أنشئ|انشئ|صل[ّ]?ح|صح[ّ]?ح).*(?:كود|صفحة\s*html|تطبيق|موقع|آلة\s*حاسبة|الة\s*حاسبة|لعبة|دالة|سكريبت|سكربت|واجهة|برنامج|api|sql|python|javascript|typescript|react|css|html|node|rust|go)/i,
+  /```/,
+  /\b(?:function|class|const|let|var|import|export|SELECT|CREATE TABLE|def |async def|<!DOCTYPE|<html|<script)\b/i,
+  /\b(?:html|css|javascript|typescript|python|react|nextjs|vue|sql|algorithm|debug|refactor|refactor|calculator|landing page|dashboard|regex|docker|kubernetes)\b/i
+];
+var VOICEOVER_PATTERNS = [
+  /(?:تعليق\s*صوتي|بتعليق\s*صوتي|مع\s*صوت|بصوت\s*عربي|سرد\s*صوتي|نطق|اقرأ|معلق\s*صوتي)/i,
+  /\b(?:voiceover|voice\s*over|narration|narrated|with\s+audio|arabic\s+voice|tts)\b/i
+];
+function classifyIntent(promptText = "", forcedMode = "auto") {
+  const text = String(promptText || "").trim();
+  const mode = String(forcedMode || "auto").toLowerCase();
+  if (mode === "image") {
+    return {
+      intent: "image",
+      overlayText: extractArabicOverlayText(text),
+      wantsVoiceover: false
+    };
+  }
+  if (mode === "video") {
+    return {
+      intent: "video",
+      overlayText: null,
+      wantsVoiceover: detectVoiceoverRequest(text)
+    };
+  }
+  if (mode === "code") {
+    return { intent: "code", overlayText: null, wantsVoiceover: false };
+  }
+  if (mode === "document") {
+    return { intent: "document", overlayText: null, wantsVoiceover: false };
+  }
+  if (mode === "chat") {
+    return { intent: "chat", overlayText: null, wantsVoiceover: false };
+  }
+  if (VIDEO_PATTERNS.some((rx) => rx.test(text))) {
+    return {
+      intent: "video",
+      overlayText: null,
+      wantsVoiceover: detectVoiceoverRequest(text)
+    };
+  }
+  if (IMAGE_PATTERNS.some((rx) => rx.test(text))) {
+    return {
+      intent: "image",
+      overlayText: extractArabicOverlayText(text),
+      wantsVoiceover: false
+    };
+  }
+  if (DOCUMENT_PATTERNS.some((rx) => rx.test(text))) {
+    return { intent: "document", overlayText: null, wantsVoiceover: false };
+  }
+  if (CODE_PATTERNS.some((rx) => rx.test(text))) {
+    return { intent: "code", overlayText: null, wantsVoiceover: false };
+  }
+  return { intent: "chat", overlayText: null, wantsVoiceover: false };
+}
+__name(classifyIntent, "classifyIntent");
+function detectVoiceoverRequest(text) {
+  return VOICEOVER_PATTERNS.some((rx) => rx.test(String(text || "")));
+}
+__name(detectVoiceoverRequest, "detectVoiceoverRequest");
+function extractArabicOverlayText(text) {
+  const src = String(text || "");
+  const patterns = [
+    /(?:باسم|اسمه|اسمها|مكتوب\s*(?:عليه|عليها|فيها|فيه)?|اكتب\s*(?:عليه|عليها|فيها|فيه)?|بعنوان|شعار\s*مكتوب)\s*[«"“']([^»"”'\n]{1,60})[»"”']/,
+    /(?:باسم|اسمه|اسمها|مكتوب\s*(?:عليه|عليها|فيها|فيه)?|اكتب\s*(?:عليه|عليها|فيها|فيه)?)\s+([\u0600-\u06FF0-9\s]{2,36}?)(?:[،,.!?\n]|$)/,
+    /[«"“]([\u0600-\u06FF][\u0600-\u06FF0-9\s]{1,40})[»"”]/
+  ];
+  for (const rx of patterns) {
+    const m = src.match(rx);
+    if (m && m[1]) {
+      const cleaned = m[1].trim();
+      if (cleaned.length >= 2 && /[\u0600-\u06FF]/.test(cleaned)) {
+        return cleaned;
+      }
+    }
+  }
+  return null;
+}
+__name(extractArabicOverlayText, "extractArabicOverlayText");
+function isModelConfigured(model, env) {
+  if (model.provider === "cloudflare") {
+    return Boolean(env?.AI && typeof env.AI.run === "function");
+  }
+  if (!model.secretEnv) return true;
+  const val = env?.[model.secretEnv];
+  return typeof val === "string" && val.trim().length > 0;
+}
+__name(isModelConfigured, "isModelConfigured");
+function buildCandidateChain({
+  env,
+  taskType = "chat",
+  requestedModel = "auto",
+  usageMap = /* @__PURE__ */ new Map(),
+  cooldownMap = /* @__PURE__ */ new Map(),
+  allowFallbackOnManual = true,
+  hasImageAttachment = false,
+  nowMs = Date.now()
+}) {
+  const normalizedTask = ["chat", "code", "document"].includes(taskType) ? taskType : "chat";
+  const evaluated = TEXT_MODELS.map((model) => {
+    const configured = isModelConfigured(model, env);
+    const used = usageMap.get(model.id)?.count || 0;
+    const remaining = Math.max(0, model.dailyLimit - used);
+    const cooldown = cooldownMap.get(model.id);
+    const inCooldown = Boolean(cooldown && cooldown.untilTs > nowMs);
+    const exhausted = remaining <= 0;
+    const rpmOk = isWithinRpmLimit(model.id, model.rpmLimit, nowMs);
+    const affinity = model.strengths?.[normalizedTask] ?? 80;
+    const quotaRatio = model.dailyLimit > 0 ? remaining / model.dailyLimit : 0;
+    const headroomBonus = Math.min(8, Math.log10(Math.max(10, remaining)) * 2);
+    const visionBonus = hasImageAttachment ? model.supportsVision ? 50 : -40 : 0;
+    const rpmPenalty = rpmOk ? 0 : -25;
+    const score = affinity + headroomBonus + quotaRatio * 4 + visionBonus + rpmPenalty;
+    return {
+      model,
+      configured,
+      used,
+      remaining,
+      inCooldown,
+      rpmOk,
+      cooldownUntil: cooldown?.untilTs || null,
+      cooldownReason: cooldown?.reason || null,
+      exhausted,
+      score
+    };
+  });
+  if (requestedModel && requestedModel !== "auto") {
+    const explicit = getTextModelById(requestedModel);
+    if (explicit) {
+      const explicitEntry = evaluated.find((e) => e.model.id === explicit.id);
+      const rest = evaluated.filter((e) => e.model.id !== explicit.id && e.configured && !e.exhausted && !e.inCooldown).sort((a, b) => b.score - a.score).map((e) => e.model);
+      if (explicitEntry && explicitEntry.configured) {
+        return allowFallbackOnManual ? [explicit, ...rest] : [explicit];
+      }
+      return allowFallbackOnManual ? rest : [];
+    }
+  }
+  const primary = evaluated.filter((e) => e.configured && !e.exhausted && !e.inCooldown).sort((a, b) => b.score - a.score).map((e) => e.model);
+  if (primary.length > 0) {
+    return primary;
+  }
+  const emergency = evaluated.filter((e) => e.configured && !e.exhausted).sort((a, b) => (a.cooldownUntil || 0) - (b.cooldownUntil || 0)).map((e) => e.model);
+  return emergency;
+}
+__name(buildCandidateChain, "buildCandidateChain");
+
+// src/core/wav.js
+function base64ToUint8Array(base64) {
+  const clean = String(base64 || "").replace(/^data:[^;]+;base64,/, "").replace(/\s+/g, "");
+  const bin = atob(clean);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) {
+    bytes[i] = bin.charCodeAt(i);
+  }
+  return bytes;
+}
+__name(base64ToUint8Array, "base64ToUint8Array");
+function uint8ArrayToBase64(bytes) {
+  const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  const chunkSize = 32768;
+  let binary = "";
+  for (let i = 0; i < u8.length; i += chunkSize) {
+    const slice = u8.subarray(i, i + chunkSize);
+    binary += String.fromCharCode.apply(null, slice);
+  }
+  return btoa(binary);
+}
+__name(uint8ArrayToBase64, "uint8ArrayToBase64");
+function encodePcmToWav(pcmBytes, sampleRate = 24e3, numChannels = 1, bitsPerSample = 16) {
+  const byteRate = sampleRate * numChannels * (bitsPerSample / 8);
+  const blockAlign = numChannels * (bitsPerSample / 8);
+  const dataSize = pcmBytes.byteLength;
+  const buffer = new ArrayBuffer(44 + dataSize);
+  const view = new DataView(buffer);
+  writeAscii(view, 0, "RIFF");
+  view.setUint32(4, 36 + dataSize, true);
+  writeAscii(view, 8, "WAVE");
+  writeAscii(view, 12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, numChannels, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, byteRate, true);
+  view.setUint16(32, blockAlign, true);
+  view.setUint16(34, bitsPerSample, true);
+  writeAscii(view, 36, "data");
+  view.setUint32(40, dataSize, true);
+  new Uint8Array(buffer, 44).set(pcmBytes);
+  return new Uint8Array(buffer);
+}
+__name(encodePcmToWav, "encodePcmToWav");
+function writeAscii(view, offset, str) {
+  for (let i = 0; i < str.length; i++) {
+    view.setUint8(offset + i, str.charCodeAt(i));
+  }
+}
+__name(writeAscii, "writeAscii");
+function parseSampleRateFromMime(mimeType, fallback = 24e3) {
+  const match = String(mimeType || "").match(/rate=(\d+)/i);
+  if (match) {
+    const parsed = Number(match[1]);
+    if (Number.isFinite(parsed) && parsed >= 8e3 && parsed <= 96e3) {
+      return parsed;
+    }
+  }
+  return fallback;
+}
+__name(parseSampleRateFromMime, "parseSampleRateFromMime");
+
+// src/core/crypto.js
+var enc = new TextEncoder();
+var dec = new TextDecoder();
+function toHex(bytes) {
+  const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  let out = "";
+  for (let i = 0; i < u8.length; i++) {
+    out += u8[i].toString(16).padStart(2, "0");
+  }
+  return out;
+}
+__name(toHex, "toHex");
+function fromHex(hex) {
+  const clean = String(hex || "").trim();
+  if (clean.length % 2 !== 0) return new Uint8Array(0);
+  const out = new Uint8Array(clean.length / 2);
+  for (let i = 0; i < out.length; i++) {
+    out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+  }
+  return out;
+}
+__name(fromHex, "fromHex");
+function constantTimeBytesEqual(a, b) {
+  if (!(a instanceof Uint8Array) || !(b instanceof Uint8Array)) return false;
+  if (a.length !== b.length || a.length === 0) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a[i] ^ b[i];
+  }
+  return diff === 0;
+}
+__name(constantTimeBytesEqual, "constantTimeBytesEqual");
+async function sha256Hex(input) {
+  const digest = await crypto.subtle.digest("SHA-256", enc.encode(String(input || "")));
+  return toHex(new Uint8Array(digest));
+}
+__name(sha256Hex, "sha256Hex");
+function randomToken(byteLen = 32, prefix = "") {
+  const bytes = new Uint8Array(byteLen);
+  crypto.getRandomValues(bytes);
+  return prefix + toHex(bytes);
+}
+__name(randomToken, "randomToken");
+async function hashPassword(password) {
+  const pwd = String(password || "");
+  if (pwd.length < 8) {
+    throw new Error("Password must be at least 8 characters.");
+  }
+  const salt = new Uint8Array(16);
+  crypto.getRandomValues(salt);
+  const iterations = 1e5;
+  const baseKey = await crypto.subtle.importKey("raw", enc.encode(pwd), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", salt, iterations, hash: "SHA-256" },
+    baseKey,
+    256
+  );
+  return `pbkdf2$${iterations}$${toHex(salt)}$${toHex(new Uint8Array(bits))}`;
+}
+__name(hashPassword, "hashPassword");
+async function verifyPassword(password, storedHash) {
+  try {
+    const parts = String(storedHash || "").split("$");
+    if (parts.length !== 4 || parts[0] !== "pbkdf2") return false;
+    const iterations = parseInt(parts[1], 10);
+    const salt = fromHex(parts[2]);
+    const expected = fromHex(parts[3]);
+    if (!Number.isFinite(iterations) || iterations < 1e4 || salt.length < 8 || expected.length !== 32) {
+      return false;
+    }
+    const baseKey = await crypto.subtle.importKey("raw", enc.encode(String(password || "")), "PBKDF2", false, [
+      "deriveBits"
+    ]);
+    const bits = await crypto.subtle.deriveBits(
+      { name: "PBKDF2", salt, iterations, hash: "SHA-256" },
+      baseKey,
+      256
+    );
+    return constantTimeBytesEqual(new Uint8Array(bits), expected);
+  } catch {
+    return false;
+  }
+}
+__name(verifyPassword, "verifyPassword");
+async function deriveAesKey(masterSecret, purpose = "byok-vault-v2") {
+  const secret = String(masterSecret || "").trim();
+  if (!secret) throw new Error("Master encryption key (ENCRYPTION_KEY or GATEWAY_KEY) is required.");
+  const rawMaterial = await crypto.subtle.digest("SHA-256", enc.encode(`${purpose}::${secret}`));
+  return crypto.subtle.importKey("raw", rawMaterial, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
+}
+__name(deriveAesKey, "deriveAesKey");
+async function encryptSecret(plaintext, masterSecret) {
+  const key = await deriveAesKey(masterSecret);
+  const iv = new Uint8Array(12);
+  crypto.getRandomValues(iv);
+  const cipherBuf = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv },
+    key,
+    enc.encode(String(plaintext || ""))
+  );
+  return `v2:${uint8ArrayToBase64(iv)}:${uint8ArrayToBase64(new Uint8Array(cipherBuf))}`;
+}
+__name(encryptSecret, "encryptSecret");
+async function decryptSecret(ciphertext, masterSecret) {
+  const parts = String(ciphertext || "").split(":");
+  if (parts.length !== 3 || parts[0] !== "v2") {
+    throw new Error("Invalid encrypted secret format.");
+  }
+  const key = await deriveAesKey(masterSecret);
+  const iv = base64ToUint8Array(parts[1]);
+  const data = base64ToUint8Array(parts[2]);
+  const plainBuf = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, data);
+  return dec.decode(plainBuf);
+}
+__name(decryptSecret, "decryptSecret");
+function maskSecretHint(secret) {
+  const s = String(secret || "").trim();
+  if (s.length <= 8) return "••••";
+  return `${s.slice(0, 4)}••••${s.slice(-4)}`;
+}
+__name(maskSecretHint, "maskSecretHint");
+async function importHmacKey(masterSecret) {
+  const raw = await crypto.subtle.digest("SHA-256", enc.encode(`media-hmac-v2::${masterSecret}`));
+  return crypto.subtle.importKey("raw", raw, { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
+}
+__name(importHmacKey, "importHmacKey");
+async function signMediaUrl(mediaKey, userId, masterSecret, ttlSec = 900) {
+  const exp = Math.floor(Date.now() / 1e3) + ttlSec;
+  const payload = `${mediaKey}|${userId || "anon"}|${exp}`;
+  const hmacKey = await importHmacKey(masterSecret);
+  const sigBuf = await crypto.subtle.sign("HMAC", hmacKey, enc.encode(payload));
+  const sig = toHex(new Uint8Array(sigBuf));
+  return `/api/media/${encodeURIComponent(mediaKey)}?exp=${exp}&uid=${encodeURIComponent(
+    userId || "anon"
+  )}&sig=${sig}`;
+}
+__name(signMediaUrl, "signMediaUrl");
+async function verifyMediaSignature(mediaKey, url, masterSecret) {
+  const expStr = url.searchParams.get("exp");
+  const uid = url.searchParams.get("uid") || "anon";
+  const sigHex = url.searchParams.get("sig") || "";
+  const exp = parseInt(expStr || "0", 10);
+  if (!exp || exp < Math.floor(Date.now() / 1e3) || !sigHex) {
+    return { ok: false, reason: "Signed media link has expired or is invalid." };
+  }
+  const payload = `${mediaKey}|${uid}|${exp}`;
+  const hmacKey = await importHmacKey(masterSecret);
+  const expectedBuf = await crypto.subtle.sign("HMAC", hmacKey, enc.encode(payload));
+  const expected = new Uint8Array(expectedBuf);
+  const provided = fromHex(sigHex);
+  if (!constantTimeBytesEqual(expected, provided)) {
+    return { ok: false, reason: "Invalid media signature." };
+  }
+  return { ok: true, userId: uid };
+}
+__name(verifyMediaSignature, "verifyMediaSignature");
+
+// src/core/security.js
+var SESSION_COOKIE_NAME = "fag_session";
+var SECURITY_HEADERS = {
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+  "Referrer-Policy": "strict-origin-when-cross-origin",
+  "Permissions-Policy": "camera=(), geolocation=(), payment=()",
+  "X-Author": "Yasser Abbas Haroon"
+};
+function buildHtmlCsp(enableTurnstile = false) {
+  const ts = enableTurnstile ? " https://challenges.cloudflare.com" : "";
+  return [
+    "default-src 'self'",
+    `script-src 'self' 'unsafe-inline'${ts}`,
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' https://fonts.gstatic.com data:",
+    "img-src 'self' data: blob: https:",
+    "media-src 'self' data: blob:",
+    `connect-src 'self'${ts}`,
+    `frame-src 'self' blob: data:${ts}`,
+    "object-src 'none'",
+    "base-uri 'self'",
+    "frame-ancestors 'none'"
+  ].join("; ");
+}
+__name(buildHtmlCsp, "buildHtmlCsp");
+var HTML_CSP_HEADER = buildHtmlCsp(false);
+function buildCorsHeaders(request, env, isOpenAiApi = false) {
+  const origin = request.headers.get("Origin");
+  const reqOrigin = new URL(request.url).origin;
+  const allowList = String(env?.ALLOWED_ORIGINS || "").split(",").map((s) => s.trim()).filter(Boolean);
+  let allowOrigin = "*";
+  let allowCredentials = false;
+  if (!isOpenAiApi && origin) {
+    if (origin === reqOrigin || allowList.includes(origin) || allowList.includes("*")) {
+      allowOrigin = origin;
+      allowCredentials = true;
+    } else if (allowList.length > 0) {
+      allowOrigin = allowList[0];
+    }
+  }
+  return {
+    "Access-Control-Allow-Origin": allowOrigin,
+    ...allowCredentials ? { "Access-Control-Allow-Credentials": "true", Vary: "Origin" } : {},
+    "Access-Control-Allow-Methods": "GET, POST, PATCH, PUT, DELETE, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Gateway-Key, X-Requested-With",
+    "Access-Control-Max-Age": "86400"
+  };
+}
+__name(buildCorsHeaders, "buildCorsHeaders");
+var CORS_HEADERS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, PATCH, PUT, DELETE, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Gateway-Key, X-Requested-With",
+  "Access-Control-Max-Age": "86400"
+};
+async function timingSafeEqual(a, b) {
+  if (typeof a !== "string" || typeof b !== "string" || a.length === 0 || b.length === 0) {
+    return false;
+  }
+  const enc2 = new TextEncoder();
+  const [hashA, hashB] = await Promise.all([
+    crypto.subtle.digest("SHA-256", enc2.encode(a)),
+    crypto.subtle.digest("SHA-256", enc2.encode(b))
+  ]);
+  const bytesA = new Uint8Array(hashA);
+  const bytesB = new Uint8Array(hashB);
+  let diff = 0;
+  for (let i = 0; i < bytesA.length; i++) {
+    diff |= bytesA[i] ^ bytesB[i];
+  }
+  return diff === 0;
+}
+__name(timingSafeEqual, "timingSafeEqual");
+function parseCookies(request) {
+  const raw = request.headers.get("Cookie") || "";
+  const map = {};
+  for (const part of raw.split(";")) {
+    const idx = part.indexOf("=");
+    if (idx > 0) {
+      const k = part.slice(0, idx).trim();
+      const v = part.slice(idx + 1).trim();
+      map[k] = decodeURIComponent(v);
+    }
+  }
+  return map;
+}
+__name(parseCookies, "parseCookies");
+function buildSessionCookie(token, request, maxAgeSec = 60 * 60 * 24 * 14) {
+  const isHttps = new URL(request.url).protocol === "https:";
+  const parts = [
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`,
+    "Path=/",
+    "HttpOnly",
+    "SameSite=Lax",
+    `Max-Age=${maxAgeSec}`
+  ];
+  if (isHttps) parts.push("Secure");
+  return parts.join("; ");
+}
+__name(buildSessionCookie, "buildSessionCookie");
+function buildClearSessionCookie(request) {
+  const isHttps = new URL(request.url).protocol === "https:";
+  const parts = [
+    `${SESSION_COOKIE_NAME}=`,
+    "Path=/",
+    "HttpOnly",
+    "SameSite=Lax",
+    "Max-Age=0"
+  ];
+  if (isHttps) parts.push("Secure");
+  return parts.join("; ");
+}
+__name(buildClearSessionCookie, "buildClearSessionCookie");
+function extractBearerToken(request) {
+  const auth = request.headers.get("Authorization") || "";
+  if (auth.toLowerCase().startsWith("bearer ")) {
+    return auth.slice(7).trim();
+  }
+  const custom = request.headers.get("X-Gateway-Key");
+  if (custom) return custom.trim();
+  return "";
+}
+__name(extractBearerToken, "extractBearerToken");
+async function authenticateRequest(request, env, db) {
+  const masterKey = String(env?.GATEWAY_KEY || "").trim();
+  const bearer = extractBearerToken(request);
+  if (bearer) {
+    if (masterKey && await timingSafeEqual(bearer, masterKey)) {
+      const owner = await db.ensureOwnerAdmin();
+      return { ok: true, user: owner, authType: "master_key" };
+    }
+    if (bearer.startsWith("fag_sk_")) {
+      const keyHash = await sha256Hex(bearer);
+      const user = await db.findUserByApiKeyHash(keyHash);
+      if (user) {
+        if (user.status !== "active") {
+          return { ok: false, status: 403, error: "Account is suspended. Contact administrator." };
+        }
+        return { ok: true, user, authType: "api_key" };
+      }
+    }
+    return { ok: false, status: 401, error: "Invalid API key or GATEWAY_KEY." };
+  }
+  const cookies = parseCookies(request);
+  const sessionToken = cookies[SESSION_COOKIE_NAME];
+  if (sessionToken) {
+    const tokenHash = await sha256Hex(sessionToken);
+    const user = await db.findUserBySessionHash(tokenHash);
+    if (user) {
+      if (user.status !== "active") {
+        return { ok: false, status: 403, error: "Account is suspended. Contact administrator." };
+      }
+      return { ok: true, user, authType: "session" };
+    }
+    return { ok: false, status: 401, error: "Session expired. Please sign in again." };
+  }
+  if (!masterKey) {
+    return {
+      ok: false,
+      status: 503,
+      error: "GATEWAY_KEY is not configured in Cloudflare Worker Secrets."
+    };
+  }
+  return { ok: false, status: 401, error: "Authentication required." };
+}
+__name(authenticateRequest, "authenticateRequest");
+function validateVisionDataUrl(dataUrl) {
+  if (typeof dataUrl !== "string") return { ok: false, error: "Invalid image data." };
+  const match = dataUrl.match(/^data:(image\/(?:jpeg|jpg|png|webp));base64,([A-Za-z0-9+/=\s]+)$/i);
+  if (!match) {
+    return { ok: false, error: "Only JPEG, PNG, and WebP images are permitted (SVG is blocked for security)." };
+  }
+  const mime = match[1].toLowerCase() === "image/jpg" ? "image/jpeg" : match[1].toLowerCase();
+  const base64Body = match[2].replace(/\s+/g, "");
+  const approxBytes = Math.floor(base64Body.length * 3 / 4);
+  if (approxBytes > 2.5 * 1024 * 1024) {
+    return { ok: false, error: "Image size exceeds 2.5 MB limit." };
+  }
+  const ext = mime === "image/png" ? "png" : mime === "image/webp" ? "webp" : "jpg";
+  return { ok: true, mime, ext, base64Body };
+}
+__name(validateVisionDataUrl, "validateVisionDataUrl");
+async function verifyTurnstileIfConfigured(token, ip, env) {
+  const secret = String(env?.TURNSTILE_SECRET_KEY || "").trim();
+  if (!secret) return { ok: true, skipped: true };
+  if (!token) return { ok: false, error: "يرجى إتمام التحقق البشري (Turnstile)." };
+  try {
+    const form = new URLSearchParams();
+    form.set("secret", secret);
+    form.set("response", String(token));
+    if (ip && ip !== "unknown") form.set("remoteip", ip);
+    const res = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+      method: "POST",
+      body: form
+    });
+    const data = await res.json();
+    if (data?.success) return { ok: true };
+    return { ok: false, error: "فشل التحقق البشري (Turnstile). حاول مرة أخرى." };
+  } catch {
+    return { ok: false, error: "تعذر التحقق من Turnstile مؤقتاً." };
+  }
+}
+__name(verifyTurnstileIfConfigured, "verifyTurnstileIfConfigured");
+function sanitizeErrorMessage(message, env = {}) {
+  let out = String(message || "Unknown error");
+  const secretKeys = [
+    "GATEWAY_KEY",
+    "ENCRYPTION_KEY",
+    "GEMINI_KEY",
+    "GROQ_KEY",
+    "OPENROUTER_KEY",
+    "NVIDIA_KEY",
+    "KILO_KEY",
+    "HF_TOKEN",
+    "TURNSTILE_SECRET_KEY"
+  ];
+  for (const key of secretKeys) {
+    const val = env?.[key];
+    if (typeof val === "string" && val.length >= 6) {
+      out = out.split(val).join("[REDACTED]");
+    }
+  }
+  return out.slice(0, 600);
+}
+__name(sanitizeErrorMessage, "sanitizeErrorMessage");
+function getMasterSigningSecret(env) {
+  return String(env?.ENCRYPTION_KEY || env?.GATEWAY_KEY || "dev-fallback-signing-secret").trim();
+}
+__name(getMasterSigningSecret, "getMasterSigningSecret");
+function jsonResponse(data, status = 200, extraHeaders = {}) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      ...CORS_HEADERS,
+      ...SECURITY_HEADERS,
+      ...extraHeaders
+    }
+  });
+}
+__name(jsonResponse, "jsonResponse");
+function errorResponse(message, status = 400, code = "gateway_error", extraHeaders = {}) {
+  return jsonResponse(
+    {
+      error: {
+        message,
+        type: code,
+        status
+      }
+    },
+    status,
+    extraHeaders
+  );
+}
+__name(errorResponse, "errorResponse");
+
+// src/core/db.js
+var OWNER_USER_ID = "owner-admin";
+var mem = {
+  users: /* @__PURE__ */ new Map(),
+  sessions: /* @__PURE__ */ new Map(),
+  // tokenHash -> session
+  apiKeys: /* @__PURE__ */ new Map(),
+  // keyHash -> rec
+  providerKeys: /* @__PURE__ */ new Map(),
+  // `${userId}:${provider}` -> rec
+  userUsage: /* @__PURE__ */ new Map(),
+  // `${day}:${userId}` -> rec
+  projects: /* @__PURE__ */ new Map(),
+  // id -> proj
+  messages: /* @__PURE__ */ new Map(),
+  // projectId -> msg[]
+  usage: /* @__PURE__ */ new Map(),
+  // `${day}:${providerId}` -> rec
+  cooldown: /* @__PURE__ */ new Map(),
+  // providerId -> rec
+  rateLimits: /* @__PURE__ */ new Map(),
+  // bucketKey -> { count, resetAt }
+  cache: /* @__PURE__ */ new Map(),
+  // cacheKey -> rec
+  logs: [],
+  nextMsgId: 1
+};
+function getUtcDayString(date = /* @__PURE__ */ new Date()) {
+  return date.toISOString().slice(0, 10);
+}
+__name(getUtcDayString, "getUtcDayString");
+function getNextUtcMidnightMs(nowMs = Date.now()) {
+  const d = new Date(nowMs);
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1, 0, 0, 5);
+}
+__name(getNextUtcMidnightMs, "getNextUtcMidnightMs");
+var d1SchemaBootstrapped = false;
+var AUTO_SCHEMA_STATEMENTS = [
+  `CREATE TABLE IF NOT EXISTS users (
+    id TEXT PRIMARY KEY,
+    email TEXT NOT NULL UNIQUE,
+    display_name TEXT NOT NULL,
+    password_hash TEXT NOT NULL,
+    role TEXT NOT NULL DEFAULT 'user',
+    status TEXT NOT NULL DEFAULT 'active',
+    daily_text_limit INTEGER NOT NULL DEFAULT 60,
+    daily_image_limit INTEGER NOT NULL DEFAULT 5,
+    daily_video_limit INTEGER NOT NULL DEFAULT 2,
+    created_at INTEGER NOT NULL,
+    last_login_at INTEGER NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS sessions (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    token_hash TEXT NOT NULL UNIQUE,
+    expires_at INTEGER NOT NULL,
+    ip TEXT,
+    user_agent TEXT,
+    created_at INTEGER NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS user_api_keys (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    key_hash TEXT NOT NULL UNIQUE,
+    key_prefix TEXT NOT NULL,
+    last_used_at INTEGER,
+    created_at INTEGER NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS user_provider_keys (
+    user_id TEXT NOT NULL,
+    provider TEXT NOT NULL,
+    encrypted_key TEXT NOT NULL,
+    key_hint TEXT NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, provider)
+  )`,
+  `CREATE TABLE IF NOT EXISTS user_usage (
+    day TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    text_count INTEGER NOT NULL DEFAULT 0,
+    image_count INTEGER NOT NULL DEFAULT 0,
+    video_count INTEGER NOT NULL DEFAULT 0,
+    tts_count INTEGER NOT NULL DEFAULT 0,
+    tokens_est INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (day, user_id)
+  )`,
+  `CREATE TABLE IF NOT EXISTS projects (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    system_prompt TEXT DEFAULT '',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_projects_user_updated ON projects(user_id, updated_at DESC)`,
+  `CREATE TABLE IF NOT EXISTS messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    role TEXT NOT NULL,
+    content TEXT NOT NULL,
+    provider TEXT,
+    model TEXT,
+    latency_ms INTEGER,
+    failover_json TEXT,
+    media_type TEXT,
+    media_key TEXT,
+    media_meta_json TEXT,
+    created_at INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_messages_project ON messages(project_id, id ASC)`,
+  `CREATE TABLE IF NOT EXISTS usage (
+    day TEXT NOT NULL,
+    provider_id TEXT NOT NULL,
+    count INTEGER NOT NULL DEFAULT 0,
+    tokens_est INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (day, provider_id)
+  )`,
+  `CREATE TABLE IF NOT EXISTS cooldown (
+    provider_id TEXT PRIMARY KEY,
+    until_ts INTEGER NOT NULL,
+    reason TEXT,
+    fail_count INTEGER NOT NULL DEFAULT 1,
+    updated_at INTEGER NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS rate_limits (
+    bucket_key TEXT PRIMARY KEY,
+    count INTEGER NOT NULL DEFAULT 0,
+    reset_at INTEGER NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS response_cache (
+    cache_key TEXT PRIMARY KEY,
+    content TEXT NOT NULL,
+    provider TEXT,
+    model TEXT,
+    hits INTEGER NOT NULL DEFAULT 0,
+    expires_at INTEGER NOT NULL,
+    created_at INTEGER NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS request_logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    day TEXT NOT NULL,
+    user_id TEXT,
+    endpoint TEXT NOT NULL,
+    task_type TEXT,
+    selected_provider TEXT,
+    used_byok INTEGER NOT NULL DEFAULT 0,
+    cache_hit INTEGER NOT NULL DEFAULT 0,
+    attempts INTEGER NOT NULL DEFAULT 1,
+    latency_ms INTEGER NOT NULL DEFAULT 0,
+    status INTEGER NOT NULL DEFAULT 200,
+    created_at INTEGER NOT NULL
+  )`
+];
+async function ensureD1Schema(d1) {
+  if (!d1 || d1SchemaBootstrapped) return;
+  try {
+    if (typeof d1.batch === "function") {
+      await d1.batch(AUTO_SCHEMA_STATEMENTS.map((sql) => d1.prepare(sql)));
+    } else {
+      for (const sql of AUTO_SCHEMA_STATEMENTS) {
+        await d1.prepare(sql).run();
+      }
+    }
+    d1SchemaBootstrapped = true;
+  } catch {
+  }
+}
+__name(ensureD1Schema, "ensureD1Schema");
+var BYOK_PROVIDER_MAP = {
+  google: "GEMINI_KEY",
+  groq: "GROQ_KEY",
+  nvidia: "NVIDIA_KEY",
+  openrouter: "OPENROUTER_KEY",
+  kilo: "KILO_KEY",
+  huggingface: "HF_TOKEN"
+};
+function createRepository(env) {
+  const d1 = env?.DB && typeof env.DB.prepare === "function" ? env.DB : null;
+  const masterSecret = getMasterSigningSecret(env);
+  return {
+    isPersistent: Boolean(d1),
+    async init() {
+      if (d1) await ensureD1Schema(d1);
+    },
+    // ---------------- USERS & MULTI-TENANT ACCOUNTS ----------------
+    async ensureOwnerAdmin() {
+      const now = Date.now();
+      const ownerRecord = {
+        id: OWNER_USER_ID,
+        email: "owner@free-ai-gateway.local",
+        display_name: GATEWAY_CONFIG.author,
+        password_hash: "master-key-auth",
+        role: "admin",
+        status: "active",
+        daily_text_limit: 999999,
+        daily_image_limit: 9999,
+        daily_video_limit: 999,
+        created_at: now,
+        last_login_at: now
+      };
+      if (!d1) {
+        if (!mem.users.has(OWNER_USER_ID)) mem.users.set(OWNER_USER_ID, ownerRecord);
+        return sanitizeUser(mem.users.get(OWNER_USER_ID));
+      }
+      const existing = await d1.prepare("SELECT * FROM users WHERE id = ?").bind(OWNER_USER_ID).first();
+      if (existing) return sanitizeUser(existing);
+      await d1.prepare(
+        `INSERT OR IGNORE INTO users
+            (id, email, display_name, password_hash, role, status, daily_text_limit, daily_image_limit, daily_video_limit, created_at, last_login_at)
+           VALUES (?, ?, ?, ?, 'admin', 'active', 999999, 9999, 999, ?, ?)`
+      ).bind(ownerRecord.id, ownerRecord.email, ownerRecord.display_name, ownerRecord.password_hash, now, now).run();
+      return sanitizeUser(ownerRecord);
+    },
+    async createUser({ email, displayName, passwordHash, role = "user" }) {
+      const cleanEmail = String(email || "").trim().toLowerCase();
+      const cleanName = String(displayName || cleanEmail.split("@")[0] || "مستخدم").trim().slice(0, 80);
+      const now = Date.now();
+      const user = {
+        id: crypto.randomUUID(),
+        email: cleanEmail,
+        display_name: cleanName,
+        password_hash: passwordHash,
+        role: role === "admin" ? "admin" : "user",
+        status: "active",
+        daily_text_limit: role === "admin" ? 999999 : 60,
+        daily_image_limit: role === "admin" ? 9999 : 5,
+        daily_video_limit: role === "admin" ? 999 : 2,
+        created_at: now,
+        last_login_at: now
+      };
+      if (!d1) {
+        for (const u of mem.users.values()) {
+          if (u.email === cleanEmail) throw Object.assign(new Error("البريد الإلكتروني مسجّل مسبقاً."), { status: 409 });
+        }
+        mem.users.set(user.id, user);
+        return sanitizeUser(user);
+      }
+      const dup = await d1.prepare("SELECT id FROM users WHERE email = ?").bind(cleanEmail).first();
+      if (dup) throw Object.assign(new Error("البريد الإلكتروني مسجّل مسبقاً."), { status: 409 });
+      await d1.prepare(
+        `INSERT INTO users
+            (id, email, display_name, password_hash, role, status, daily_text_limit, daily_image_limit, daily_video_limit, created_at, last_login_at)
+           VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?)`
+      ).bind(
+        user.id,
+        user.email,
+        user.display_name,
+        user.password_hash,
+        user.role,
+        user.daily_text_limit,
+        user.daily_image_limit,
+        user.daily_video_limit,
+        now,
+        now
+      ).run();
+      return sanitizeUser(user);
+    },
+    async findUserByEmail(email) {
+      const cleanEmail = String(email || "").trim().toLowerCase();
+      if (!d1) {
+        for (const u of mem.users.values()) {
+          if (u.email === cleanEmail) return { ...u };
+        }
+        return null;
+      }
+      return await d1.prepare("SELECT * FROM users WHERE email = ?").bind(cleanEmail).first() || null;
+    },
+    async findUserById(userId) {
+      if (!d1) {
+        const u = mem.users.get(userId);
+        return u ? sanitizeUser(u) : null;
+      }
+      const row = await d1.prepare("SELECT * FROM users WHERE id = ?").bind(userId).first();
+      return row ? sanitizeUser(row) : null;
+    },
+    async touchUserLogin(userId) {
+      const now = Date.now();
+      if (!d1) {
+        const u = mem.users.get(userId);
+        if (u) u.last_login_at = now;
+        return;
+      }
+      await d1.prepare("UPDATE users SET last_login_at = ? WHERE id = ?").bind(now, userId).run().catch(() => {
+      });
+    },
+    // ---------------- SESSIONS (HttpOnly Cookies) ----------------
+    async createSession(userId, { ip = "", userAgent = "", ttlMs = 14 * 24 * 60 * 60 * 1e3 } = {}) {
+      const rawToken = randomToken(32, "fag_sess_");
+      const tokenHash = await sha256Hex(rawToken);
+      const now = Date.now();
+      const expiresAt = now + ttlMs;
+      const id = crypto.randomUUID();
+      if (!d1) {
+        mem.sessions.set(tokenHash, { id, user_id: userId, token_hash: tokenHash, expires_at: expiresAt });
+        return { rawToken, expiresAt };
+      }
+      await d1.prepare(
+        "INSERT INTO sessions (id, user_id, token_hash, expires_at, ip, user_agent, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
+      ).bind(id, userId, tokenHash, expiresAt, String(ip).slice(0, 64), String(userAgent).slice(0, 200), now).run();
+      return { rawToken, expiresAt };
+    },
+    async findUserBySessionHash(tokenHash) {
+      const now = Date.now();
+      if (!d1) {
+        const sess = mem.sessions.get(tokenHash);
+        if (!sess || sess.expires_at <= now) {
+          mem.sessions.delete(tokenHash);
+          return null;
+        }
+        const u = mem.users.get(sess.user_id);
+        return u ? sanitizeUser(u) : null;
+      }
+      const row = await d1.prepare(
+        `SELECT u.* FROM sessions s
+           JOIN users u ON u.id = s.user_id
+           WHERE s.token_hash = ? AND s.expires_at > ?`
+      ).bind(tokenHash, now).first();
+      return row ? sanitizeUser(row) : null;
+    },
+    async deleteSessionByHash(tokenHash) {
+      if (!d1) {
+        mem.sessions.delete(tokenHash);
+        return;
+      }
+      await d1.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(tokenHash).run().catch(() => {
+      });
+    },
+    // ---------------- PERSONAL OPENAI API KEYS (fag_sk_*) ----------------
+    async createUserApiKey(userId, name = "مفتاح API شخصي") {
+      const rawKey = randomToken(24, "fag_sk_");
+      const keyHash = await sha256Hex(rawKey);
+      const keyPrefix = rawKey.slice(0, 14) + "••••";
+      const id = crypto.randomUUID();
+      const now = Date.now();
+      const cleanName = String(name || "مفتاح API شخصي").trim().slice(0, 64);
+      if (!d1) {
+        mem.apiKeys.set(keyHash, {
+          id,
+          user_id: userId,
+          name: cleanName,
+          key_hash: keyHash,
+          key_prefix: keyPrefix,
+          last_used_at: null,
+          created_at: now
+        });
+        return { id, name: cleanName, keyPrefix, rawKey, createdAt: now };
+      }
+      await d1.prepare(
+        "INSERT INTO user_api_keys (id, user_id, name, key_hash, key_prefix, created_at) VALUES (?, ?, ?, ?, ?, ?)"
+      ).bind(id, userId, cleanName, keyHash, keyPrefix, now).run();
+      return { id, name: cleanName, keyPrefix, rawKey, createdAt: now };
+    },
+    async listUserApiKeys(userId) {
+      if (!d1) {
+        return Array.from(mem.apiKeys.values()).filter((k) => k.user_id === userId).map((k) => ({
+          id: k.id,
+          name: k.name,
+          keyPrefix: k.key_prefix,
+          lastUsedAt: k.last_used_at,
+          createdAt: k.created_at
+        }));
+      }
+      const res = await d1.prepare(
+        "SELECT id, name, key_prefix, last_used_at, created_at FROM user_api_keys WHERE user_id = ? ORDER BY created_at DESC"
+      ).bind(userId).all();
+      return (res.results || []).map((k) => ({
+        id: k.id,
+        name: k.name,
+        keyPrefix: k.key_prefix,
+        lastUsedAt: k.last_used_at,
+        createdAt: k.created_at
+      }));
+    },
+    async revokeUserApiKey(userId, keyId) {
+      if (!d1) {
+        for (const [hash, k] of mem.apiKeys.entries()) {
+          if (k.id === keyId && k.user_id === userId) {
+            mem.apiKeys.delete(hash);
+            return true;
+          }
+        }
+        return false;
+      }
+      await d1.prepare("DELETE FROM user_api_keys WHERE id = ? AND user_id = ?").bind(keyId, userId).run();
+      return true;
+    },
+    async findUserByApiKeyHash(keyHash) {
+      const now = Date.now();
+      if (!d1) {
+        const rec = mem.apiKeys.get(keyHash);
+        if (!rec) return null;
+        rec.last_used_at = now;
+        const u = mem.users.get(rec.user_id);
+        return u ? sanitizeUser(u) : null;
+      }
+      const row = await d1.prepare(
+        `SELECT u.*, k.id AS key_id FROM user_api_keys k
+           JOIN users u ON u.id = k.user_id
+           WHERE k.key_hash = ?`
+      ).bind(keyHash).first();
+      if (!row) return null;
+      await d1.prepare("UPDATE user_api_keys SET last_used_at = ? WHERE id = ?").bind(now, row.key_id).run().catch(() => {
+      });
+      return sanitizeUser(row);
+    },
+    // ---------------- ENCRYPTED BYOK VAULT (AES-256-GCM) ----------------
+    async setUserProviderKey(userId, provider, rawApiKey) {
+      const p = String(provider || "").toLowerCase();
+      if (!BYOK_PROVIDER_MAP[p]) {
+        throw Object.assign(new Error(`Unsupported BYOK provider: ${provider}`), { status: 400 });
+      }
+      const cleanKey = String(rawApiKey || "").trim();
+      if (cleanKey.length < 8) {
+        throw Object.assign(new Error("API key appears too short."), { status: 400 });
+      }
+      const encrypted = await encryptSecret(cleanKey, masterSecret);
+      const hint = maskSecretHint(cleanKey);
+      const now = Date.now();
+      if (!d1) {
+        mem.providerKeys.set(`${userId}:${p}`, { user_id: userId, provider: p, encrypted_key: encrypted, key_hint: hint, updated_at: now });
+        return { provider: p, keyHint: hint, updatedAt: now };
+      }
+      await d1.prepare(
+        `INSERT INTO user_provider_keys (user_id, provider, encrypted_key, key_hint, updated_at)
+           VALUES (?, ?, ?, ?, ?)
+           ON CONFLICT(user_id, provider)
+           DO UPDATE SET encrypted_key = excluded.encrypted_key,
+                         key_hint = excluded.key_hint,
+                         updated_at = excluded.updated_at`
+      ).bind(userId, p, encrypted, hint, now).run();
+      return { provider: p, keyHint: hint, updatedAt: now };
+    },
+    async deleteUserProviderKey(userId, provider) {
+      const p = String(provider || "").toLowerCase();
+      if (!d1) {
+        mem.providerKeys.delete(`${userId}:${p}`);
+        return true;
+      }
+      await d1.prepare("DELETE FROM user_provider_keys WHERE user_id = ? AND provider = ?").bind(userId, p).run();
+      return true;
+    },
+    async listUserProviderKeys(userId) {
+      if (!d1) {
+        const list = [];
+        for (const rec of mem.providerKeys.values()) {
+          if (rec.user_id === userId) {
+            list.push({ provider: rec.provider, keyHint: rec.key_hint, updatedAt: rec.updated_at });
+          }
+        }
+        return list;
+      }
+      const res = await d1.prepare("SELECT provider, key_hint, updated_at FROM user_provider_keys WHERE user_id = ?").bind(userId).all();
+      return (res.results || []).map((r) => ({
+        provider: r.provider,
+        keyHint: r.key_hint,
+        updatedAt: r.updated_at
+      }));
+    },
+    /**
+     * Decrypts a user's personal BYOK keys and returns an overlay object ready to merge with env.
+     */
+    async getEffectiveUserEnv(userId) {
+      const overrides = {};
+      let hasByok = false;
+      let rows = [];
+      if (!d1) {
+        for (const rec of mem.providerKeys.values()) {
+          if (rec.user_id === userId) rows.push(rec);
+        }
+      } else {
+        try {
+          const res = await d1.prepare("SELECT provider, encrypted_key FROM user_provider_keys WHERE user_id = ?").bind(userId).all();
+          rows = res.results || [];
+        } catch {
+          rows = [];
+        }
+      }
+      for (const row of rows) {
+        const envKeyName = BYOK_PROVIDER_MAP[row.provider];
+        if (!envKeyName) continue;
+        try {
+          const decrypted = await decryptSecret(row.encrypted_key, masterSecret);
+          if (decrypted) {
+            overrides[envKeyName] = decrypted;
+            hasByok = true;
+          }
+        } catch {
+        }
+      }
+      return {
+        effectiveEnv: { ...env, ...overrides },
+        hasByok,
+        byokProviders: Object.keys(overrides)
+      };
+    },
+    // ---------------- PER-USER DAILY QUOTA ENFORCEMENT ----------------
+    async getUserUsageToday(userId, day = getUtcDayString()) {
+      if (!d1) {
+        return mem.userUsage.get(`${day}:${userId}`) || {
+          textCount: 0,
+          imageCount: 0,
+          videoCount: 0,
+          ttsCount: 0,
+          tokensEst: 0
+        };
+      }
+      const row = await d1.prepare("SELECT text_count, image_count, video_count, tts_count, tokens_est FROM user_usage WHERE day = ? AND user_id = ?").bind(day, userId).first();
+      return {
+        textCount: Number(row?.text_count || 0),
+        imageCount: Number(row?.image_count || 0),
+        videoCount: Number(row?.video_count || 0),
+        ttsCount: Number(row?.tts_count || 0),
+        tokensEst: Number(row?.tokens_est || 0)
+      };
+    },
+    async checkUserQuota(user, kind = "text", hasByok = false) {
+      if (user.role === "admin" || hasByok && kind === "text") {
+        return { allowed: true };
+      }
+      const usage = await this.getUserUsageToday(user.id);
+      if (kind === "text" && usage.textCount >= user.dailyTextLimit) {
+        return {
+          allowed: false,
+          message: `وصلت إلى حدك اليومي (${user.dailyTextLimit} رسالة). أضف مفاتيحك المجانية في قسم «مفاتيحي و BYOK» لفتح 26,000+ طلب يومياً بلا حدود!`
+        };
+      }
+      if (kind === "image" && usage.imageCount >= user.dailyImageLimit) {
+        return {
+          allowed: false,
+          message: `وصلت إلى حدك اليومي للصور (${user.dailyImageLimit} صور يومياً).`
+        };
+      }
+      if (kind === "video" && usage.videoCount >= user.dailyVideoLimit) {
+        return {
+          allowed: false,
+          message: `وصلت إلى حدك اليومي للفيديو (${user.dailyVideoLimit} مقاطع يومياً).`
+        };
+      }
+      return { allowed: true };
+    },
+    async incrementUserUsage(userId, kind = "text", tokensEst = 0, day = getUtcDayString()) {
+      const safeTok = Math.max(0, Math.round(Number(tokensEst) || 0));
+      const incText = kind === "text" ? 1 : 0;
+      const incImg = kind === "image" ? 1 : 0;
+      const incVid = kind === "video" ? 1 : 0;
+      const incTts = kind === "tts" ? 1 : 0;
+      if (!d1) {
+        const key = `${day}:${userId}`;
+        const cur = mem.userUsage.get(key) || { textCount: 0, imageCount: 0, videoCount: 0, ttsCount: 0, tokensEst: 0 };
+        cur.textCount += incText;
+        cur.imageCount += incImg;
+        cur.videoCount += incVid;
+        cur.ttsCount += incTts;
+        cur.tokensEst += safeTok;
+        mem.userUsage.set(key, cur);
+        return;
+      }
+      try {
+        await d1.prepare(
+          `INSERT INTO user_usage (day, user_id, text_count, image_count, video_count, tts_count, tokens_est)
+             VALUES (?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT(day, user_id)
+             DO UPDATE SET text_count = text_count + excluded.text_count,
+                           image_count = image_count + excluded.image_count,
+                           video_count = video_count + excluded.video_count,
+                           tts_count = tts_count + excluded.tts_count,
+                           tokens_est = tokens_est + excluded.tokens_est`
+        ).bind(day, userId, incText, incImg, incVid, incTts, safeTok).run();
+      } catch {
+      }
+    },
+    // ---------------- GLOBAL DISTRIBUTED RATE LIMITING (D1) ----------------
+    async checkDistributedRateLimit(bucketKey, maxCount, windowMs) {
+      const now = Date.now();
+      const nextReset = now + windowMs;
+      if (!d1) {
+        const cur = mem.rateLimits.get(bucketKey);
+        if (!cur || cur.resetAt <= now) {
+          mem.rateLimits.set(bucketKey, { count: 1, resetAt: nextReset });
+          return { allowed: true, remaining: maxCount - 1, retryAfterSec: 0 };
+        }
+        if (cur.count >= maxCount) {
+          return { allowed: false, remaining: 0, retryAfterSec: Math.max(1, Math.ceil((cur.resetAt - now) / 1e3)) };
+        }
+        cur.count += 1;
+        return { allowed: true, remaining: maxCount - cur.count, retryAfterSec: 0 };
+      }
+      try {
+        const row = await d1.prepare("SELECT count, reset_at FROM rate_limits WHERE bucket_key = ?").bind(bucketKey).first();
+        if (!row || Number(row.reset_at) <= now) {
+          await d1.prepare(
+            `INSERT INTO rate_limits (bucket_key, count, reset_at) VALUES (?, 1, ?)
+               ON CONFLICT(bucket_key) DO UPDATE SET count = 1, reset_at = excluded.reset_at`
+          ).bind(bucketKey, nextReset).run();
+          return { allowed: true, remaining: maxCount - 1, retryAfterSec: 0 };
+        }
+        const curCount = Number(row.count || 0);
+        if (curCount >= maxCount) {
+          return {
+            allowed: false,
+            remaining: 0,
+            retryAfterSec: Math.max(1, Math.ceil((Number(row.reset_at) - now) / 1e3))
+          };
+        }
+        await d1.prepare("UPDATE rate_limits SET count = count + 1 WHERE bucket_key = ?").bind(bucketKey).run();
+        return { allowed: true, remaining: maxCount - (curCount + 1), retryAfterSec: 0 };
+      } catch {
+        return { allowed: true, remaining: maxCount, retryAfterSec: 0 };
+      }
+    },
+    // ---------------- SMART RESPONSE CACHE ----------------
+    async getCachedResponse(cacheKey) {
+      const now = Date.now();
+      if (!d1) {
+        const item = mem.cache.get(cacheKey);
+        if (!item || item.expiresAt <= now) {
+          mem.cache.delete(cacheKey);
+          return null;
+        }
+        item.hits += 1;
+        return { ...item };
+      }
+      try {
+        const row = await d1.prepare("SELECT content, provider, model, hits, expires_at FROM response_cache WHERE cache_key = ? AND expires_at > ?").bind(cacheKey, now).first();
+        if (!row) return null;
+        await d1.prepare("UPDATE response_cache SET hits = hits + 1 WHERE cache_key = ?").bind(cacheKey).run().catch(() => {
+        });
+        return {
+          content: row.content,
+          provider: row.provider,
+          model: row.model,
+          hits: Number(row.hits || 0) + 1
+        };
+      } catch {
+        return null;
+      }
+    },
+    async setCachedResponse(cacheKey, { content, provider, model }, ttlMs = 6 * 60 * 60 * 1e3) {
+      const now = Date.now();
+      const expiresAt = now + ttlMs;
+      if (!d1) {
+        mem.cache.set(cacheKey, { content, provider, model, hits: 0, expiresAt, createdAt: now });
+        return;
+      }
+      try {
+        await d1.prepare(
+          `INSERT INTO response_cache (cache_key, content, provider, model, hits, expires_at, created_at)
+             VALUES (?, ?, ?, ?, 0, ?, ?)
+             ON CONFLICT(cache_key)
+             DO UPDATE SET content = excluded.content, provider = excluded.provider, model = excluded.model, expires_at = excluded.expires_at`
+        ).bind(cacheKey, content, provider, model, expiresAt, now).run();
+      } catch {
+      }
+    },
+    // ---------------- GLOBAL PROVIDER USAGE & COOLDOWNS ----------------
+    async getUsageMap(day = getUtcDayString()) {
+      const map = /* @__PURE__ */ new Map();
+      if (!d1) {
+        for (const [key, val] of mem.usage.entries()) {
+          if (key.startsWith(`${day}:`)) map.set(key.slice(day.length + 1), { ...val });
+        }
+        return map;
+      }
+      try {
+        const res = await d1.prepare("SELECT provider_id, count, tokens_est FROM usage WHERE day = ?").bind(day).all();
+        for (const row of res.results || []) {
+          map.set(row.provider_id, { count: Number(row.count || 0), tokensEst: Number(row.tokens_est || 0) });
+        }
+      } catch {
+      }
+      return map;
+    },
+    async incrementUsage(providerId, tokensEst = 0, day = getUtcDayString()) {
+      const safeTokens = Math.max(0, Math.round(Number(tokensEst) || 0));
+      if (!d1) {
+        const key = `${day}:${providerId}`;
+        const cur = mem.usage.get(key) || { count: 0, tokensEst: 0 };
+        cur.count += 1;
+        cur.tokensEst += safeTokens;
+        mem.usage.set(key, cur);
+        return;
+      }
+      try {
+        await d1.prepare(
+          `INSERT INTO usage (day, provider_id, count, tokens_est) VALUES (?, ?, 1, ?)
+             ON CONFLICT(day, provider_id)
+             DO UPDATE SET count = count + 1, tokens_est = tokens_est + excluded.tokens_est`
+        ).bind(day, providerId, safeTokens).run();
+      } catch {
+      }
+    },
+    async getCooldownMap(nowMs = Date.now()) {
+      const map = /* @__PURE__ */ new Map();
+      if (!d1) {
+        for (const [id, entry] of mem.cooldown.entries()) {
+          if (entry.untilTs > nowMs) map.set(id, { ...entry });
+          else mem.cooldown.delete(id);
+        }
+        return map;
+      }
+      try {
+        const res = await d1.prepare("SELECT provider_id, until_ts, reason, fail_count FROM cooldown WHERE until_ts > ?").bind(nowMs).all();
+        for (const row of res.results || []) {
+          map.set(row.provider_id, {
+            untilTs: Number(row.until_ts),
+            reason: row.reason || "Rate limited",
+            failCount: Number(row.fail_count || 1)
+          });
+        }
+      } catch {
+      }
+      return map;
+    },
+    async recordFailure(providerId, { status = 0, reason = "Error", isDailyExhausted = false } = {}) {
+      const nowMs = Date.now();
+      let prevFailCount = 0;
+      if (!d1) {
+        const prev = mem.cooldown.get(providerId);
+        prevFailCount = prev && prev.untilTs > nowMs - 6e5 ? prev.failCount : 0;
+      } else {
+        try {
+          const row = await d1.prepare("SELECT fail_count, updated_at FROM cooldown WHERE provider_id = ?").bind(providerId).first();
+          if (row && Number(row.updated_at) > nowMs - 6e5) prevFailCount = Number(row.fail_count || 0);
+        } catch {
+        }
+      }
+      const failCount = prevFailCount + 1;
+      let untilTs;
+      if (isDailyExhausted) untilTs = getNextUtcMidnightMs(nowMs);
+      else if (status === 401 || status === 403) untilTs = nowMs + 30 * 60 * 1e3;
+      else if (status === 429) untilTs = nowMs + Math.min(10 * 60 * 1e3, 90 * 1e3 * failCount);
+      else untilTs = nowMs + Math.min(5 * 60 * 1e3, 45 * 1e3 * failCount);
+      const shortReason = String(reason || "Failed").slice(0, 180);
+      if (!d1) {
+        mem.cooldown.set(providerId, { untilTs, reason: shortReason, failCount, updatedAt: nowMs });
+        return untilTs;
+      }
+      try {
+        await d1.prepare(
+          `INSERT INTO cooldown (provider_id, until_ts, reason, fail_count, updated_at)
+             VALUES (?, ?, ?, ?, ?)
+             ON CONFLICT(provider_id)
+             DO UPDATE SET until_ts = excluded.until_ts, reason = excluded.reason, fail_count = excluded.fail_count, updated_at = excluded.updated_at`
+        ).bind(providerId, untilTs, shortReason, failCount, nowMs).run();
+      } catch {
+      }
+      return untilTs;
+    },
+    async clearCooldown(providerId) {
+      if (!d1) {
+        mem.cooldown.delete(providerId);
+        return;
+      }
+      await d1.prepare("DELETE FROM cooldown WHERE provider_id = ?").bind(providerId).run().catch(() => {
+      });
+    },
+    async clearAllCooldowns() {
+      if (!d1) {
+        mem.cooldown.clear();
+        return;
+      }
+      await d1.prepare("DELETE FROM cooldown").run().catch(() => {
+      });
+    },
+    // ---------------- STRICTLY TENANT-ISOLATED PROJECTS & MESSAGES ----------------
+    async listProjects(userId, limit = 80) {
+      if (!d1) {
+        return Array.from(mem.projects.values()).filter((p) => p.user_id === userId).sort((a, b) => b.updated_at - a.updated_at).slice(0, limit);
+      }
+      try {
+        const res = await d1.prepare(
+          `SELECT p.id, p.user_id, p.title, p.system_prompt, p.created_at, p.updated_at,
+                    (SELECT COUNT(*) FROM messages m WHERE m.project_id = p.id) AS message_count
+             FROM projects p
+             WHERE p.user_id = ?
+             ORDER BY p.updated_at DESC
+             LIMIT ?`
+        ).bind(userId, limit).all();
+        return res.results || [];
+      } catch {
+        return [];
+      }
+    },
+    async getProject(id, userId) {
+      if (!d1) {
+        const p = mem.projects.get(id);
+        return p && p.user_id === userId ? { ...p } : null;
+      }
+      try {
+        return await d1.prepare("SELECT id, user_id, title, system_prompt, created_at, updated_at FROM projects WHERE id = ? AND user_id = ?").bind(id, userId).first() || null;
+      } catch {
+        return null;
+      }
+    },
+    async createProject(userId, { id, title = "مشروع جديد", systemPrompt = "" } = {}) {
+      const projectId = id || crypto.randomUUID();
+      const now = Date.now();
+      const cleanTitle = String(title || "مشروع جديد").trim().slice(0, 120);
+      const record = {
+        id: projectId,
+        user_id: userId,
+        title: cleanTitle,
+        system_prompt: String(systemPrompt || "").slice(0, 4e3),
+        created_at: now,
+        updated_at: now,
+        message_count: 0
+      };
+      if (!d1) {
+        mem.projects.set(projectId, record);
+        mem.messages.set(projectId, []);
+        return record;
+      }
+      await d1.prepare(
+        "INSERT INTO projects (id, user_id, title, system_prompt, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)"
+      ).bind(record.id, userId, record.title, record.system_prompt, now, now).run();
+      return record;
+    },
+    async updateProject(id, userId, { title, systemPrompt }) {
+      const now = Date.now();
+      const existing = await this.getProject(id, userId);
+      if (!existing) return null;
+      const nextTitle = title !== void 0 ? String(title).trim().slice(0, 120) || existing.title : existing.title;
+      const nextSys = systemPrompt !== void 0 ? String(systemPrompt).slice(0, 4e3) : existing.system_prompt || "";
+      if (!d1) {
+        const updated = { ...existing, title: nextTitle, system_prompt: nextSys, updated_at: now };
+        mem.projects.set(id, updated);
+        return updated;
+      }
+      await d1.prepare("UPDATE projects SET title = ?, system_prompt = ?, updated_at = ? WHERE id = ? AND user_id = ?").bind(nextTitle, nextSys, now, id, userId).run();
+      return { ...existing, title: nextTitle, system_prompt: nextSys, updated_at: now };
+    },
+    async deleteProject(id, userId) {
+      const existing = await this.getProject(id, userId);
+      if (!existing) return false;
+      if (!d1) {
+        mem.projects.delete(id);
+        mem.messages.delete(id);
+        return true;
+      }
+      await d1.prepare("DELETE FROM messages WHERE project_id = ? AND user_id = ?").bind(id, userId).run();
+      await d1.prepare("DELETE FROM projects WHERE id = ? AND user_id = ?").bind(id, userId).run();
+      return true;
+    },
+    async listMessages(projectId, userId, limit = 150) {
+      const existing = await this.getProject(projectId, userId);
+      if (!existing) return [];
+      if (!d1) {
+        return (mem.messages.get(projectId) || []).slice(-limit);
+      }
+      try {
+        const res = await d1.prepare(
+          `SELECT id, project_id, user_id, role, content, provider, model, latency_ms,
+                    failover_json, media_type, media_key, media_meta_json, created_at
+             FROM messages
+             WHERE project_id = ? AND user_id = ?
+             ORDER BY id ASC
+             LIMIT ?`
+        ).bind(projectId, userId, limit).all();
+        return (res.results || []).map(hydrateMessageRow);
+      } catch {
+        return [];
+      }
+    },
+    async addMessage({
+      projectId,
+      userId,
+      role,
+      content,
+      provider = null,
+      model = null,
+      latencyMs = null,
+      failover = null,
+      mediaType = null,
+      mediaKey = null,
+      mediaMeta = null
+    }) {
+      const now = Date.now();
+      const failoverJson = failover ? JSON.stringify(failover) : null;
+      const mediaMetaJson = mediaMeta ? JSON.stringify(mediaMeta) : null;
+      if (!d1) {
+        const list = mem.messages.get(projectId) || [];
+        const msg = hydrateMessageRow({
+          id: mem.nextMsgId++,
+          project_id: projectId,
+          user_id: userId,
+          role,
+          content,
+          provider,
+          model,
+          latency_ms: latencyMs,
+          failover_json: failoverJson,
+          media_type: mediaType,
+          media_key: mediaKey,
+          media_meta_json: mediaMetaJson,
+          created_at: now
+        });
+        list.push(msg);
+        mem.messages.set(projectId, list);
+        const proj = mem.projects.get(projectId);
+        if (proj) {
+          proj.updated_at = now;
+          proj.message_count = list.length;
+        }
+        return msg;
+      }
+      const insertRes = await d1.prepare(
+        `INSERT INTO messages
+            (project_id, user_id, role, content, provider, model, latency_ms, failover_json, media_type, media_key, media_meta_json, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).bind(projectId, userId, role, content, provider, model, latencyMs, failoverJson, mediaType, mediaKey, mediaMetaJson, now).run();
+      await d1.prepare("UPDATE projects SET updated_at = ? WHERE id = ? AND user_id = ?").bind(now, projectId, userId).run();
+      return hydrateMessageRow({
+        id: insertRes?.meta?.last_row_id || now,
+        project_id: projectId,
+        user_id: userId,
+        role,
+        content,
+        provider,
+        model,
+        latency_ms: latencyMs,
+        failover_json: failoverJson,
+        media_type: mediaType,
+        media_key: mediaKey,
+        media_meta_json: mediaMetaJson,
+        created_at: now
+      });
+    },
+    async getContextMessages(projectId, userId) {
+      const all = await this.listMessages(projectId, userId, 120);
+      const recent = all.slice(-GATEWAY_CONFIG.maxContextMessages);
+      const selected = [];
+      let totalChars = 0;
+      for (let i = recent.length - 1; i >= 0; i--) {
+        const m = recent[i];
+        const text = String(m.content || "");
+        if (totalChars + text.length > GATEWAY_CONFIG.maxContextChars && selected.length > 0) break;
+        selected.unshift({ role: m.role, content: text });
+        totalChars += text.length;
+      }
+      return selected;
+    },
+    async deleteLastAssistantMessage(projectId, userId) {
+      if (!d1) {
+        const list = mem.messages.get(projectId) || [];
+        if (list.length > 0 && list[list.length - 1].role === "assistant") {
+          list.pop();
+          return true;
+        }
+        return false;
+      }
+      const last = await d1.prepare("SELECT id, role FROM messages WHERE project_id = ? AND user_id = ? ORDER BY id DESC LIMIT 1").bind(projectId, userId).first();
+      if (last && last.role === "assistant") {
+        await d1.prepare("DELETE FROM messages WHERE id = ?").bind(last.id).run();
+        return true;
+      }
+      return false;
+    },
+    // ---------------- ADMIN DASHBOARD & ANALYTICS ----------------
+    async listUsersAdmin(limit = 100) {
+      const day = getUtcDayString();
+      if (!d1) {
+        return Array.from(mem.users.values()).sort((a, b) => b.created_at - a.created_at).slice(0, limit).map((u) => {
+          const uu = mem.userUsage.get(`${day}:${u.id}`) || { textCount: 0, imageCount: 0, videoCount: 0, tokensEst: 0 };
+          return { ...sanitizeUser(u), todayUsage: uu };
+        });
+      }
+      const res = await d1.prepare(
+        `SELECT u.*, COALESCE(uu.text_count, 0) AS u_text, COALESCE(uu.image_count, 0) AS u_image,
+                  COALESCE(uu.video_count, 0) AS u_video, COALESCE(uu.tokens_est, 0) AS u_tokens
+           FROM users u
+           LEFT JOIN user_usage uu ON uu.user_id = u.id AND uu.day = ?
+           ORDER BY u.created_at DESC
+           LIMIT ?`
+      ).bind(day, limit).all();
+      return (res.results || []).map((r) => ({
+        ...sanitizeUser(r),
+        todayUsage: {
+          textCount: Number(r.u_text || 0),
+          imageCount: Number(r.u_image || 0),
+          videoCount: Number(r.u_video || 0),
+          tokensEst: Number(r.u_tokens || 0)
+        }
+      }));
+    },
+    async updateUserAdmin(targetUserId, patch = {}) {
+      const fields = {};
+      if (patch.status && ["active", "suspended"].includes(patch.status)) fields.status = patch.status;
+      if (patch.role && ["admin", "user"].includes(patch.role)) fields.role = patch.role;
+      if (Number.isFinite(Number(patch.dailyTextLimit))) fields.daily_text_limit = Math.max(0, Number(patch.dailyTextLimit));
+      if (Number.isFinite(Number(patch.dailyImageLimit))) fields.daily_image_limit = Math.max(0, Number(patch.dailyImageLimit));
+      if (Number.isFinite(Number(patch.dailyVideoLimit))) fields.daily_video_limit = Math.max(0, Number(patch.dailyVideoLimit));
+      if (!d1) {
+        const u = mem.users.get(targetUserId);
+        if (!u) return null;
+        Object.assign(u, fields);
+        return sanitizeUser(u);
+      }
+      const existing = await d1.prepare("SELECT * FROM users WHERE id = ?").bind(targetUserId).first();
+      if (!existing) return null;
+      const merged = { ...existing, ...fields };
+      await d1.prepare(
+        `UPDATE users SET status = ?, role = ?, daily_text_limit = ?, daily_image_limit = ?, daily_video_limit = ? WHERE id = ?`
+      ).bind(merged.status, merged.role, merged.daily_text_limit, merged.daily_image_limit, merged.daily_video_limit, targetUserId).run();
+      return sanitizeUser(merged);
+    },
+    async getDailyAnalytics(day = getUtcDayString()) {
+      const usageMap = await this.getUsageMap(day);
+      let totalRequests = 0;
+      let totalTokens = 0;
+      for (const u of usageMap.values()) {
+        totalRequests += u.count;
+        totalTokens += u.tokensEst;
+      }
+      const estimatedUsdSaved = Number((totalTokens / 1e6 * 3).toFixed(3));
+      let avgLatencyMs = 0;
+      let cacheHits = 0;
+      let totalUsers = d1 ? 0 : mem.users.size;
+      if (!d1) {
+        for (const c of mem.cache.values()) cacheHits += c.hits;
+      } else {
+        try {
+          const [latRow, userRow, cacheRow] = await Promise.all([
+            d1.prepare("SELECT AVG(latency_ms) AS avg_ms FROM request_logs WHERE day = ? AND status = 200").bind(day).first(),
+            d1.prepare("SELECT COUNT(*) AS cnt FROM users").first(),
+            d1.prepare("SELECT SUM(hits) AS h FROM response_cache").first()
+          ]);
+          avgLatencyMs = Math.round(Number(latRow?.avg_ms || 0));
+          totalUsers = Number(userRow?.cnt || 0);
+          cacheHits = Number(cacheRow?.h || 0);
+        } catch {
+        }
+      }
+      return { totalRequests, totalTokens, estimatedUsdSaved, avgLatencyMs, totalUsers, cacheHits };
+    },
+    async logRequest({ userId = null, endpoint, taskType, selectedProvider, usedByok = false, cacheHit = false, attempts = 1, latencyMs = 0, status = 200 }) {
+      if (!d1) {
+        mem.logs.push({ day: getUtcDayString(), userId, endpoint, taskType, selectedProvider, usedByok, cacheHit, attempts, latencyMs, status, createdAt: Date.now() });
+        return;
+      }
+      try {
+        await d1.prepare(
+          `INSERT INTO request_logs (day, user_id, endpoint, task_type, selected_provider, used_byok, cache_hit, attempts, latency_ms, status, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        ).bind(
+          getUtcDayString(),
+          userId,
+          endpoint,
+          taskType || "chat",
+          selectedProvider || null,
+          usedByok ? 1 : 0,
+          cacheHit ? 1 : 0,
+          attempts || 1,
+          latencyMs || 0,
+          status || 200,
+          Date.now()
+        ).run();
+      } catch {
+      }
+    }
+  };
+}
+__name(createRepository, "createRepository");
+function sanitizeUser(u) {
+  return {
+    id: u.id,
+    email: u.email,
+    displayName: u.display_name,
+    role: u.role,
+    status: u.status,
+    dailyTextLimit: Number(u.daily_text_limit ?? 60),
+    dailyImageLimit: Number(u.daily_image_limit ?? 5),
+    dailyVideoLimit: Number(u.daily_video_limit ?? 2),
+    createdAt: Number(u.created_at || 0),
+    lastLoginAt: Number(u.last_login_at || 0)
+  };
+}
+__name(sanitizeUser, "sanitizeUser");
+function hydrateMessageRow(row) {
+  let failover = null;
+  let mediaMeta = null;
+  try {
+    if (row.failover_json) failover = JSON.parse(row.failover_json);
+  } catch {
+  }
+  try {
+    if (row.media_meta_json) mediaMeta = JSON.parse(row.media_meta_json);
+  } catch {
+  }
+  return {
+    id: row.id,
+    projectId: row.project_id,
+    userId: row.user_id,
+    role: row.role,
+    content: row.content,
+    provider: row.provider,
+    model: row.model,
+    latencyMs: row.latency_ms,
+    failover,
+    mediaType: row.media_type,
+    mediaKey: row.media_key,
+    mediaMeta,
+    createdAt: row.created_at
+  };
+}
+__name(hydrateMessageRow, "hydrateMessageRow");
+
+// src/core/media.js
+function createMediaStore(env) {
+  const bucket = env?.MEDIA && typeof env.MEDIA.put === "function" ? env.MEDIA : null;
+  return {
+    isPersistent: Boolean(bucket),
+    /**
+     * Persists binary media bytes to R2 or returns an inline data URI if R2 is unbound.
+     */
+    async save({ bytes, contentType, extension, prefix = "media", customMeta = {} }) {
+      const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+      const day = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+      const key = `${prefix}/${day}/${crypto.randomUUID()}.${extension}`;
+      if (!bucket) {
+        const b64 = uint8ArrayToBase64(u8);
+        return {
+          key: null,
+          url: `data:${contentType};base64,${b64}`,
+          storedInR2: false,
+          size: u8.byteLength,
+          contentType
+        };
+      }
+      await bucket.put(key, u8, {
+        httpMetadata: {
+          contentType,
+          cacheControl: "public, max-age=31536000, immutable"
+        },
+        customMetadata: customMeta
+      });
+      return {
+        key,
+        url: `/api/media/${encodeURIComponent(key)}`,
+        storedInR2: true,
+        size: u8.byteLength,
+        contentType
+      };
+    },
+    /**
+     * Streams a stored media asset from R2 with full HTTP Range support (206 Partial Content).
+     */
+    async serve(key, request) {
+      if (!bucket) {
+        return new Response("R2 MEDIA binding is not configured.", {
+          status: 404,
+          headers: CORS_HEADERS
+        });
+      }
+      const decodedKey = decodeURIComponent(key);
+      if (!decodedKey || decodedKey.includes("..") || decodedKey.startsWith("/")) {
+        return new Response("Invalid media key.", { status: 400, headers: CORS_HEADERS });
+      }
+      const rangeHeader = request.headers.get("Range");
+      let object;
+      let status = 200;
+      const headers = new Headers({
+        ...CORS_HEADERS,
+        ...SECURITY_HEADERS,
+        "Accept-Ranges": "bytes",
+        "Cache-Control": "public, max-age=86400"
+      });
+      if (rangeHeader && rangeHeader.startsWith("bytes=")) {
+        const headObj = await bucket.head(decodedKey);
+        if (!headObj) {
+          return new Response("Media not found.", { status: 404, headers: CORS_HEADERS });
+        }
+        const totalSize = headObj.size;
+        const [startStr, endStr] = rangeHeader.replace("bytes=", "").split("-");
+        const start = startStr ? parseInt(startStr, 10) : 0;
+        const end = endStr ? Math.min(parseInt(endStr, 10), totalSize - 1) : totalSize - 1;
+        if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || start > end || start >= totalSize) {
+          return new Response("Requested Range Not Satisfiable", {
+            status: 416,
+            headers: { ...CORS_HEADERS, "Content-Range": `bytes */${totalSize}` }
+          });
+        }
+        const length = end - start + 1;
+        object = await bucket.get(decodedKey, { range: { offset: start, length } });
+        if (!object) {
+          return new Response("Media not found.", { status: 404, headers: CORS_HEADERS });
+        }
+        status = 206;
+        headers.set("Content-Range", `bytes ${start}-${end}/${totalSize}`);
+        headers.set("Content-Length", String(length));
+      } else {
+        object = await bucket.get(decodedKey);
+        if (!object) {
+          return new Response("Media not found.", { status: 404, headers: CORS_HEADERS });
+        }
+        headers.set("Content-Length", String(object.size));
+      }
+      headers.set("Content-Type", object.httpMetadata?.contentType || "application/octet-stream");
+      if (object.httpEtag) {
+        headers.set("ETag", object.httpEtag);
+      }
+      const url = new URL(request.url);
+      if (url.searchParams.get("download") === "1") {
+        const fileName = decodedKey.split("/").pop() || "media";
+        headers.set("Content-Disposition", `attachment; filename="${fileName}"`);
+      }
+      return new Response(object.body, { status, headers });
+    }
+  };
+}
+__name(createMediaStore, "createMediaStore");
+
+// src/core/providers.js
+var ProviderError = class extends Error {
+  static {
+    __name(this, "ProviderError");
+  }
+  constructor(message, { status = 0, code = "upstream_error", isDailyExhausted = false, isTimeout = false } = {}) {
+    super(message);
+    this.name = "ProviderError";
+    this.status = status;
+    this.code = code;
+    this.isDailyExhausted = isDailyExhausted;
+    this.isTimeout = isTimeout;
+  }
+};
+async function fetchWithTimeout(url, options, timeoutMs) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } catch (err) {
+    if (err?.name === "AbortError") {
+      throw new ProviderError(`Timeout after ${timeoutMs}ms`, {
+        status: 504,
+        code: "timeout",
+        isTimeout: true
+      });
+    }
+    throw new ProviderError(err?.message || "Network request failed", {
+      status: 502,
+      code: "network_error"
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+__name(fetchWithTimeout, "fetchWithTimeout");
+function detectDailyExhaustion(status, errorBody) {
+  if (status !== 429 && status !== 402) return false;
+  const lower = String(errorBody || "").toLowerCase();
+  return lower.includes("per day") || lower.includes("daily") || lower.includes("rpd") || lower.includes("quota exceeded") || lower.includes("insufficient_quota") || lower.includes("credit");
+}
+__name(detectDailyExhaustion, "detectDailyExhaustion");
+function normalizeMessagesForModel(messages, model, forceFoldSystem = false) {
+  const supportsVision = Boolean(model.supportsVision);
+  const foldSystem = forceFoldSystem || model.supportsSystemRole === false;
+  const systemParts = [];
+  const nonSystem = [];
+  for (const raw of messages || []) {
+    const role = raw.role || "user";
+    let content = raw.content;
+    if (!supportsVision && Array.isArray(content)) {
+      const texts = [];
+      let hadImage = false;
+      for (const part of content) {
+        if (part?.type === "text" && part.text) texts.push(part.text);
+        else if (part?.type === "image_url") hadImage = true;
+      }
+      content = texts.join("\n") + (hadImage ? "\n[ملاحظة: أرفق المستخدم صورة مع هذا السؤال]" : "");
+    }
+    if (foldSystem && role === "system") {
+      systemParts.push(typeof content === "string" ? content : JSON.stringify(content));
+    } else {
+      nonSystem.push({ role, content });
+    }
+  }
+  if (foldSystem && systemParts.length > 0) {
+    const sysPrefix = `[تعليمات النظام]
+${systemParts.join("\n")}
+[نهاية التعليمات]
+
+`;
+    const firstUserIdx = nonSystem.findIndex((m) => m.role === "user");
+    if (firstUserIdx >= 0) {
+      const target = nonSystem[firstUserIdx];
+      if (typeof target.content === "string") {
+        nonSystem[firstUserIdx] = { role: "user", content: sysPrefix + target.content };
+      } else if (Array.isArray(target.content)) {
+        nonSystem[firstUserIdx] = {
+          role: "user",
+          content: [{ type: "text", text: sysPrefix }, ...target.content]
+        };
+      }
+    } else {
+      nonSystem.unshift({ role: "user", content: sysPrefix });
+    }
+  }
+  return nonSystem;
+}
+__name(normalizeMessagesForModel, "normalizeMessagesForModel");
+async function invokeTextModel(model, messages, options, env) {
+  const timeoutMs = options.timeoutMs || model.timeoutMs || GATEWAY_CONFIG.defaultTimeoutMs;
+  const temperature = options.temperature ?? GATEWAY_CONFIG.defaultTemperature;
+  const maxTokens = options.maxTokens ?? GATEWAY_CONFIG.defaultMaxTokens;
+  if (model.provider === "cloudflare") {
+    const cfMessages = normalizeMessagesForModel(messages, model, false);
+    return invokeCloudflareText(model, cfMessages, { temperature, maxTokens, timeoutMs }, env);
+  }
+  const normalized = normalizeMessagesForModel(messages, model, false);
+  try {
+    return await invokeOpenAiCompatible(model, normalized, { temperature, maxTokens, timeoutMs }, env);
+  } catch (err) {
+    if (err?.status === 400 && /developer instruction|system.*not.*enabled|system role/i.test(err.message || "")) {
+      const folded = normalizeMessagesForModel(messages, model, true);
+      return invokeOpenAiCompatible(model, folded, { temperature, maxTokens, timeoutMs }, env);
+    }
+    throw err;
+  }
+}
+__name(invokeTextModel, "invokeTextModel");
+async function invokeOpenAiCompatible(model, messages, { temperature, maxTokens, timeoutMs }, env) {
+  const apiKey = env?.[model.secretEnv];
+  if (!apiKey) {
+    throw new ProviderError(`Missing secret ${model.secretEnv}`, { status: 401, code: "missing_key" });
+  }
+  const headers = {
+    "Content-Type": "application/json",
+    Authorization: `Bearer ${apiKey.trim()}`
+  };
+  if (model.provider === "openrouter") {
+    headers["HTTP-Referer"] = "https://free-ai-gateway.workers.dev";
+    headers["X-Title"] = `${GATEWAY_CONFIG.brandName} by ${GATEWAY_CONFIG.author}`;
+  }
+  const payload = {
+    model: model.apiModel,
+    messages,
+    temperature,
+    max_tokens: maxTokens,
+    stream: false
+  };
+  const res = await fetchWithTimeout(
+    model.endpoint,
+    {
+      method: "POST",
+      headers,
+      body: JSON.stringify(payload)
+    },
+    timeoutMs
+  );
+  if (!res.ok) {
+    const errText = sanitizeErrorMessage(await res.text().catch(() => ""), env);
+    throw new ProviderError(`HTTP ${res.status}: ${errText}`, {
+      status: res.status,
+      code: res.status === 429 ? "rate_limited" : "http_error",
+      isDailyExhausted: detectDailyExhaustion(res.status, errText)
+    });
+  }
+  const data = await res.json();
+  const choice = data?.choices?.[0];
+  let content = choice?.message?.content;
+  if (Array.isArray(content)) {
+    content = content.map((part) => typeof part === "string" ? part : part?.text || "").join("");
+  }
+  const reasoning = choice?.message?.reasoning_content || choice?.message?.reasoning || null;
+  if (!content || typeof content !== "string" || content.trim().length === 0) {
+    if (reasoning && typeof reasoning === "string" && reasoning.trim().length > 0) {
+      content = reasoning;
+    } else {
+      throw new ProviderError("Empty response content from upstream model", {
+        status: 502,
+        code: "empty_response"
+      });
+    }
+  }
+  const usage = data?.usage || {};
+  const promptTokens = Number(usage.prompt_tokens || estimateTokens(messages));
+  const completionTokens = Number(usage.completion_tokens || Math.ceil(content.length / 4));
+  return {
+    content,
+    reasoning,
+    finishReason: choice?.finish_reason || "stop",
+    usage: {
+      prompt_tokens: promptTokens,
+      completion_tokens: completionTokens,
+      total_tokens: Number(usage.total_tokens || promptTokens + completionTokens)
+    }
+  };
+}
+__name(invokeOpenAiCompatible, "invokeOpenAiCompatible");
+async function invokeCloudflareText(model, messages, { temperature, maxTokens, timeoutMs }, env) {
+  if (!env?.AI || typeof env.AI.run !== "function") {
+    throw new ProviderError("Cloudflare Workers AI binding (AI) is not configured.", {
+      status: 503,
+      code: "missing_binding"
+    });
+  }
+  const runPromise = env.AI.run(model.apiModel, {
+    messages,
+    temperature,
+    max_tokens: maxTokens
+  });
+  let timer;
+  const timeoutPromise = new Promise((_, reject) => {
+    timer = setTimeout(
+      () => reject(
+        new ProviderError(`Workers AI timeout after ${timeoutMs}ms`, {
+          status: 504,
+          code: "timeout",
+          isTimeout: true
+        })
+      ),
+      timeoutMs
+    );
+  });
+  let result;
+  try {
+    result = await Promise.race([runPromise, timeoutPromise]);
+  } catch (err) {
+    if (err instanceof ProviderError) throw err;
+    const msg = sanitizeErrorMessage(err?.message || String(err), env);
+    const isQuota = msg.toLowerCase().includes("neuron") || msg.toLowerCase().includes("limit");
+    throw new ProviderError(msg, {
+      status: isQuota ? 429 : 502,
+      code: isQuota ? "rate_limited" : "workers_ai_error",
+      isDailyExhausted: isQuota
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+  const content = typeof result === "string" ? result : result?.response || result?.choices?.[0]?.message?.content || "";
+  if (!content || typeof content !== "string" || content.trim().length === 0) {
+    throw new ProviderError("Workers AI returned empty response", { status: 502, code: "empty_response" });
+  }
+  const promptTokens = estimateTokens(messages);
+  const completionTokens = Math.ceil(content.length / 4);
+  return {
+    content,
+    reasoning: null,
+    finishReason: "stop",
+    usage: {
+      prompt_tokens: promptTokens,
+      completion_tokens: completionTokens,
+      total_tokens: promptTokens + completionTokens
+    }
+  };
+}
+__name(invokeCloudflareText, "invokeCloudflareText");
+async function invokeTextModelStream(model, messages, options, env) {
+  const timeoutMs = options.timeoutMs || model.timeoutMs || GATEWAY_CONFIG.defaultTimeoutMs;
+  const temperature = options.temperature ?? GATEWAY_CONFIG.defaultTemperature;
+  const maxTokens = options.maxTokens ?? GATEWAY_CONFIG.defaultMaxTokens;
+  const normalized = normalizeMessagesForModel(messages, model, false);
+  if (model.provider === "cloudflare") {
+    if (!env?.AI || typeof env.AI.run !== "function") {
+      throw new ProviderError("Cloudflare Workers AI binding (AI) is not configured.", {
+        status: 503,
+        code: "missing_binding"
+      });
+    }
+    const res = await env.AI.run(model.apiModel, {
+      messages: normalized,
+      temperature,
+      max_tokens: maxTokens,
+      stream: true
+    });
+    if (res instanceof ReadableStream) {
+      return parseSseReadableStream(res, "cloudflare");
+    }
+    const text = typeof res === "string" ? res : res?.response || "";
+    if (!text) throw new ProviderError("Workers AI returned empty stream response", { status: 502 });
+    return async function* () {
+      const step = 24;
+      for (let i = 0; i < text.length; i += step) {
+        yield { delta: text.slice(i, i + step), reasoningDelta: "" };
+      }
+    }();
+  }
+  const apiKey = env?.[model.secretEnv];
+  if (!apiKey) {
+    throw new ProviderError(`Missing secret ${model.secretEnv}`, { status: 401, code: "missing_key" });
+  }
+  const headers = {
+    "Content-Type": "application/json",
+    Authorization: `Bearer ${apiKey.trim()}`
+  };
+  if (model.provider === "openrouter") {
+    headers["HTTP-Referer"] = "https://free-ai-gateway.workers.dev";
+    headers["X-Title"] = `${GATEWAY_CONFIG.brandName} by ${GATEWAY_CONFIG.author}`;
+  }
+  const doOpenStream = /* @__PURE__ */ __name(async (msgs) => {
+    const res = await fetchWithTimeout(
+      model.endpoint,
+      {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          model: model.apiModel,
+          messages: msgs,
+          temperature,
+          max_tokens: maxTokens,
+          stream: true
+        })
+      },
+      timeoutMs
+    );
+    if (!res.ok) {
+      const errText = sanitizeErrorMessage(await res.text().catch(() => ""), env);
+      throw new ProviderError(`HTTP ${res.status}: ${errText}`, {
+        status: res.status,
+        code: res.status === 429 ? "rate_limited" : "http_error",
+        isDailyExhausted: detectDailyExhaustion(res.status, errText)
+      });
+    }
+    if (!res.body) {
+      throw new ProviderError("Upstream stream body missing", { status: 502, code: "empty_stream" });
+    }
+    return parseSseReadableStream(res.body, "openai");
+  }, "doOpenStream");
+  try {
+    return await doOpenStream(normalized);
+  } catch (err) {
+    if (err?.status === 400 && /developer instruction|system.*not.*enabled|system role/i.test(err.message || "")) {
+      const folded = normalizeMessagesForModel(messages, model, true);
+      return doOpenStream(folded);
+    }
+    throw err;
+  }
+}
+__name(invokeTextModelStream, "invokeTextModelStream");
+async function* parseSseReadableStream(readable, mode = "openai") {
+  const reader = readable.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let nlIdx;
+      while ((nlIdx = buffer.indexOf("\n")) >= 0) {
+        const line = buffer.slice(0, nlIdx).trim();
+        buffer = buffer.slice(nlIdx + 1);
+        if (!line || !line.startsWith("data:")) continue;
+        const payload = line.slice(5).trim();
+        if (!payload || payload === "[DONE]") continue;
+        try {
+          const parsed = JSON.parse(payload);
+          if (mode === "cloudflare") {
+            const delta = parsed?.response || parsed?.choices?.[0]?.delta?.content || "";
+            if (delta) yield { delta, reasoningDelta: "" };
+          } else {
+            const deltaObj = parsed?.choices?.[0]?.delta || {};
+            const delta = typeof deltaObj.content === "string" ? deltaObj.content : "";
+            const reasoningDelta = typeof deltaObj.reasoning_content === "string" ? deltaObj.reasoning_content : typeof deltaObj.reasoning === "string" ? deltaObj.reasoning : "";
+            if (delta || reasoningDelta) yield { delta, reasoningDelta };
+          }
+        } catch {
+        }
+      }
+    }
+  } finally {
+    try {
+      reader.releaseLock();
+    } catch {
+    }
+  }
+}
+__name(parseSseReadableStream, "parseSseReadableStream");
+async function invokeFluxImage(prompt, { steps = 4, seed } = {}, env) {
+  if (!env?.AI || typeof env.AI.run !== "function") {
+    throw new ProviderError("Cloudflare Workers AI binding (AI) is required for FLUX image generation.", {
+      status: 503,
+      code: "missing_binding"
+    });
+  }
+  const safeSteps = Math.max(1, Math.min(8, Number(steps) || 4));
+  const payload = {
+    prompt: String(prompt).slice(0, 2e3),
+    num_steps: safeSteps,
+    ...Number.isInteger(seed) ? { seed } : {}
+  };
+  const result = await env.AI.run(MEDIA_MODELS.image.apiModel, payload);
+  if (result && typeof result.image === "string") {
+    const bytes = base64ToUint8Array(result.image);
+    const isPng = bytes.length >= 4 && bytes[0] === 137 && bytes[1] === 80;
+    return {
+      bytes,
+      contentType: isPng ? "image/png" : "image/jpeg",
+      extension: isPng ? "png" : "jpg"
+    };
+  }
+  if (result instanceof ReadableStream) {
+    const buf = new Uint8Array(await new Response(result).arrayBuffer());
+    return { bytes: buf, contentType: "image/png", extension: "png" };
+  }
+  if (result instanceof Uint8Array || result instanceof ArrayBuffer) {
+    const buf = result instanceof Uint8Array ? result : new Uint8Array(result);
+    return { bytes: buf, contentType: "image/png", extension: "png" };
+  }
+  throw new ProviderError("Unexpected response format from FLUX.1-schnell", {
+    status: 502,
+    code: "invalid_media"
+  });
+}
+__name(invokeFluxImage, "invokeFluxImage");
+async function invokeGeminiTts(text, { voiceName = MEDIA_MODELS.tts.defaultVoice } = {}, env) {
+  const apiKey = env?.GEMINI_KEY;
+  if (!apiKey) {
+    throw new ProviderError("GEMINI_KEY is required for Arabic TTS voiceover.", {
+      status: 503,
+      code: "missing_key"
+    });
+  }
+  const candidateModels = [MEDIA_MODELS.tts.apiModel, MEDIA_MODELS.tts.fallbackModel];
+  let lastError = null;
+  for (const modelName of candidateModels) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+      modelName
+    )}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
+    const body = {
+      contents: [
+        {
+          role: "user",
+          parts: [
+            {
+              text: `اقرأ النص التالي بصوت عربي واضح وطبيعي وبنبرة احترافية بدون أي إضافات:
+
+${String(text).slice(
+                0,
+                1500
+              )}`
+            }
+          ]
+        }
+      ],
+      generationConfig: {
+        responseModalities: ["AUDIO"],
+        speechConfig: {
+          voiceConfig: {
+            prebuiltVoiceConfig: {
+              voiceName: voiceName || "Aoede"
+            }
+          }
+        }
+      }
+    };
+    try {
+      const res = await fetchWithTimeout(
+        url,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body)
+        },
+        3e4
+      );
+      if (!res.ok) {
+        const errText = sanitizeErrorMessage(await res.text().catch(() => ""), env);
+        lastError = new ProviderError(`Gemini TTS HTTP ${res.status}: ${errText}`, {
+          status: res.status,
+          code: "tts_error",
+          isDailyExhausted: detectDailyExhaustion(res.status, errText)
+        });
+        continue;
+      }
+      const data = await res.json();
+      const parts = data?.candidates?.[0]?.content?.parts || [];
+      const audioPart = parts.find((p) => p?.inlineData?.data);
+      if (!audioPart) {
+        lastError = new ProviderError("Gemini TTS returned no inline audio data.", {
+          status: 502,
+          code: "tts_empty"
+        });
+        continue;
+      }
+      const mimeType = audioPart.inlineData.mimeType || "audio/L16;codec=pcm;rate=24000";
+      const rawBytes = base64ToUint8Array(audioPart.inlineData.data);
+      if (/l16|pcm/i.test(mimeType)) {
+        const sampleRate = parseSampleRateFromMime(mimeType, 24e3);
+        const wavBytes = encodePcmToWav(rawBytes, sampleRate, 1, 16);
+        return {
+          bytes: wavBytes,
+          contentType: "audio/wav",
+          extension: "wav",
+          model: modelName
+        };
+      }
+      const ext = mimeType.includes("mpeg") || mimeType.includes("mp3") ? "mp3" : "wav";
+      return {
+        bytes: rawBytes,
+        contentType: mimeType,
+        extension: ext,
+        model: modelName
+      };
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  throw lastError || new ProviderError("Gemini TTS generation failed.", { status: 502, code: "tts_error" });
+}
+__name(invokeGeminiTts, "invokeGeminiTts");
+async function invokeLtxVideo(prompt, { durationSec = 5, width = 768, height = 512 } = {}, env) {
+  const spaceBase = MEDIA_MODELS.video.spaceUrl.replace(/\/$/, "");
+  const headers = { "Content-Type": "application/json" };
+  if (env?.HF_TOKEN && env.HF_TOKEN.trim().length > 0) {
+    headers.Authorization = `Bearer ${env.HF_TOKEN.trim()}`;
+  }
+  let endpointName = "text_to_video";
+  let payloadData = [
+    String(prompt).slice(0, 800),
+    "worst quality, inconsistent motion, blurry, jittery, distorted",
+    null,
+    // input image
+    null,
+    // input video
+    height,
+    width,
+    "text-to-video",
+    durationSec,
+    9,
+    // frame/step preset
+    42,
+    // seed
+    true,
+    // randomize seed
+    1,
+    // guidance
+    true
+    // improve texture
+  ];
+  try {
+    const infoRes = await fetchWithTimeout(`${spaceBase}/gradio_api/info`, { headers }, 1e4);
+    if (infoRes.ok) {
+      const info = await infoRes.json();
+      const named = info?.named_endpoints || {};
+      const preferredNames = ["/text_to_video", "/generate_video", "/generate", "/predict"];
+      const foundKey = preferredNames.find((k) => named[k]) || Object.keys(named).find(
+        (k) => (named[k]?.parameters || []).some((p) => /prompt/i.test(p?.parameter_name || p?.label || ""))
+      );
+      if (foundKey && Array.isArray(named[foundKey]?.parameters)) {
+        endpointName = foundKey.replace(/^\//, "");
+        payloadData = named[foundKey].parameters.map((param) => {
+          const pname = String(param.parameter_name || param.label || "").toLowerCase();
+          if (pname.includes("negative")) {
+            return "worst quality, inconsistent motion, blurry, jittery, distorted";
+          }
+          if (pname.includes("prompt")) {
+            return String(prompt).slice(0, 800);
+          }
+          if (pname === "height" || pname.includes("height")) return height;
+          if (pname === "width" || pname.includes("width")) return width;
+          if (pname.includes("duration")) return durationSec;
+          if (pname.includes("mode")) return "text-to-video";
+          if (param.parameter_has_default) return param.parameter_default;
+          return null;
+        });
+      }
+    }
+  } catch {
+  }
+  const callUrl = `${spaceBase}/gradio_api/call/${encodeURIComponent(endpointName)}`;
+  const startRes = await fetchWithTimeout(
+    callUrl,
+    {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ data: payloadData })
+    },
+    18e3
+  );
+  if (!startRes.ok) {
+    const errText = sanitizeErrorMessage(await startRes.text().catch(() => ""), env);
+    throw new ProviderError(`LTX-Video Space error HTTP ${startRes.status}: ${errText}`, {
+      status: startRes.status,
+      code: "video_queue_error"
+    });
+  }
+  const { event_id: eventId } = await startRes.json();
+  if (!eventId) {
+    throw new ProviderError("LTX-Video did not return an event_id.", { status: 502, code: "video_no_event" });
+  }
+  const sseRes = await fetchWithTimeout(
+    `${callUrl}/${encodeURIComponent(eventId)}`,
+    { headers: env?.HF_TOKEN ? { Authorization: headers.Authorization } : {} },
+    55e3
+  );
+  if (!sseRes.ok) {
+    throw new ProviderError(`LTX-Video stream HTTP ${sseRes.status}`, {
+      status: sseRes.status,
+      code: "video_stream_error"
+    });
+  }
+  const sseText = await sseRes.text();
+  const videoUrl = extractGradioMediaUrl(sseText, spaceBase);
+  if (!videoUrl) {
+    if (/error|quota|zerogpu/i.test(sseText)) {
+      throw new ProviderError("LTX-Video ZeroGPU quota or queue is temporarily busy. Try again shortly.", {
+        status: 429,
+        code: "video_busy"
+      });
+    }
+    throw new ProviderError("Could not extract video URL from LTX-Video response.", {
+      status: 502,
+      code: "video_parse_error"
+    });
+  }
+  const mediaRes = await fetchWithTimeout(
+    videoUrl,
+    { headers: env?.HF_TOKEN ? { Authorization: headers.Authorization } : {} },
+    3e4
+  );
+  if (!mediaRes.ok) {
+    throw new ProviderError(`Failed downloading generated video HTTP ${mediaRes.status}`, {
+      status: mediaRes.status,
+      code: "video_download_error"
+    });
+  }
+  const bytes = new Uint8Array(await mediaRes.arrayBuffer());
+  return {
+    bytes,
+    contentType: mediaRes.headers.get("Content-Type") || "video/mp4",
+    extension: "mp4"
+  };
+}
+__name(invokeLtxVideo, "invokeLtxVideo");
+function extractGradioMediaUrl(sseText, spaceBase) {
+  const lines = String(sseText || "").split(/\r?\n/);
+  let currentEvent = "";
+  for (const line of lines) {
+    if (line.startsWith("event:")) {
+      currentEvent = line.slice(6).trim();
+    } else if (line.startsWith("data:") && (currentEvent === "complete" || currentEvent === "")) {
+      const jsonStr = line.slice(5).trim();
+      if (!jsonStr || jsonStr === "null") continue;
+      try {
+        const parsed = JSON.parse(jsonStr);
+        const url = findVideoUrlDeep(parsed);
+        if (url) {
+          if (url.startsWith("http://") || url.startsWith("https://")) return url;
+          return `${spaceBase}/gradio_api/file=${url.replace(/^\/+/, "")}`;
+        }
+      } catch {
+      }
+    }
+  }
+  return null;
+}
+__name(extractGradioMediaUrl, "extractGradioMediaUrl");
+function findVideoUrlDeep(node) {
+  if (!node) return null;
+  if (typeof node === "string") {
+    if (/\.mp4(\?|$)|\/file=/i.test(node)) return node;
+    return null;
+  }
+  if (Array.isArray(node)) {
+    for (const item of node) {
+      const found = findVideoUrlDeep(item);
+      if (found) return found;
+    }
+    return null;
+  }
+  if (typeof node === "object") {
+    if (typeof node.url === "string") return node.url;
+    if (node.video && typeof node.video.url === "string") return node.video.url;
+    if (typeof node.path === "string" && /\.mp4$/i.test(node.path)) return node.path;
+    for (const val of Object.values(node)) {
+      const found = findVideoUrlDeep(val);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+__name(findVideoUrlDeep, "findVideoUrlDeep");
+function estimateTokens(messages) {
+  if (!Array.isArray(messages)) return 0;
+  let chars = 0;
+  for (const m of messages) {
+    chars += String(m?.content || "").length + 12;
+  }
+  return Math.max(1, Math.ceil(chars / 3.8));
+}
+__name(estimateTokens, "estimateTokens");
+
+// src/core/router.js
+var STUDIO_SYSTEM_PROMPTS = {
+  chat: "أنت مساعد ذكاء اصطناعي احترافي متعدد اللغات. أجب بدقة علمية ووضوح واختصار منظم، واستخدم اللغة العربية الفصحى السلسة عندما يسألك المستخدم بالعربية.",
+  code: "أنت مهندس برمجيات خبير. عندما يطلب المستخدم صفحة ويب أو تطبيقاً تفاعلياً أو أداة بـ HTML/CSS/JS، قدّم ملف HTML كامل ومتكامل ومستقل يعمل مباشرةً داخل كتلة كود ```html ... ``` بتصميم احترافي متجاوب ودعم RTL عند العربية. وعند طلب أكواد أخرى (Python, SQL, JS...) قدّم كوداً نظيفاً ومُختبراً داخل كتلة كود واضحة.",
+  document: "أنت مصمم وثائق احترافي وخبير موارد بشرية وكتابة تقارير رسمية. عندما يطلب المستخدم سيرة ذاتية (CV) أو تقريراً قابلاً للطباعة أو التصدير بصيغة PDF، أنشئ صفحة HTML كاملة ومنسّقة للطباعة (A4) داخل كتلة كود ```html ... ``` بتصميم عربي RTL فائق الأناقة مع @media print جاهزة للتصدير الفوري إلى PDF، مع ملخص موجز قبله."
+};
+function messagesContainImage(messages) {
+  if (!Array.isArray(messages)) return false;
+  return messages.some(
+    (m) => Array.isArray(m?.content) && m.content.some((p) => p?.type === "image_url" && p?.image_url?.url)
+  );
+}
+__name(messagesContainImage, "messagesContainImage");
+async function computeCacheKey({ messages, taskType, requestedModel }) {
+  const nonSys = (messages || []).filter((m) => m.role !== "system");
+  if (nonSys.length !== 1 || nonSys[0].role !== "user" || typeof nonSys[0].content !== "string") {
+    return null;
+  }
+  const prompt = nonSys[0].content.trim();
+  if (prompt.length < 4 || prompt.length > 600) return null;
+  return sha256Hex(`v2|${taskType}|${requestedModel}|${prompt.toLowerCase()}`);
+}
+__name(computeCacheKey, "computeCacheKey");
+async function routeChatCompletion({
+  env,
+  db,
+  messages,
+  requestedModel = "auto",
+  taskType = "chat",
+  temperature = GATEWAY_CONFIG.defaultTemperature,
+  maxTokens = GATEWAY_CONFIG.defaultMaxTokens,
+  allowFallbackOnManual = true,
+  injectStudioSystemPrompt = false,
+  enableCache = true
+}) {
+  const startedAt = Date.now();
+  const hasImageAttachment = messagesContainImage(messages);
+  let cacheKey = null;
+  if (enableCache && !hasImageAttachment) {
+    cacheKey = await computeCacheKey({ messages, taskType, requestedModel });
+    if (cacheKey) {
+      const cached = await db.getCachedResponse(cacheKey);
+      if (cached && cached.content) {
+        const artifact = extractInteractiveArtifact(cached.content, taskType);
+        const tokens = Math.ceil(cached.content.length / 4);
+        return {
+          id: `chatcmpl-cache-${crypto.randomUUID().replace(/-/g, "").slice(0, 18)}`,
+          content: cached.content,
+          reasoning: null,
+          finishReason: "stop",
+          usage: { prompt_tokens: 0, completion_tokens: tokens, total_tokens: tokens },
+          model: cached.model || "cache",
+          modelLabel: `${cached.model || "AI"} · ذاكرة فورية`,
+          provider: cached.provider || "cache",
+          providerLabel: "Smart Cache",
+          taskType,
+          latencyMs: Math.max(1, Date.now() - startedAt),
+          totalMs: Math.max(1, Date.now() - startedAt),
+          attempts: [{ id: cached.model || "cache", label: "Smart Cache", provider: "D1 Cache", ok: true, ms: 1 }],
+          skippedCount: 0,
+          cacheHit: true,
+          artifact
+        };
+      }
+    }
+  }
+  const [usageMap, cooldownMap] = await Promise.all([db.getUsageMap(), db.getCooldownMap()]);
+  const candidates = buildCandidateChain({
+    env,
+    taskType,
+    requestedModel,
+    usageMap,
+    cooldownMap,
+    allowFallbackOnManual,
+    hasImageAttachment
+  });
+  if (candidates.length === 0) {
+    throw new ProviderError(
+      "لا يوجد أي مزوّد ذكاء اصطناعي مُهيّأ حالياً. أضف مفتاحاً واحداً على الأقل في أسرار البوابة أو في خزنة «مفاتيحي و BYOK».",
+      { status: 503, code: "no_providers_available" }
+    );
+  }
+  let preparedMessages = Array.isArray(messages) ? [...messages] : [];
+  if (injectStudioSystemPrompt && !preparedMessages.some((m) => m.role === "system")) {
+    const sysPrompt = STUDIO_SYSTEM_PROMPTS[taskType] || STUDIO_SYSTEM_PROMPTS.chat;
+    preparedMessages = [{ role: "system", content: sysPrompt }, ...preparedMessages];
+  }
+  const attempts = [];
+  for (const model of candidates) {
+    const t0 = Date.now();
+    recordRpmUsage(model.id);
+    try {
+      const result = await invokeTextModel(
+        model,
+        preparedMessages,
+        { temperature, maxTokens, timeoutMs: model.timeoutMs },
+        env
+      );
+      const latencyMs = Date.now() - t0;
+      const parsed = splitReasoningTags(result.content, result.reasoning);
+      attempts.push({
+        id: model.id,
+        label: model.label,
+        provider: model.providerLabel,
+        ok: true,
+        ms: latencyMs
+      });
+      const postTasks = [
+        db.incrementUsage(model.id, result.usage?.total_tokens || 0),
+        db.clearCooldown(model.id)
+      ];
+      if (cacheKey && parsed.content.length <= 16e3) {
+        postTasks.push(db.setCachedResponse(cacheKey, { content: parsed.content, provider: model.provider, model: model.id }));
+      }
+      await Promise.all(postTasks);
+      const artifact = extractInteractiveArtifact(parsed.content, taskType);
+      return {
+        id: `chatcmpl-${crypto.randomUUID().replace(/-/g, "").slice(0, 24)}`,
+        content: parsed.content,
+        reasoning: parsed.reasoning,
+        finishReason: result.finishReason || "stop",
+        usage: result.usage,
+        model: model.id,
+        modelLabel: model.label,
+        provider: model.provider,
+        providerLabel: model.providerLabel,
+        taskType,
+        latencyMs,
+        totalMs: Date.now() - startedAt,
+        attempts,
+        skippedCount: attempts.filter((a) => !a.ok).length,
+        cacheHit: false,
+        artifact
+      };
+    } catch (err) {
+      const latencyMs = Date.now() - t0;
+      const status = err?.status || 502;
+      const reason = err?.isTimeout ? "Timeout" : status === 429 ? "Rate Limit" : status === 401 || status === 403 ? "Auth Error" : sanitizeErrorMessage(err?.message || "Failed", env).slice(0, 80);
+      attempts.push({
+        id: model.id,
+        label: model.label,
+        provider: model.providerLabel,
+        ok: false,
+        status,
+        reason,
+        ms: latencyMs
+      });
+      await db.recordFailure(model.id, {
+        status,
+        reason,
+        isDailyExhausted: Boolean(err?.isDailyExhausted)
+      });
+    }
+  }
+  throw new ProviderError(
+    `فشلت جميع النماذج المتاحة (${attempts.length} محاولات). يرجى التحقق من المفاتيح أو المحاولة بعد قليل.`,
+    { status: 503, code: "all_providers_failed" }
+  );
+}
+__name(routeChatCompletion, "routeChatCompletion");
+async function routeChatCompletionStream({
+  env,
+  db,
+  messages,
+  requestedModel = "auto",
+  taskType = "chat",
+  temperature = GATEWAY_CONFIG.defaultTemperature,
+  maxTokens = GATEWAY_CONFIG.defaultMaxTokens,
+  allowFallbackOnManual = true,
+  injectStudioSystemPrompt = false,
+  enableCache = true
+}) {
+  const startedAt = Date.now();
+  const hasImageAttachment = messagesContainImage(messages);
+  if (enableCache && !hasImageAttachment) {
+    const cacheKey = await computeCacheKey({ messages, taskType, requestedModel });
+    if (cacheKey) {
+      const cached = await db.getCachedResponse(cacheKey);
+      if (cached && cached.content) {
+        const text = cached.content;
+        return {
+          id: `chatcmpl-cache-${crypto.randomUUID().replace(/-/g, "").slice(0, 18)}`,
+          model: cached.model || "cache",
+          modelLabel: `${cached.model || "AI"} · ذاكرة فورية`,
+          provider: cached.provider || "cache",
+          providerLabel: "Smart Cache",
+          taskType,
+          startedAt,
+          promptTokens: 0,
+          cacheHit: true,
+          attempts: [{ id: cached.model || "cache", label: "Smart Cache", provider: "D1 Cache", ok: true, ms: 1 }],
+          skippedCount: 0,
+          tokenIterator: async function* () {
+            const step = 36;
+            for (let i = 0; i < text.length; i += step) {
+              yield { delta: text.slice(i, i + step), reasoningDelta: "" };
+            }
+          }()
+        };
+      }
+    }
+  }
+  const [usageMap, cooldownMap] = await Promise.all([db.getUsageMap(), db.getCooldownMap()]);
+  const candidates = buildCandidateChain({
+    env,
+    taskType,
+    requestedModel,
+    usageMap,
+    cooldownMap,
+    allowFallbackOnManual,
+    hasImageAttachment
+  });
+  if (candidates.length === 0) {
+    throw new ProviderError("لا يوجد أي مزوّد ذكاء اصطناعي مُهيّأ حالياً.", {
+      status: 503,
+      code: "no_providers_available"
+    });
+  }
+  let preparedMessages = Array.isArray(messages) ? [...messages] : [];
+  if (injectStudioSystemPrompt && !preparedMessages.some((m) => m.role === "system")) {
+    const sysPrompt = STUDIO_SYSTEM_PROMPTS[taskType] || STUDIO_SYSTEM_PROMPTS.chat;
+    preparedMessages = [{ role: "system", content: sysPrompt }, ...preparedMessages];
+  }
+  const attempts = [];
+  const promptTokens = estimateTokens(preparedMessages);
+  for (const model of candidates) {
+    const t0 = Date.now();
+    recordRpmUsage(model.id);
+    try {
+      const tokenIterator = await invokeTextModelStream(
+        model,
+        preparedMessages,
+        { temperature, maxTokens, timeoutMs: model.timeoutMs },
+        env
+      );
+      attempts.push({
+        id: model.id,
+        label: model.label,
+        provider: model.providerLabel,
+        ok: true,
+        ms: Date.now() - t0
+      });
+      return {
+        id: `chatcmpl-${crypto.randomUUID().replace(/-/g, "").slice(0, 24)}`,
+        model: model.id,
+        modelLabel: model.label,
+        provider: model.provider,
+        providerLabel: model.providerLabel,
+        taskType,
+        startedAt,
+        promptTokens,
+        attempts,
+        skippedCount: attempts.filter((a) => !a.ok).length,
+        tokenIterator
+      };
+    } catch (err) {
+      const latencyMs = Date.now() - t0;
+      const status = err?.status || 502;
+      const reason = err?.isTimeout ? "Timeout" : status === 429 ? "Rate Limit" : status === 401 || status === 403 ? "Auth Error" : sanitizeErrorMessage(err?.message || "Failed", env).slice(0, 80);
+      attempts.push({
+        id: model.id,
+        label: model.label,
+        provider: model.providerLabel,
+        ok: false,
+        status,
+        reason,
+        ms: latencyMs
+      });
+      await db.recordFailure(model.id, {
+        status,
+        reason,
+        isDailyExhausted: Boolean(err?.isDailyExhausted)
+      });
+    }
+  }
+  throw new ProviderError(`فشلت جميع النماذج المتاحة للبث المباشر (${attempts.length} محاولات).`, {
+    status: 503,
+    code: "all_providers_failed"
+  });
+}
+__name(routeChatCompletionStream, "routeChatCompletionStream");
+function splitReasoningTags(rawContent, explicitReasoning = null) {
+  let content = String(rawContent || "");
+  let reasoning = explicitReasoning || null;
+  const thinkMatch = content.match(/<think>([\s\S]*?)<\/think>/i);
+  if (thinkMatch) {
+    const extracted = thinkMatch[1].trim();
+    reasoning = reasoning ? `${reasoning}
+
+${extracted}` : extracted;
+    content = content.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+  }
+  return { content, reasoning };
+}
+__name(splitReasoningTags, "splitReasoningTags");
+function extractInteractiveArtifact(content, taskType = "chat") {
+  const src = String(content || "");
+  const htmlMatch = src.match(/```(?:html|htm)\s*\n([\s\S]*?)```/i);
+  if (!htmlMatch || !htmlMatch[1]) return null;
+  const code = htmlMatch[1].trim();
+  if (code.length < 40) return null;
+  const titleMatch = code.match(/<title>([^<]{1,80})<\/title>/i) || code.match(/<h1[^>]*>([^<]{1,80})<\/h1>/i);
+  const defaultTitle = taskType === "document" ? "مستند جاهز للطباعة / PDF" : "معاينة حية للتطبيق";
+  return {
+    type: taskType === "document" ? "document" : "html",
+    title: titleMatch ? titleMatch[1].trim() : defaultTitle,
+    code,
+    printable: taskType === "document" || /سيرة|cv|resume|تقرير|@media\s+print/i.test(code)
+  };
+}
+__name(extractInteractiveArtifact, "extractInteractiveArtifact");
+async function generateSmartImage({ env, db, media, prompt, steps = 4, userId = "owner-admin" }) {
+  const startedAt = Date.now();
+  const intentInfo = classifyIntent(prompt, "image");
+  let enhancedPrompt = String(prompt || "").trim();
+  let overlayText = intentInfo.overlayText;
+  try {
+    const refine = await routeChatCompletion({
+      env,
+      db,
+      taskType: "chat",
+      requestedModel: "auto",
+      maxTokens: 300,
+      temperature: 0.4,
+      enableCache: false,
+      messages: [
+        {
+          role: "system",
+          content: 'You convert user image requests (Arabic or English) into a strict JSON object with two keys: {"prompt_en": "vivid photographic or design prompt in English for FLUX.1, with NO text or letters rendered inside the image", "overlay_ar": "exact short Arabic brand/title text the user asked to write on the image, or null if none"}. Output ONLY valid JSON.'
+        },
+        { role: "user", content: prompt }
+      ]
+    });
+    const jsonMatch = refine.content.match(/\{[\s\S]*\}/);
+    if (jsonMatch) {
+      const parsed = JSON.parse(jsonMatch[0]);
+      if (parsed.prompt_en && typeof parsed.prompt_en === "string") enhancedPrompt = parsed.prompt_en.trim();
+      if (!overlayText && parsed.overlay_ar && typeof parsed.overlay_ar === "string") overlayText = parsed.overlay_ar.trim();
+    }
+  } catch {
+  }
+  const fluxPrompt = overlayText ? `${enhancedPrompt}, clean minimalist composition, leave generous clean empty negative space at bottom for typography, strictly NO text, NO letters, NO words, NO watermark` : enhancedPrompt;
+  const img = await invokeFluxImage(fluxPrompt, { steps }, env);
+  const stored = await media.save({
+    bytes: img.bytes,
+    contentType: img.contentType,
+    extension: img.extension,
+    prefix: `images/${userId}`,
+    customMeta: { model: MEDIA_MODELS.image.id, userId }
+  });
+  const signedUrl = stored.key ? await signMediaUrl(stored.key, userId, getMasterSigningSecret(env), 3600) : stored.url;
+  await db.incrementUsage(MEDIA_MODELS.image.id, 1);
+  return {
+    mediaType: "image",
+    imageUrl: signedUrl,
+    mediaKey: stored.key,
+    storedInR2: stored.storedInR2,
+    enhancedPrompt: fluxPrompt,
+    overlayText: overlayText || null,
+    model: MEDIA_MODELS.image.id,
+    modelLabel: MEDIA_MODELS.image.label,
+    providerLabel: MEDIA_MODELS.image.providerLabel,
+    latencyMs: Date.now() - startedAt
+  };
+}
+__name(generateSmartImage, "generateSmartImage");
+async function generateSmartVideo({ env, db, media, prompt, withVoiceover = null, userId = "owner-admin" }) {
+  const startedAt = Date.now();
+  const intentInfo = classifyIntent(prompt, "video");
+  const wantsVoiceover = withVoiceover !== null ? Boolean(withVoiceover) : intentInfo.wantsVoiceover;
+  let videoPromptEn = String(prompt || "").trim();
+  let narrationAr = null;
+  try {
+    const refine = await routeChatCompletion({
+      env,
+      db,
+      taskType: "chat",
+      requestedModel: "auto",
+      maxTokens: 320,
+      temperature: 0.5,
+      enableCache: false,
+      messages: [
+        {
+          role: "system",
+          content: 'Convert the user video request into a strict JSON object: {"video_prompt_en": "detailed cinematic 5-second video motion description in English for LTX-Video", "narration_ar": "one short poetic or informative Arabic voiceover sentence fitting 4-5 seconds (8 to 14 Arabic words)"}. Output ONLY valid JSON.'
+        },
+        { role: "user", content: prompt }
+      ]
+    });
+    const jsonMatch = refine.content.match(/\{[\s\S]*\}/);
+    if (jsonMatch) {
+      const parsed = JSON.parse(jsonMatch[0]);
+      if (parsed.video_prompt_en) videoPromptEn = String(parsed.video_prompt_en).trim();
+      if (wantsVoiceover && parsed.narration_ar) narrationAr = String(parsed.narration_ar).trim();
+    }
+  } catch {
+    if (wantsVoiceover) narrationAr = String(prompt).slice(0, 120);
+  }
+  const tasks = [invokeLtxVideo(videoPromptEn, { durationSec: 5 }, env)];
+  if (wantsVoiceover && narrationAr && env?.GEMINI_KEY) {
+    tasks.push(
+      invokeGeminiTts(narrationAr, {}, env).catch((err) => ({
+        ttsError: sanitizeErrorMessage(err?.message || "TTS unavailable", env)
+      }))
+    );
+  }
+  const [videoResult, ttsResult] = await Promise.all(tasks);
+  const signingSecret = getMasterSigningSecret(env);
+  const storedVideo = await media.save({
+    bytes: videoResult.bytes,
+    contentType: videoResult.contentType,
+    extension: videoResult.extension,
+    prefix: `videos/${userId}`,
+    customMeta: { model: MEDIA_MODELS.video.id, userId }
+  });
+  const signedVideoUrl = storedVideo.key ? await signMediaUrl(storedVideo.key, userId, signingSecret, 3600) : storedVideo.url;
+  await db.incrementUsage(MEDIA_MODELS.video.id, 1);
+  let audioUrl = null;
+  let audioKey = null;
+  let ttsWarning = null;
+  if (ttsResult && ttsResult.bytes) {
+    const storedAudio = await media.save({
+      bytes: ttsResult.bytes,
+      contentType: ttsResult.contentType,
+      extension: ttsResult.extension,
+      prefix: `audio/${userId}`,
+      customMeta: { model: MEDIA_MODELS.tts.id, userId }
+    });
+    audioUrl = storedAudio.key ? await signMediaUrl(storedAudio.key, userId, signingSecret, 3600) : storedAudio.url;
+    audioKey = storedAudio.key;
+    await db.incrementUsage(MEDIA_MODELS.tts.id, 1);
+  } else if (ttsResult?.ttsError) {
+    ttsWarning = ttsResult.ttsError;
+  }
+  return {
+    mediaType: "video",
+    videoUrl: signedVideoUrl,
+    mediaKey: storedVideo.key,
+    audioUrl,
+    audioKey,
+    narrationAr,
+    ttsWarning,
+    enhancedPrompt: videoPromptEn,
+    model: MEDIA_MODELS.video.id,
+    modelLabel: MEDIA_MODELS.video.label,
+    providerLabel: MEDIA_MODELS.video.providerLabel,
+    latencyMs: Date.now() - startedAt
+  };
+}
+__name(generateSmartVideo, "generateSmartVideo");
+async function generateArabicVoiceover({ env, db, media, text, voiceName, userId = "owner-admin" }) {
+  const startedAt = Date.now();
+  const tts = await invokeGeminiTts(text, { voiceName }, env);
+  const stored = await media.save({
+    bytes: tts.bytes,
+    contentType: tts.contentType,
+    extension: tts.extension,
+    prefix: `audio/${userId}`,
+    customMeta: { model: MEDIA_MODELS.tts.id, userId }
+  });
+  const signedAudioUrl = stored.key ? await signMediaUrl(stored.key, userId, getMasterSigningSecret(env), 3600) : stored.url;
+  await db.incrementUsage(MEDIA_MODELS.tts.id, 1);
+  return {
+    audioUrl: signedAudioUrl,
+    mediaKey: stored.key,
+    model: tts.model || MEDIA_MODELS.tts.id,
+    latencyMs: Date.now() - startedAt
+  };
+}
+__name(generateArabicVoiceover, "generateArabicVoiceover");
+
+// src/ui/icons.js
+var ICON_180_PNG_B64 = "iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAYAAAA9zQYyAAAEGklEQVR42u3cWW4TURBA0f5jCo6HJE4IYRVskGWwFNbBgsCAQIoU1HN3VfVp6X7Grrw6fvKXmybws//25Yfi1XiABR5gAQ6x4AZZYIOs8rAtSCVQz/WP7j49KGClYUOrKbGnw2zpgIdDDbLKwAZZS8IOg3n39CD9t9VRw6xSqGHWmqgXx7x7upcGtxhqmFUGNcwqhRpmRUTtdta2b2mYVQo1zCrz1QNmlULd9gLvL28iLdUo0K2YP95LizcYNdDaDGgHq6io3c6qf0vDrFK3NNDaEOiztHqdQbd/f3aYig36GWqYVeqWBlpAS0BLa4N+PEthAlpAA620oGFWKdRAC+gN9fn713ABvTHQU6LIDLrqhwNooIEGGuhyoK8e71LWZZFTvtbSrXEOkQIaaKCBBroe6A93KRqEYsbXnh10gHNZM6CBBhpooIEGGmig5wdd5cNV7ayABhpooIEGGmiggQYaaKCBBhpooIEGGmigrx5uU9S6pECzRJ8vw76BBhpooIEGGmiggQYaaKCBBhpooIEGGug6oN9d/jhDbUuKNEv0+TLsG2iggQYaaKCBBjo06PvbFLUuKdAs0efLsG+ggQYaaKALgr5JUfuS4swSfb4M+wYaaKCBBhpooIEGGmiggQYaaKCBBlrFQFcoNegxv6MMdJ1znQb0+Wb1Rh18knmda7+ABhpooIEG2sEDDTTQzhVooIHuD/rt+bR6Yw4+y7zOtV9AAw000EAD7eCBBhpo5wo00EAPAH13Wr1RB59kXufaL6CBBjoK6GxlBJKt8qAjgYkOusKHC2iggQYaaKCBBhpooIEGGmigh4A+pqh9SXFmiT5fhn0DDTTQQANdD/TtMUWtSwo0S/T5MuwbaKCBBhpooIEGOjLoN5c/zlDbkiLNEn2+DPsGGmiggQYaaKCBBhpooIEGGmiggQYaaKALgb45pKh1SYFmiT5fhn0DDTTQQAMNNNBAAw000EADDTTQQAMNNNBAAw000EERjfkd5bmq8uECGmiggQYa6L+gT4cUDVrcjK89O+gA57Jm5UEPWSTQeQADDTTQL/X6tE9Zl0VO+VpLt8Y5RApooIEGGmiggQYa6Pwfjqigqwa0tgP61wO1ymAGWkBLaUEf91KYgBbQQAtoKQNoqJUB8zPQbmmVuZ27gb6WVg9oAQ21smF+EbRbWmVuZ7e0yt3OQKsc6E6oD9fSYo3C3AX0q8ubSEs1GjTUKoW5C2iotTbmXqChVinMvnqoxFcNt7TK3s5QqxxmqFUOcx/Uf2DvpM51ddVM/XR9Y6g1NeZZQEOtUpiHoP4Ne7+T/tXXT7PE03cosDXETLP0A7ZKQB6LGnCAQ2KeCjXs20IbGvMSsFW7JvJjQSqDGWyVgwy2SkKGWyURAw6wB3hgBz4/AQX8OwRdJa28AAAAAElFTkSuQmCC";
+var ICON_192_PNG_B64 = "iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAYAAABS3GwHAAAEl0lEQVR42u3dXW4TQRCFUb/x7zhxHCeEsAo2yDJYCutgQWCEhBQpsdvTnpmqqWPpe0zSTN9j+43VKslr8/P7b+Vp5WXcgsToBYPRqzQGl6qSEFyiSkJwaSoJYcx//PrrgxJVDoKBa0ogixi/IagHQ8rhu3BdGkOK8btcjQkh7PhdpqaCEG/8Tw9Sd2EQGL4yQDB+QTAHgPXTvTR6kwMwfpVFYPwqi8D4VRqB8WsJCIxfEAAgAIxfEPQB+HT4Q1LUugGcUuQhKyuAJgRHx//lXgrfYAAn3/09XCUHcBSB8av0pwAAKgvA1x+V/hpk/Cr9KXAcwF5KVzOA019/PEwtC8AzBMav0p8CAAgAAAQAAAIAAAHwH8DjXkobAAIAAAHwCgDjV2kEAAiABQP49utHU2P8zjma+9kAAAAAAAAAAAAAAJAbwMfHu/S1XvIYv3OO5n42EQMAAAAAAACAcwF8vkvX4OFM8DcmARDsWUUIAAAAAAAAAAAAAAAAsqCMelYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAID8AB526Wq6wIBnynTWbJsAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAODlPhx+OFstFxjxTJnOmm0TAAAAAAAAAAAAAAAAAAAAbQDud+lqusCAZ8p01mybAAAAAAAAAICzAdymq+0C450p01mzbQIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFgYgK8qljA2AoEOac0zVzhwNLgAAADAIwP42VN2XkvDcnnV/AAAAAAAAAAAAAAAAAAAAAAAAwCkA7/fbUPVeSsZze9b9AQAAAAAAAAAAAAAAAAAAAAAAACcB3G1D1X0pCc/tWfcHAAAAAAAAAMkBZG0pQ8paKQARR5UJwBJRAgAAAAAAAAAAAAAAAAAAAAAAAKcB3KSr7QLjnSnTWbNtAgAAAAAAAADOBbC7SVfTBQY8U6azZtsEAAAAAAAAAAAAAAAAAABAE4B3hx/OVssFRjxTprNm2wQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAK8AuL1OV9MFBjxTprNm2wQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQAUDvpfb+7yljFu1ZAQAAAAAAAEBGANvrdA2+1An+xiQAgj2rCJUCMPSSAVjO4AEAAIBLAHi73aSv9ZLH+J1zNPeziRgAAAAAAAAAAAAAAAAAAEAZANJRAH9fEKjs+AEQAAAIgFcA3GyktAEgAAAQAAAIAAAEwFkAINASx/8MgE8BlX33bwNwJaXrYgAg0JLG/yIAnwIq++4PgADwNUiVv/74FFDpd//mT4HrKylsXe/+TZ8CHrKSAli1vk4penP4Q1K0LvLuD4HKjx8AlQcAgUqPvwUABIo+/i4AEKj0+CFQ+fFDoPLjbwXwD8FaGq3WHa7GeEGgsuM/FwEImnr4o49/EILNWhpcuPEPQQCCxhz+5OMfigAEXXr4s42/FwIM6hl9iOFfAgEMRp9+/JdCAIiBpx3/VBBUt1W2l0tTyeGDIMMHQYYPg4weBhk9JMYd8fUHS1PhDuarBgkAAAAASUVORK5CYII=";
+var ICON_512_PNG_B64 = "iVBORw0KGgoAAAANSUhEUgAAAgAAAAIACAYAAAD0eNT6AAASR0lEQVR42u3bS3JTzRJGUfd4y/LbxsAomCDDYCiMgwGBIGgADbAdqlNZ+S1FrP79narMbRP35MRn6c/+y6dvADPYwD4+DjmAcPDxceQBxIGPgw+AIPBx8AEQBD4OPgCCwMfRB0AM+Dj8AAgBH0cfADHg4/ADIAR8HH0AxICPww+AEPBx+AEQAg4/AAgBhx8AhIDjD4AI8HH4ARACPg4/AELAx/EHQAT4OPwACAEfx3+03Yc7gClEgI/D75gDREaDS+z4O/QAoWHgIjv+Dj5AaBC4zA6/ow8QHAMudejx91ABxICLHXL8PUgAMSACQo6/hwcgBkSAww+AEBACHY+/RwUgBERA0PH3iACEgAgIOv4eDYAQEAFBx98jARACIiDo+HsUAEJABDj+AIgAEdD1+O/e3wGACHD8ARABIqDl8fclB6BiCDj+jj8AIkAAOP4ApESA4+/wAxAaAo6/4w+ACHD8HX8ARIDj/5/jfwsARycCCgeALygAXSLA8Xf4AQgNAcff8QdABDj+jj8AIiA0AHzxAEiJAMff8QdABPjTPwD4pwC//QOAvwI4/gAgAhx/ABABawWALxQAIqBYADj+ABAYAQIAAMICwPEHgLAIcPwBIDACHH8AmB8BfvsHAH8F8Ns/APgrgOMPACJAAACAAChx/N8cfjAA0N2SEeD4A0DdCPDbPwD4K4Df/gHAXwEEAAAIgKnH/90tAMQqHwECAADCAsDxB4DACBAAACAAHH8AWCAC/PYPAP4K4Ld/APBXAL/9A4C/AvjtHwDC/wogAAAgLAD8+R8AAv8ZwPEHgMC/AggAABAAAgAAugeA4w8AgREgAABAAAgAABAATzn+NwDAI20aAGN++zdEAJgdAP+MAAEAAALA8QeAhH8GEAAAEBYA/vwPAIH/DCAAAEAAOP4AkPDPAAIAAASAAAAAASAAAEAACAAAWD8A/D8AACDw/wng+ANA4F8BBAAACAABAAACQAAAgAB4SADc3wAARyIAAEAACAAAEAACAAAEgAAAAAEgAABAAAgAABAAAgAABIAAAIDmAeD4A0BgBAgAABAAAgAABIAAgN99/PqZ4nxPEQACAASAAAABIADoeCQFAEnfCftFAAgABIAAQAAgAAQAAkAAIAAQAAIAASAABIDvOwJAAGAhCgAB4PuOABAAWIgCQAD4viMABAAWogAQAL7vCAABgIUoAASA7zsCQABgIQoAASAAEAACAAHgwAoAAYAAEAAIAASAAEAA/PL6/ppwWy7Ezv9t+E7M/m+jFgGAABAACAAEgABAAAgABAACQAAgAASAAPB9RwAIAASAABAAvu8IAAGAhSgABIDvOwJAAGAhCgAB4PuOABAALHj4/BzwnRALAkAAYMkJAHwnBIAAmBYAb69pqOyS83PAd6LEz4HxBAACwLLHd0IACAABgCXn54DvhAAQAAIAS04ACADfCQEgAAQAlpwAEADeBgJAAGDJCQAB4G0gAAQAlpwAEADeBgJAAGDJCQAB4G0gAAQAlpwAEADeBgJAAAgAS04ACABvAwEgAASAZSXGzNGbQgAIAMvKshIA5uhNIQCwrCwrAYA3hQDAsrKsBADeFAIAy8qyEgCYBQIAy8qyEgDmaBYIACwrBIA5mgUCAMsKAWCOZoEAwLJCAJijWQgAAYBlZRYCwBzNQgAIACwrsxAA5mgWAkAAYFmZhQDwphAAAgDLyizM0ZtCAAgALCuzMEdvCgEgALCszMIcvSkEgADAshIA5uhNIQAEAJaVADBHbwoBIAAsK8tKAJijN4UAEACWlWUlAMzRm0IAGJJlZVkJALwpBACWlWUlAPCmEABYVpaVAMCbQgBgWVlWAsAczQIBgGWFADBHs2DRALi7oqHhy8rPuMwszNGboiYBgGVlFgLAHM1CAAgALCuzEADmaBYCQABgWZmFADBHsxAAAgDLyiwEgDeFABAAWFZmYY7eFAJAAGBZmYU5elMIAAGAZWUW5uhNIQAEAJaVADBHbwoBIAAsK8tKAJijN4UAEACWlWUlAMzRm0IACADLyrISAOboTSEAsKwsKwGAN4UAwLKyrAQA3hQCAMvKshIAmAUCAMvKshIA5mgWCAAsKwSAOZoFAgDLCgFgjmaBAMCyQgCYo1kIAAGAZWUWAsAczUIACAAsK7MQAOZoFgJgUgC8OvyPpJ/Ry8rPuM4szNGboiYBgGVlFgLAHM1CAAgALCuzEADmaBYCQABgWZmFADBHsxAAAgDLyiwEgDeFABAAWFZmYY7eFAJAAGBZmYU5elMIAAGAZWUW5uhNIQAEAJaVADBHbwoBIAAsK8tKAJijN4UAEACWlWUlAMzRm0IACADLyrISAOboTSEAsKwsKwGAN0VaANxe0dDwZeVnXGYW5uhNUZMAwLIyCwFgjmYhAAQAlpVZCABzNAsBIACwrMxCAJijWQgAAYBlZRYCwJtCAAgALCuzMEdvCgEgALCszMIcvSkEgADAsjILc/SmEABPD4BLGhq/rPyMq8zCHL0pahIAWFZmIQDM0SwEgADAsjILAWCOZiEABACWlVkIAHM0CwEgALCszEIAeFMIAAGAZWUW5uhNIQAEAJaVWZijN4UAEABYVmZhjt4UAkAAYFkJAHP0phAAAsCysqwEgDl6UwgAAWBZWVYCwBy9KQSAALCsLCsBYI7eFAIAy8qyEgB4UwgALCvLSgDgTSEAsKwsKwGAWSAAsKwsKwFgjmaBAMCyQgCYo1kgALCsEADmaBYIACwrBIA5moUAEADgcAgAEAACAASAAAABIAAcBQfCrM3XfM1aAAgAS8PSMGvzNV+zFgACwNKwNMzafM3XrAWAALA0LA2zNl/zNWsBIAAsDUvDrM3XfM1aADwqAG4umWCZpWFWrWdtPt4y4wgALA2zNl/zNWsBIACwNMzafM3XrAWAALA0LA2zNl/zNWsBIAAsDUvDrM3XfM1aAAgAS8PSMGvzNV+zFgACwNKwNMzafM3XrAWAALA0LA2zNl/zNWsBIAAsDUvDrM3XfM1aAAgAS8PSMGvz9ZbNWgAIAEvD0jBr8/WWEQACwNKwNMzafL1lBACWhqUhAPCWEQBYGpaGAMBbRgBgaSAA8JYRAFgaCAC8ZQQAlgYCwHy9ZRYMgJc3F0ywytIwq96zNh9vmXEEAJaGWZuv+Zq1ABAAWBpmbb7ma9YCQABYGpaGWZuv+Zq1ABAAloalYdbma75mLQAEgKVhaZi1+ZqvWQsAAWBpWBpmbb7ma9YCQABYGpaGWZuv+Zq1ABAAloalYdbma75mLQAEgKVhaZi1+XrLZi0ABIClYWmYtfl6ywgAAWBpWBpmbb7eMgIAS8PSEAB4ywgALA1LQwDgLSMAsDQQAHjLCAAsDQQA3jICAEsDAWC+3jIrBsD1BRMsszTMqvWszcdbZhwBgKVh1uZrvmYtAAQAloZZm6/5mrUAEACWhqVh1uZrvmYtAASApWFpmLX5mq9ZCwABYGlYGmZtvuZr1gJAAIAD4SiAABAAIAAEAAgAAcCWR8fPWACYo1kgALCsEADmaBYIACwrBIA5mgUCAMvKLASAOZqFABAAWFZmIQDM0SwEgADAsjILAWCOZiEABACWlVkIAG8KASAAsKzMwhy9KQSAAMCyMgtz9KYQAAIAy8oszNGbQgAIACwrAWCO3hQCQABYVpaVADBHbwoBIAAsK8tKAJijN4UAEACWlWUlAMzRm0IAYFlZVgIAbwoBgGVlWQkAvCkEAJaVZSUAMAsEAJaVZSUAzNEs6BAA5zQ0fln5GVeZhTl6U9QkALCszEIAmKNZCAABgGVlFgLAHM1CAAgALCuzEADmaBYCQABgWZmFAPCmEAACAMvKLMzRm0IACAAsK7MwR28KASAAsKzMwhy9KQTAkwPg6pyGhi8rP+MyszBHb4qaBACWlVkIAHM0CwEgALCszEIAmKNZCAABgGVlFgLAHM1CAAgALCuzEADeFAJAAGBZmYU5elMIAAGAZWUW5uhNIQAEAJaVWZijN4UAEABYVgLAHL0pBIAAsKwsKwFgjt4UAkAAWFaWlQAwR28KASAALCvLSgCYozeFAMCysqwEAN4UYQHw4vA/kn5GLys/4zqzMEdvipoEAJaVWQgAczQLASAAsKzMQgCYo1kIAAGAZWUWAsAczUIACAAsK7MQAN4UAkAAYFmZhTl6UwgAAYBlZRbm6E0hAAQAlpVZmKM3hQAQAFhWAsAcvSkEgACwrCwrAWCO3hQCQABYVpaVADBHbwoBIAAsK8tKAJijN4UAwLKyrAQA3hQCAMvKshIAeFMIACwry0oAYBYIACwry0oAmKNZIACwrBAA5mgWCAAsKwSAOZoFAgDLCgFgjmYhAAQAlpVZCABzNAsBIACwrMxCAJijWQiAWQFweUZDw5eVn3GZWZijN0VNAgDLyiwEgDmahQAQAFhWZiEAzNEsBIAAwLIyCwFgjmYhAAQAlpVZCABvCgEgALCszMIcvSkEgADAsjILc/SmEAACAMvKLMzRm0IACAAsKwFgjt4UAkAAWFaWlQAwR28KASAALCvLSgCYozeFABAAlpVlJQDM0ZtCAGBZWVYCAG8KAYBlZVkJALwpBACWlWUlADALBACWlWUlAMzRLBAAWFYIAHM0CwQAlhUCwBzNAgGAZYUAMEezEAACAMvKLASAOZqFABAAWFZmIQDM0SwEgADAsjILAeBNIQAEAJaVWZijN4UAEABYVmZhjt4UAkAAYFmZhTl6UwgAAcAiR8fPAd8JASAABACWnADAd0IACAABgCUnAASAt4EAEABYcgJAAHgbCAABgCUnAASAt4EAEABYcgJAAHgbCAABgCUnAASAt4EAEABYcgJAAHgbCAABIAAsewSAt4EA+DsALs5oqOyS83PAd6LEz4HxBAACwLLHd0IACAABgCXn54DvhAAQAAKAsFiw7En6TtgvAkAAIAAEAAIAASAAEAACAAGAABAACAABIAB83xEAAgALUQAIAN93BIAAwEIUAALA9x0BcPwAeH6xJ9yWC7Hzfxu+E7P/26hFACAABAACAAEgABAAAgABgAAQAAgAASAAfN8RAAIAASAABIDvOwJAAGAhCgAB4PuOABAAWIgCQAD4viMABAAWogAQAL7vCAABgIUoAASAAEAACAAsRAEgAAQAAkAAIAAQAAIAASAAEAAIAAGAAABxQ0oAgAAQAAgABAAIAABAAAAAlQLgx0cEAEDY8RcAACAABAAACAABAAACQAAAgAAQAAAgAAQAAAgAAEAAAADNA+B8DwAciQAAAAEgAABAAAgAABAAMwNABABAzeP/RwD4KwAAhP32LwAAQAAIAAAQAAIAAASAAAAAASACAGDh/weAAACA0ADwzwAAEPbnfwEAAAJABABAyp//BQAAhAaAfwYAgLA//4/9K8ApAPBAm//2LwAAQAAIAABICQARAACBx18AAIAAEAAAIABEAACsdPwfFQD+CgAAYb/9CwAAEAAiAABS/vzvrwAAEPjbv78CAEDob//+CgAAgb/9+ysAAIT+9i8AACA0AEQAAAQefwEAAKEBMDQCzk4BIM4Sx18AAIAAEAEAUPD4DwkAfwUAgLDf/v0VAABCf/vfIgKeHX4wANDVssdfAABAaACIAAAIPP6jA0AEAOD4Fw0AfwUAgLDf/v0VAABCf/sXAQAQevxFAACEHn8BAAChASACACDw+G8RACIAAMe/YACIAAAIPP4iAADHP/T4bxUAIgCAxONfOgD8FQAAARB4/EUAAI5/6PH3TwEAOP6hASACAHD8A4+/CADA8Q89/ltHgBAAoMvhX/74bx0AIgCADse/RQDMiYAdAByN4y8CAHD8HX8RAIDj7/iXjAAhAED1w9/++M8KABEAQOXjHxEAIgAAxz/w+M+OACEAQJXDH3f8RQAAjn/o8a8QAT9DYL8DINDs+3PiIwIAcPxFgBAAoOnhd/wLR4AQAHD4Hf/gCBACAA6/4x8cAUIAwOF3/IMjQAgAOPyOvxAAwOF3+BMjQAwAOPqOf3gEiAEAR9/xD48AMQCQd/QdfyEgBgDCjr7DLwIEAUDIwXf8RYAwAAg59I6/EBANAA2PucMvAgDA8RcCAODwiwAAHH8fIQCAw+8jBABw+H1EAACOv48QAMDh9xECADj8PkIAAIffRwgA4PD7iAEAHH0fIQCAw+8jBgBw9H2EAIDD7+MjBgAcfR8fQQDg4Pv4CAIAB9/HRxAAOPg+PuIAwJH38REOAA55j8938wJEgv5YPvUAAAAASUVORK5CYII=";
+
+// src/ui/studio.js
+function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = {}) {
+  const safeSiteKey = String(turnstileSiteKey || "").replace(/[^a-zA-Z0-9_-]/g, "");
+  const signupFlag = allowPublicSignup ? "true" : "false";
+  return `<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Free AI Gateway — Yasser Abbas Haroon</title>
+  <meta name="author" content="Yasser Abbas Haroon" />
+  <meta name="copyright" content="© 2026 Yasser Abbas Haroon. All Rights Reserved." />
+  <meta name="description" content="منصة وبوابة الذكاء الاصطناعي الموحّدة متعددة المستخدمين — تطوير وحقوق Yasser Abbas Haroon." />
+  <meta name="theme-color" content="#07100e" id="metaThemeColor" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Free AI" />
+  <meta name="application-name" content="Free AI Gateway" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
+  <link rel="icon" type="image/svg+xml" href="/icon-192.svg" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  ${safeSiteKey ? '<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>' : ""}
+  <style>
+    :root {
+      /* Emerald Precision — Dark Scientific Theme (Yasser Abbas Haroon) */
+      --bg-base: #07100e;
+      --bg-surface: #0c1714;
+      --bg-elevated: #11221d;
+      --bg-hover: #172e27;
+      --bg-input: #091310;
+      --bg-topbar: rgba(12, 23, 20, 0.84);
+      --bg-user-bubble: #0e2820;
+      --border-user-bubble: rgba(16, 185, 129, 0.28);
+      --bg-login-glow: #0f2922;
+      --bg-brand-grad: linear-gradient(145deg, #132c24, #0a1814);
+      --bg-code-inline: rgba(16, 185, 129, 0.12);
+      --border-subtle: rgba(148, 179, 168, 0.14);
+      --border-strong: rgba(148, 179, 168, 0.28);
+      --text-primary: #eef6f3;
+      --text-secondary: #98b5ab;
+      --text-muted: #648278;
+      --accent: #10b981;
+      --accent-hover: #34d399;
+      --accent-soft: rgba(16, 185, 129, 0.15);
+      --accent-border: rgba(16, 185, 129, 0.48);
+      --success: #10b981;
+      --success-soft: rgba(16, 185, 129, 0.14);
+      --warn: #f59e0b;
+      --warn-soft: rgba(245, 158, 11, 0.14);
+      --danger: #ef4444;
+      --danger-soft: rgba(239, 68, 68, 0.14);
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --shadow-card: 0 14px 40px rgba(0, 0, 0, 0.46);
+      --font-sans: 'Cairo', system-ui, -apple-system, sans-serif;
+      --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+      --sidebar-w: 296px;
+    }
+
+    html[data-theme="light"] {
+      /* Emerald Precision — Daylight Editorial Light Theme */
+      --bg-base: #f5f9f7;
+      --bg-surface: #ffffff;
+      --bg-elevated: #ecf4f0;
+      --bg-hover: #e0eee7;
+      --bg-input: #f2f7f5;
+      --bg-topbar: rgba(255, 255, 255, 0.88);
+      --bg-user-bubble: #e3f6ee;
+      --border-user-bubble: rgba(5, 150, 105, 0.28);
+      --bg-login-glow: #dff2ea;
+      --bg-brand-grad: linear-gradient(145deg, #e7f6ef, #d5eee2);
+      --bg-code-inline: rgba(5, 150, 105, 0.1);
+      --border-subtle: rgba(15, 45, 35, 0.11);
+      --border-strong: rgba(15, 45, 35, 0.22);
+      --text-primary: #0b1f19;
+      --text-secondary: #3b5950;
+      --text-muted: #628077;
+      --accent: #059669;
+      --accent-hover: #047857;
+      --accent-soft: rgba(5, 150, 105, 0.11);
+      --accent-border: rgba(5, 150, 105, 0.42);
+      --success: #059669;
+      --success-soft: rgba(5, 150, 105, 0.12);
+      --warn: #d97706;
+      --warn-soft: rgba(217, 119, 6, 0.12);
+      --danger: #dc2626;
+      --danger-soft: rgba(220, 38, 38, 0.12);
+      --shadow-card: 0 14px 36px rgba(11, 31, 25, 0.1);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%;
+      background: var(--bg-base);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 15px;
+      line-height: 1.65;
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+      transition: background-color 0.2s ease, color 0.2s ease;
+    }
+    button, input, textarea, select { font-family: inherit; color: inherit; }
+    button { cursor: pointer; border: none; background: transparent; }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 179, 168, 0.26); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(148, 179, 168, 0.45); }
+
+    /* ---------------- AUTH OVERLAY ---------------- */
+    .login-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: radial-gradient(circle at 50% 20%, var(--bg-login-glow) 0%, var(--bg-base) 72%);
+      overflow-y: auto;
+    }
+    .login-overlay.hidden { display: none; }
+
+    .login-card {
+      width: 100%;
+      max-width: 440px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 32px 28px 24px;
+      box-shadow: var(--shadow-card);
+      text-align: center;
+    }
+    .brand-mark {
+      width: 54px;
+      height: 54px;
+      margin: 0 auto 14px;
+      border-radius: 14px;
+      background: var(--bg-brand-grad);
+      border: 1px solid var(--accent-border);
+      display: grid;
+      place-items: center;
+      color: var(--accent);
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 20px;
+    }
+    .login-card h1 { font-size: 22px; font-weight: 800; margin-bottom: 4px; }
+    .login-card p.lead { color: var(--text-secondary); font-size: 13px; margin-bottom: 18px; }
+
+    .auth-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      padding: 4px;
+      margin-bottom: 18px;
+    }
+    .auth-tab {
+      padding: 7px 6px;
+      border-radius: 7px;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text-secondary);
+      transition: all 0.15s;
+    }
+    .auth-tab.active { background: var(--accent); color: #fff; }
+
+    .field-wrap { margin-bottom: 12px; text-align: right; }
+    .field-wrap label { display: block; font-size: 12px; color: var(--text-secondary); margin-bottom: 4px; font-weight: 600; }
+    .field-input {
+      width: 100%;
+      height: 44px;
+      padding: 0 13px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-md);
+      font-size: 14px;
+      transition: border-color 0.2s;
+    }
+    .field-input.ltr { direction: ltr; text-align: left; font-family: var(--font-mono); }
+    .field-input:focus { outline: none; border-color: var(--accent); }
+
+    .btn-primary {
+      width: 100%;
+      height: 44px;
+      border-radius: var(--radius-md);
+      background: var(--accent);
+      color: #fff;
+      font-weight: 700;
+      font-size: 14.5px;
+      transition: background 0.18s, transform 0.12s;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-primary:active { transform: scale(0.99); }
+    .btn-primary:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    .login-err { margin-top: 10px; font-size: 13px; color: var(--danger); min-height: 20px; }
+
+    /* ---------------- APP SHELL ---------------- */
+    .app-shell { display: flex; height: 100vh; width: 100vw; overflow: hidden; }
+
+    .sidebar {
+      width: var(--sidebar-w);
+      min-width: var(--sidebar-w);
+      background: var(--bg-surface);
+      border-left: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      z-index: 50;
+      transition: transform 0.22s ease;
+    }
+    .sidebar-header {
+      padding: 14px 14px 12px;
+      border-bottom: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .sidebar-brand { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .sidebar-brand-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .brand-mini {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      display: grid;
+      place-items: center;
+      color: var(--accent);
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 14px;
+      flex-shrink: 0;
+    }
+    .brand-title { font-weight: 800; font-size: 15px; line-height: 1.2; }
+    .brand-sub { font-size: 11px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    .user-pill {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 6px 10px;
+      border-radius: 9px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      font-size: 12px;
+    }
+    .user-pill-name { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .role-tag {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent-hover);
+      flex-shrink: 0;
+    }
+
+    .sidebar-section-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px 5px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      text-transform: uppercase;
+    }
+
+    .search-projects-wrap { padding: 0 12px 6px; }
+    .search-projects-input {
+      width: 100%;
+      height: 32px;
+      padding: 0 10px;
+      border-radius: 8px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      font-size: 12.5px;
+    }
+    .search-projects-input:focus { outline: none; border-color: var(--accent); }
+
+    .projects-list { flex: 1 1 34%; overflow-y: auto; padding: 2px 10px 8px; min-height: 96px; }
+    .project-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 7px 10px;
+      border-radius: var(--radius-sm);
+      color: var(--text-secondary);
+      font-size: 13.5px;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s;
+      margin-bottom: 2px;
+    }
+    .project-item:hover { background: var(--bg-elevated); color: var(--text-primary); }
+    .project-item.active { background: var(--bg-hover); color: var(--text-primary); font-weight: 600; }
+    .project-title { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .project-actions { display: flex; gap: 2px; opacity: 0; transition: opacity 0.15s; }
+    .project-item:hover .project-actions, .project-item.active .project-actions { opacity: 1; }
+    .icon-mini-btn { width: 24px; height: 24px; border-radius: 6px; display: grid; place-items: center; color: var(--text-muted); font-size: 12px; }
+    .icon-mini-btn:hover { background: rgba(255,255,255,0.08); color: var(--text-primary); }
+    .icon-mini-btn.danger:hover { background: var(--danger-soft); color: var(--danger); }
+
+    .models-panel { flex: 1 1 48%; display: flex; flex-direction: column; border-top: 1px solid var(--border-subtle); min-height: 160px; overflow: hidden; }
+    .mode-switch { display: inline-flex; background: var(--bg-input); border: 1px solid var(--border-subtle); border-radius: 7px; padding: 2px; gap: 2px; }
+    .mode-switch button { padding: 2px 9px; border-radius: 5px; font-size: 11px; font-weight: 700; color: var(--text-secondary); }
+    .mode-switch button.active { background: var(--accent); color: #fff; }
+
+    .models-list { flex: 1; overflow-y: auto; padding: 4px 10px 8px; }
+    .model-row { padding: 7px 10px; border-radius: var(--radius-sm); border: 1px solid transparent; margin-bottom: 4px; cursor: pointer; }
+    .model-row:hover { background: var(--bg-elevated); }
+    .model-row.selected { background: var(--accent-soft); border-color: var(--accent-border); }
+    .model-row.dimmed { opacity: 0.48; }
+    .model-row-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12.5px; }
+    .model-name { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .model-provider-tag { font-size: 10px; padding: 1px 6px; border-radius: 4px; background: rgba(148,179,168,0.14); color: var(--text-secondary); font-family: var(--font-mono); }
+    .model-quota-num { font-family: var(--font-mono); font-size: 11px; color: var(--text-secondary); white-space: nowrap; }
+    .quota-bar { height: 3px; background: rgba(148,179,168,0.16); border-radius: 999px; margin-top: 5px; overflow: hidden; }
+    .quota-bar-fill { height: 100%; background: var(--success); border-radius: 999px; transition: width 0.3s ease; }
+    .quota-bar-fill.warn { background: var(--warn); }
+    .quota-bar-fill.danger { background: var(--danger); }
+
+    .sidebar-footer {
+      padding: 9px 12px;
+      border-top: 1px solid var(--border-subtle);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+    }
+    .footer-actions { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+
+    .btn-ghost-sm {
+      padding: 5px 10px;
+      border-radius: 7px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-primary);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: background 0.15s;
+    }
+    .btn-ghost-sm:hover { background: var(--bg-hover); }
+    .btn-ghost-sm.accent { background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent-hover); }
+
+    /* ---------------- WORKSPACE ---------------- */
+    .workspace { flex: 1; display: flex; flex-direction: column; min-width: 0; height: 100%; background: var(--bg-base); }
+    .topbar {
+      height: 58px;
+      padding: 0 18px;
+      border-bottom: 1px solid var(--border-subtle);
+      background: var(--bg-topbar);
+      backdrop-filter: blur(10px);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+    .topbar-right, .topbar-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .mobile-menu-btn { display: none; width: 36px; height: 36px; border-radius: 9px; background: var(--bg-elevated); align-items: center; justify-content: center; font-size: 18px; }
+
+    .quota-trigger {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 13px;
+      border-radius: 10px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      font-size: 13px;
+      max-width: 100%;
+    }
+    .quota-trigger:hover { background: var(--bg-hover); border-color: var(--border-strong); }
+    .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success); flex-shrink: 0; }
+    .quota-total-chip { font-family: var(--font-mono); font-size: 12px; color: var(--accent-hover); font-weight: 600; padding-right: 10px; border-right: 1px solid var(--border-subtle); white-space: nowrap; }
+
+    .split-area { flex: 1; display: flex; min-height: 0; overflow: hidden; }
+    .chat-pane { flex: 1; display: flex; flex-direction: column; min-width: 0; height: 100%; }
+    .messages-scroll { flex: 1; overflow-y: auto; padding: 22px 18px 16px; }
+    .messages-inner { max-width: 840px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+
+    /* Welcome */
+    .welcome-box { max-width: 740px; margin: 40px auto 16px; text-align: center; }
+    .welcome-box h2 { font-size: 25px; font-weight: 800; margin-bottom: 8px; }
+    .welcome-box p { color: var(--text-secondary); font-size: 14px; margin-bottom: 24px; }
+    .starter-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; text-align: right; }
+    .starter-card {
+      padding: 14px 16px;
+      border-radius: var(--radius-md);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      transition: all 0.16s;
+    }
+    .starter-card:hover { background: var(--bg-elevated); border-color: var(--border-strong); transform: translateY(-1px); }
+    .starter-tag { font-size: 11px; font-weight: 700; color: var(--accent-hover); }
+    .starter-text { font-size: 13.5px; color: var(--text-primary); }
+
+    /* Messages */
+    .msg { display: flex; flex-direction: column; gap: 6px; animation: fadeUp 0.18s ease; }
+    @keyframes fadeUp { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+    .msg.user { align-items: flex-start; }
+    .msg.assistant { align-items: stretch; }
+    .msg-bubble { border-radius: var(--radius-md); padding: 14px 18px; max-width: 100%; word-wrap: break-word; }
+    .msg.user .msg-bubble { background: var(--bg-user-bubble); border: 1px solid var(--border-user-bubble); max-width: 84%; white-space: pre-wrap; }
+    .msg.assistant .msg-bubble { background: var(--bg-surface); border: 1px solid var(--border-subtle); }
+
+    .user-vision-thumb { display: block; max-width: 240px; max-height: 180px; border-radius: 9px; margin-bottom: 8px; border: 1px solid var(--border-subtle); }
+    .stream-cursor { display: inline-block; width: 7px; height: 15px; background: var(--accent); margin-right: 4px; vertical-align: middle; animation: blink 0.8s steps(2) infinite; }
+    @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+
+    .md-content h1, .md-content h2, .md-content h3 { margin: 14px 0 8px; font-weight: 800; line-height: 1.35; }
+    .md-content h1 { font-size: 20px; } .md-content h2 { font-size: 17.5px; } .md-content h3 { font-size: 15.5px; }
+    .md-content p { margin-bottom: 10px; } .md-content p:last-child { margin-bottom: 0; }
+    .md-content ul, .md-content ol { padding-right: 22px; margin-bottom: 10px; }
+    .md-content li { margin-bottom: 4px; }
+    .md-content hr { border: none; border-top: 1px solid var(--border-subtle); margin: 14px 0; }
+    .md-content a { color: var(--accent-hover); text-decoration: underline; }
+    .md-content blockquote { border-right: 3px solid var(--accent); padding: 6px 14px; margin: 10px 0; background: var(--accent-soft); border-radius: 6px; color: var(--text-secondary); }
+    .md-content code { font-family: var(--font-mono); font-size: 13px; background: var(--bg-code-inline); padding: 2px 6px; border-radius: 5px; direction: ltr; unicode-bidi: embed; }
+    .md-content table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 13.5px; }
+    .md-content th, .md-content td { border: 1px solid var(--border-subtle); padding: 8px 10px; text-align: right; }
+    .md-content th { background: var(--bg-elevated); font-weight: 700; }
+
+    .code-block-wrap { margin: 12px 0; border-radius: 10px; overflow: hidden; border: 1px solid var(--border-subtle); background: #070f0d; direction: ltr; text-align: left; }
+    .code-block-head { display: flex; align-items: center; justify-content: space-between; padding: 6px 12px; background: #0e1d18; border-bottom: 1px solid rgba(148, 179, 168, 0.16); font-family: var(--font-mono); font-size: 12px; color: #98b5ab; }
+    .code-block-wrap pre { padding: 12px 14px; overflow-x: auto; font-family: var(--font-mono); font-size: 13px; line-height: 1.55; color: #e2f2ec; }
+    .code-block-wrap pre code { background: transparent; padding: 0; }
+
+    .think-box { margin-bottom: 12px; border-radius: 9px; background: rgba(148,179,168,0.08); border: 1px solid var(--border-subtle); padding: 8px 12px; font-size: 13px; color: var(--text-secondary); }
+    .think-box summary { cursor: pointer; font-weight: 700; }
+    .think-box pre { margin-top: 8px; white-space: pre-wrap; font-family: inherit; font-size: 12.5px; }
+
+    .artifact-card { margin-top: 12px; padding: 12px 16px; border-radius: var(--radius-md); background: var(--bg-elevated); border: 1px solid var(--border-strong); display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .artifact-card-info { display: flex; flex-direction: column; gap: 2px; }
+    .artifact-card-title { font-weight: 700; font-size: 14px; }
+    .artifact-card-sub { font-size: 12px; color: var(--text-secondary); }
+    .btn-open-artifact { padding: 7px 15px; border-radius: 8px; background: var(--accent); color: #fff; font-weight: 700; font-size: 13px; white-space: nowrap; }
+    .btn-open-artifact:hover { background: var(--accent-hover); }
+
+    .media-card { margin-top: 12px; border-radius: var(--radius-md); overflow: hidden; background: #070f0d; border: 1px solid var(--border-subtle); }
+    .media-stage { width: 100%; max-height: 460px; display: flex; align-items: center; justify-content: center; background: #050b09; }
+    .media-stage img, .media-stage canvas, .media-stage video { max-width: 100%; max-height: 460px; display: block; object-fit: contain; }
+    .media-controls { padding: 12px 14px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; border-top: 1px solid var(--border-subtle); background: var(--bg-elevated); }
+    .overlay-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--border-subtle); background: var(--bg-surface); font-size: 12.5px; }
+    .overlay-controls input, .overlay-controls select { height: 34px; padding: 0 10px; border-radius: 7px; background: var(--bg-input); border: 1px solid var(--border-strong); font-size: 13px; }
+    .overlay-controls input { flex: 1; min-width: 140px; }
+
+    .msg-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; padding: 0 4px; font-size: 11.5px; color: var(--text-muted); }
+    .meta-pill { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px; background: var(--bg-elevated); border: 1px solid var(--border-subtle); color: var(--text-secondary); font-family: var(--font-mono); font-size: 11px; }
+    .meta-pill.failover { background: var(--warn-soft); border-color: rgba(245, 158, 11, 0.35); color: var(--warn); cursor: pointer; }
+    .meta-pill.byok { background: var(--success-soft); border-color: rgba(16, 185, 129, 0.35); color: var(--success); }
+    .meta-action-btn { padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border-subtle); color: var(--text-secondary); font-size: 11px; font-weight: 600; }
+    .meta-action-btn:hover { background: var(--bg-elevated); color: var(--text-primary); }
+    .failover-trace { margin-top: 4px; padding: 8px 12px; border-radius: 8px; background: var(--bg-surface); border: 1px solid var(--border-subtle); font-family: var(--font-mono); font-size: 11.5px; color: var(--text-secondary); direction: ltr; text-align: left; display: none; }
+    .failover-trace.open { display: block; }
+
+    /* Artifact Drawer */
+    .artifact-drawer { width: 0; border-right: 1px solid transparent; background: var(--bg-surface); display: flex; flex-direction: column; overflow: hidden; transition: width 0.24s ease; flex-shrink: 0; }
+    .artifact-drawer.open { width: 48%; min-width: 380px; border-right-color: var(--border-subtle); }
+    .artifact-drawer.fullscreen { position: fixed; inset: 0; width: 100% !important; min-width: 0 !important; z-index: 450; }
+    .drawer-header { padding: 10px 14px; border-bottom: 1px solid var(--border-subtle); display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--bg-elevated); }
+    .drawer-title { font-weight: 700; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .drawer-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .drawer-body { flex: 1; position: relative; background: #fff; overflow: hidden; }
+    .drawer-body iframe { width: 100%; height: 100%; border: none; background: #fff; }
+    .drawer-code { display: none; width: 100%; height: 100%; overflow: auto; padding: 16px; background: #070f0d; color: #e2f2ec; font-family: var(--font-mono); font-size: 12.5px; line-height: 1.55; direction: ltr; text-align: left; white-space: pre; }
+    .drawer-body.show-code iframe { display: none; }
+    .drawer-body.show-code .drawer-code { display: block; }
+
+    /* Composer */
+    .composer-wrap { padding: 10px 18px 14px; border-top: 1px solid var(--border-subtle); background: var(--bg-base); flex-shrink: 0; }
+    .composer-inner { max-width: 840px; margin: 0 auto; }
+    .mode-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+    .mode-chip { padding: 4px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--bg-surface); border: 1px solid var(--border-subtle); color: var(--text-secondary); }
+    .mode-chip:hover { color: var(--text-primary); border-color: var(--border-strong); }
+    .mode-chip.active { background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent-hover); }
+
+    .attach-preview-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+    .attach-chip { display: none; align-items: center; gap: 8px; padding: 5px 10px; border-radius: 10px; background: var(--bg-surface); border: 1px solid var(--border-strong); font-size: 12px; }
+    .attach-chip.visible { display: inline-flex; }
+    .attach-chip img { width: 38px; height: 38px; border-radius: 6px; object-fit: cover; }
+
+    .composer-box { display: flex; align-items: flex-end; gap: 7px; background: var(--bg-surface); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); padding: 9px 11px; }
+    .composer-box:focus-within { border-color: var(--accent); }
+    .composer-box textarea { flex: 1; resize: none; border: none; background: transparent; min-height: 28px; max-height: 160px; font-size: 15px; line-height: 1.55; padding: 4px; }
+    .composer-box textarea:focus { outline: none; }
+    .btn-tool { width: 38px; height: 38px; border-radius: 10px; background: var(--bg-elevated); color: var(--text-secondary); display: grid; place-items: center; font-size: 16px; flex-shrink: 0; }
+    .btn-tool:hover { color: var(--text-primary); background: var(--bg-hover); }
+    .btn-tool.recording { background: var(--danger); color: #fff; animation: pulseRec 1.1s infinite; }
+    @keyframes pulseRec { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }
+    .btn-send { width: 40px; height: 38px; border-radius: 10px; background: var(--accent); color: #fff; display: grid; place-items: center; font-size: 17px; flex-shrink: 0; }
+    .btn-send:hover { background: var(--accent-hover); }
+    .btn-send:disabled { opacity: 0.45; cursor: not-allowed; }
+    .composer-footer { margin-top: 6px; display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: var(--text-muted); gap: 8px; flex-wrap: wrap; }
+
+    /* Modals */
+    .modal-backdrop { position: fixed; inset: 0; z-index: 600; background: rgba(4, 10, 8, 0.72); backdrop-filter: blur(6px); display: none; align-items: center; justify-content: center; padding: 16px; }
+    .modal-backdrop.open { display: flex; }
+    .modal-card { width: 100%; max-width: 760px; max-height: 88vh; background: var(--bg-surface); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); box-shadow: var(--shadow-card); display: flex; flex-direction: column; overflow: hidden; }
+    .modal-head { padding: 15px 18px; border-bottom: 1px solid var(--border-subtle); display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .modal-head h3 { font-size: 16.5px; font-weight: 800; }
+    .modal-body { padding: 16px 18px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
+
+    .quota-summary-banner { padding: 14px 16px; border-radius: var(--radius-md); background: var(--bg-elevated); border: 1px solid var(--border-subtle); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+    .quota-big { font-family: var(--font-mono); font-size: 26px; font-weight: 700; line-height: 1.1; }
+    .analytics-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+    .analytics-kpi { padding: 10px; border-radius: 10px; background: var(--bg-input); border: 1px solid var(--border-subtle); text-align: center; }
+    .analytics-kpi-val { font-family: var(--font-mono); font-size: 15.5px; font-weight: 700; }
+    .analytics-kpi-lbl { font-size: 11px; color: var(--text-muted); }
+
+    .quota-card { padding: 12px 14px; border-radius: var(--radius-md); background: var(--bg-input); border: 1px solid var(--border-subtle); display: flex; flex-direction: column; gap: 6px; }
+    .quota-card.clickable { cursor: pointer; }
+    .quota-card.clickable:hover { border-color: var(--border-strong); }
+    .quota-card.active-manual { border-color: var(--accent); background: var(--accent-soft); }
+
+    .badge-status { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
+    .badge-status.ready { background: var(--success-soft); color: var(--success); }
+    .badge-status.cooldown { background: var(--warn-soft); color: var(--warn); }
+    .badge-status.exhausted, .badge-status.suspended { background: var(--danger-soft); color: var(--danger); }
+    .badge-status.unconfigured { background: rgba(148,163,184,0.12); color: var(--text-muted); }
+
+    .admin-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    .admin-table th, .admin-table td { padding: 8px 10px; border-bottom: 1px solid var(--border-subtle); text-align: right; }
+    .admin-table th { color: var(--text-muted); font-weight: 700; background: var(--bg-input); }
+    .admin-num-input { width: 64px; height: 28px; padding: 0 6px; border-radius: 6px; background: var(--bg-input); border: 1px solid var(--border-strong); font-family: var(--font-mono); font-size: 12px; text-align: center; }
+
+    .install-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; background: var(--bg-input); border: 1px solid var(--border-subtle); border-radius: 10px; padding: 4px; }
+    .install-tab { padding: 8px 6px; border-radius: 7px; font-size: 13px; font-weight: 700; color: var(--text-secondary); transition: all 0.15s; }
+    .install-tab.active { background: var(--accent); color: #fff; }
+    .install-panel { display: flex; flex-direction: column; gap: 12px; }
+    .install-step-list { display: flex; flex-direction: column; gap: 8px; }
+    .install-step { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border-radius: 10px; background: var(--bg-input); border: 1px solid var(--border-subtle); font-size: 13px; }
+    .install-step-num { width: 24px; height: 24px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-hover); font-weight: 800; font-size: 12px; display: grid; place-items: center; flex-shrink: 0; }
+    .install-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: var(--success-soft); color: var(--success); font-size: 12px; font-weight: 700; align-self: flex-start; }
+
+    .sidebar-scrim { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 45; }
+
+    @media (max-width: 960px) {
+      .sidebar { position: fixed; top: 0; right: 0; bottom: 0; transform: translateX(100%); }
+      .sidebar.open { transform: translateX(0); }
+      .sidebar-scrim.open { display: block; }
+      .mobile-menu-btn { display: inline-flex; }
+      .starter-grid { grid-template-columns: 1fr; }
+      .analytics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .artifact-drawer.open { position: fixed; inset: 0; width: 100%; min-width: 0; z-index: 200; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- MULTI-TENANT AUTH OVERLAY (HttpOnly Cookie Sessions — Zero localStorage Secrets) -->
+  <div id="loginOverlay" class="login-overlay">
+    <div class="login-card">
+      <div class="brand-mark">{I}</div>
+      <h1>Free AI Gateway</h1>
+      <p class="lead">منصة الذكاء الاصطناعي الموحّدة متعددة المستخدمين · v2.0 Enterprise</p>
+
+      <div class="auth-tabs" id="authTabs">
+        <button type="button" class="auth-tab active" data-auth-tab="login">دخول حساب</button>
+        <button type="button" class="auth-tab" data-auth-tab="register" id="registerTabBtn">حساب جديد</button>
+        <button type="button" class="auth-tab" data-auth-tab="owner">دخول المالك</button>
+      </div>
+
+      <form id="authForm">
+        <div id="authFieldsLogin">
+          <div class="field-wrap">
+            <label for="loginEmail">البريد الإلكتروني</label>
+            <input id="loginEmail" class="field-input ltr" type="email" placeholder="name@example.com" autocomplete="email" />
+          </div>
+          <div class="field-wrap">
+            <label for="loginPassword">كلمة المرور</label>
+            <input id="loginPassword" class="field-input ltr" type="password" placeholder="••••••••" autocomplete="current-password" />
+          </div>
+        </div>
+
+        <div id="authFieldsRegister" style="display:none;">
+          <div class="field-wrap">
+            <label for="regName">الاسم الكامل</label>
+            <input id="regName" class="field-input" type="text" placeholder="مثال: أحمد علي" />
+          </div>
+          <div class="field-wrap">
+            <label for="regEmail">البريد الإلكتروني</label>
+            <input id="regEmail" class="field-input ltr" type="email" placeholder="name@example.com" autocomplete="email" />
+          </div>
+          <div class="field-wrap">
+            <label for="regPassword">كلمة المرور (8 أحرف على الأقل)</label>
+            <input id="regPassword" class="field-input ltr" type="password" placeholder="••••••••" autocomplete="new-password" />
+          </div>
+        </div>
+
+        <div id="authFieldsOwner" style="display:none;">
+          <div class="field-wrap">
+            <label for="ownerGatewayKey">مفتاح المالك الرئيسي (GATEWAY_KEY)</label>
+            <input id="ownerGatewayKey" class="field-input ltr" type="password" placeholder="أدخل GATEWAY_KEY..." autocomplete="current-password" />
+          </div>
+        </div>
+
+        <div id="turnstileBox" style="margin: 10px 0;"></div>
+
+        <button type="submit" id="authSubmitBtn" class="btn-primary">دخول إلى الاستوديو</button>
+        <div id="loginErr" class="login-err"></div>
+      </form>
+
+      <div style="margin-top:14px; display:flex; justify-content:center; gap:8px; flex-wrap:wrap;">
+        <button id="loginInstallBtn" type="button" class="btn-ghost-sm accent">📲 تثبيت التطبيق</button>
+        <button id="loginThemeBtn" type="button" class="btn-ghost-sm" title="تبديل الوضع الليلي / النهاري">☀️ نهاري</button>
+      </div>
+
+      <div style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border-subtle); font-size:11.5px; color:var(--text-muted);">
+        © 2026 Yasser Abbas Haroon — جميع الحقوق محفوظة
+      </div>
+    </div>
+  </div>
+
+  <!-- MAIN SHELL -->
+  <div class="app-shell">
+    <div id="sidebarScrim" class="sidebar-scrim"></div>
+
+    <!-- SIDEBAR -->
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-header">
+        <div class="sidebar-brand">
+          <div class="sidebar-brand-left">
+            <div class="brand-mini">{I}</div>
+            <div style="min-width:0;">
+              <div class="brand-title">Free AI Gateway</div>
+              <div class="brand-sub">Yasser Abbas Haroon</div>
+            </div>
+          </div>
+          <button id="installPwaBtn" class="btn-ghost-sm accent" type="button" style="font-size:11px;" title="تثبيت على Windows / Android / iPhone">تثبيت 📲</button>
+        </div>
+
+        <div class="user-pill">
+          <span id="sidebarUserName" class="user-pill-name">جاري التحميل...</span>
+          <span id="sidebarUserRole" class="role-tag">USER</span>
+        </div>
+
+        <button id="newProjectBtn" class="btn-primary" style="height:38px; font-size:13.5px;" type="button">+ مشروع جديد</button>
+      </div>
+
+      <div class="sidebar-section-label">
+        <span>مشاريعي المعزولة</span>
+        <span id="projectCountLabel">0</span>
+      </div>
+      <div class="search-projects-wrap">
+        <input id="projectSearchInput" class="search-projects-input" type="search" placeholder="🔍 بحث في مشاريعي..." />
+      </div>
+      <div id="projectsList" class="projects-list"></div>
+
+      <div class="models-panel">
+        <div class="sidebar-section-label">
+          <span>MODELS · Live</span>
+          <div class="mode-switch" role="group">
+            <button id="modeAutoBtn" class="active" type="button">Auto</button>
+            <button id="modeManualBtn" type="button">Manual</button>
+          </div>
+        </div>
+        <div id="sidebarModelsList" class="models-list"></div>
+      </div>
+
+      <div class="sidebar-footer">
+        <span id="utcDayLabel" style="font-family:var(--font-mono);">----</span>
+        <div class="footer-actions">
+          <button id="openVaultBtn" class="btn-ghost-sm accent" type="button" title="مفاتيحي و BYOK">مفاتيحي</button>
+          <button id="openAdminBtn" class="btn-ghost-sm" type="button" style="display:none;" title="لوحة المدير">المدير</button>
+          <button id="logoutBtn" class="btn-ghost-sm" type="button">خروج</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- WORKSPACE -->
+    <main class="workspace">
+      <header class="topbar">
+        <div class="topbar-right">
+          <button id="mobileMenuBtn" class="mobile-menu-btn" type="button" aria-label="القائمة">☰</button>
+          <button id="openQuotaModalBtn" class="quota-trigger" type="button">
+            <span class="status-dot"></span>
+            <span id="activeRoutingLabel">Auto · جاري التحميل...</span>
+            <span id="topRemainingChip" class="quota-total-chip">--</span>
+          </button>
+        </div>
+        <div class="topbar-left">
+          <button id="projectSysPromptBtn" class="btn-ghost-sm" type="button" style="display:none;">شخصية المشروع</button>
+          <button id="exportProjectMdBtn" class="btn-ghost-sm" type="button" style="display:none;">تصدير MD</button>
+          <button id="topVaultBtn" class="btn-ghost-sm" type="button">مفاتيحي و BYOK</button>
+          <button id="topApiBtn" class="btn-ghost-sm" type="button">OpenAI API</button>
+          <button id="themeToggleBtn" class="btn-ghost-sm" type="button" title="تبديل الوضع الليلي / النهاري">☀️</button>
+        </div>
+      </header>
+
+      <div class="split-area">
+        <section class="chat-pane">
+          <div id="messagesScroll" class="messages-scroll">
+            <div id="messagesContainer" class="messages-inner"></div>
+          </div>
+
+          <!-- COMPOSER -->
+          <div class="composer-wrap">
+            <div class="composer-inner">
+              <div class="mode-chips" id="taskModeChips">
+                <button type="button" class="mode-chip active" data-mode="auto">✨ ذكي تلقائي (بث حي)</button>
+                <button type="button" class="mode-chip" data-mode="code">💻 برمجة وتطبيقات</button>
+                <button type="button" class="mode-chip" data-mode="document">📄 سيرة ذاتية / PDF</button>
+                <button type="button" class="mode-chip" data-mode="image">🎨 صورة FLUX</button>
+                <button type="button" class="mode-chip" data-mode="video">🎬 فيديو + تعليق صوتي</button>
+              </div>
+
+              <div class="attach-preview-row">
+                <div id="visionPreviewBar" class="attach-chip">
+                  <img id="visionPreviewImg" src="" alt="صورة" />
+                  <span>صورة للتحليل (Vision)</span>
+                  <button id="clearVisionBtn" type="button" class="btn-ghost-sm">✕</button>
+                </div>
+                <div id="filePreviewBar" class="attach-chip">
+                  <span>📄 <strong id="filePreviewName">file.txt</strong></span>
+                  <button id="clearFileBtn" type="button" class="btn-ghost-sm">✕</button>
+                </div>
+              </div>
+
+              <div class="composer-box">
+                <input id="visionFileInput" type="file" accept="image/jpeg,image/png,image/webp" style="display:none;" />
+                <input id="docFileInput" type="file" accept=".txt,.md,.csv,.json,.js,.ts,.py,.html,.css,.sql,.xml,.pdf" style="display:none;" />
+                <button id="attachImageBtn" class="btn-tool" type="button" title="إرفاق صورة للتحليل البصري (Vision)">🖼️</button>
+                <button id="attachDocBtn" class="btn-tool" type="button" title="إرفاق ملف نصي / كود / CSV / PDF للتحليل">📎</button>
+                <textarea id="promptInput" rows="1" placeholder="اسأل أي شيء، أرفق صورة أو ملفاً، اطلب كوداً، سيرة ذاتية PDF، صورة FLUX، أو فيديو بتعليق صوتي..."></textarea>
+                <button id="micBtn" class="btn-tool" type="button" title="إملاء صوتي بالمايك">🎙️</button>
+                <button id="sendBtn" class="btn-send" type="button" title="إرسال">⬆</button>
+              </div>
+
+              <div class="composer-footer">
+                <span>© 2026 Yasser Abbas Haroon · Multi-Tenant SaaS · BYOK AES-256-GCM · Live SSE Streaming</span>
+                <span id="bindingStatusFoot">D1 · R2</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- LIVE ARTIFACT PREVIEW DRAWER -->
+        <aside id="artifactDrawer" class="artifact-drawer">
+          <div class="drawer-header">
+            <div id="drawerTitle" class="drawer-title">معاينة حية</div>
+            <div class="drawer-actions">
+              <button id="tabPreviewBtn" class="btn-ghost-sm" type="button">معاينة</button>
+              <button id="tabCodeBtn" class="btn-ghost-sm" type="button">الكود</button>
+              <button id="copyArtifactBtn" class="btn-ghost-sm" type="button">نسخ</button>
+              <button id="downloadHtmlBtn" class="btn-ghost-sm" type="button">HTML</button>
+              <button id="exportPdfBtn" class="btn-ghost-sm" type="button" style="background:var(--accent); color:#fff; border-color:transparent;">PDF</button>
+              <button id="fullscreenDrawerBtn" class="btn-ghost-sm" type="button" title="ملء الشاشة">⛶</button>
+              <button id="closeDrawerBtn" class="btn-ghost-sm" type="button">✕</button>
+            </div>
+          </div>
+          <div id="drawerBody" class="drawer-body">
+            <iframe id="artifactIframe" sandbox="allow-scripts allow-forms allow-modals"></iframe>
+            <pre id="artifactCodePre" class="drawer-code"></pre>
+          </div>
+        </aside>
+      </div>
+    </main>
+  </div>
+
+  <!-- LIVE QUOTA & MODELS MODAL -->
+  <div id="quotaModal" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>النماذج والحصص والتحليلات · مباشر</h3>
+        <div style="display:flex; gap:8px;">
+          <button id="resetCooldownsBtn" class="btn-ghost-sm" type="button" style="display:none;">إعادة ضبط التهدئة</button>
+          <button id="closeQuotaModalBtn" class="btn-ghost-sm" type="button">إغلاق</button>
+        </div>
+      </div>
+      <div id="quotaModalBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- PERSONAL API KEYS & BYOK VAULT MODAL -->
+  <div id="vaultModal" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>مفاتيحي الشخصية وخزنة BYOK المشفّرة (AES-256-GCM)</h3>
+        <button id="closeVaultModalBtn" class="btn-ghost-sm" type="button">إغلاق</button>
+      </div>
+      <div id="vaultModalBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- ADMIN CONTROL PANEL MODAL -->
+  <div id="adminModal" class="modal-backdrop">
+    <div class="modal-card" style="max-width:860px;">
+      <div class="modal-head">
+        <h3>لوحة تحكم المدير العام — Yasser Abbas Haroon</h3>
+        <button id="closeAdminModalBtn" class="btn-ghost-sm" type="button">إغلاق</button>
+      </div>
+      <div id="adminModalBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- OPENAI API INTEGRATION MODAL -->
+  <div id="apiModal" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>الربط عبر OpenAI-Compatible API</h3>
+        <button id="closeApiModalBtn" class="btn-ghost-sm" type="button">إغلاق</button>
+      </div>
+      <div id="apiModalBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- PROJECT SYSTEM PROMPT MODAL -->
+  <div id="sysPromptModal" class="modal-backdrop">
+    <div class="modal-card" style="max-width:540px;">
+      <div class="modal-head">
+        <h3>تعليمات وشخصية المشروع (System Prompt)</h3>
+        <button id="closeSysPromptBtn" class="btn-ghost-sm" type="button">إغلاق</button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size:13px; color:var(--text-secondary);">خصّص شخصية وتعليمات النموذج داخل هذا المشروع فقط.</p>
+        <textarea id="sysPromptTextarea" rows="5" style="width:100%; padding:12px; border-radius:10px; background:var(--bg-input); border:1px solid var(--border-strong); font-size:14px;"></textarea>
+        <button id="saveSysPromptBtn" type="button" class="btn-primary">حفظ في D1</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CROSS-PLATFORM INSTALL CENTER MODAL (Windows · Android · iPhone) -->
+  <div id="installModal" class="modal-backdrop" style="z-index:960;">
+    <div class="modal-card" style="max-width:600px;">
+      <div class="modal-head">
+        <h3>📲 تثبيت تطبيق Free AI Gateway على أجهزتك</h3>
+        <button id="closeInstallModalBtn" class="btn-ghost-sm" type="button">إغلاق</button>
+      </div>
+      <div class="modal-body">
+        <div id="installOsBadge" class="install-badge">تم التعرّف على جهازك تلقائياً</div>
+        <div class="install-tabs" id="installTabs">
+          <button type="button" class="install-tab active" data-install-os="windows">🖥️ Windows</button>
+          <button type="button" class="install-tab" data-install-os="android">🤖 Android</button>
+          <button type="button" class="install-tab" data-install-os="ios">🍎 iPhone / iPad</button>
+        </div>
+        <div id="installPanelBody" class="install-panel"></div>
+        <div style="font-size:11.5px; color:var(--text-muted); border-top:1px solid var(--border-subtle); padding-top:10px; text-align:center;">
+          يعمل كتطبيق مستقل بملء الشاشة بدون شريط متصفح · © 2026 Yasser Abbas Haroon
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const TURNSTILE_SITE_KEY = '${safeSiteKey}';
+      const ALLOW_PUBLIC_SIGNUP = ${signupFlag};
+
+      const state = {
+        user: null,
+        todayUsage: null,
+        hasByok: false,
+        authTab: 'login',
+        turnstileToken: '',
+        turnstileWidgetId: null,
+        projects: [],
+        activeProjectId: null,
+        projectSearchQuery: '',
+        pendingImageDataUrl: null,
+        pendingFile: null,
+        messages: [],
+        status: null,
+        routingMode: 'auto',
+        selectedModel: 'auto',
+        taskMode: 'auto',
+        sending: false,
+        currentArtifact: null,
+        recognition: null,
+        isRecording: false,
+        deferredPwaPrompt: null,
+        installOsTab: 'windows',
+      };
+
+      const $ = (id) => document.getElementById(id);
+      const loginOverlay = $('loginOverlay');
+      const authForm = $('authForm');
+      const loginErr = $('loginErr');
+      const authSubmitBtn = $('authSubmitBtn');
+      const projectsList = $('projectsList');
+      const sidebarModelsList = $('sidebarModelsList');
+      const messagesContainer = $('messagesContainer');
+      const messagesScroll = $('messagesScroll');
+      const promptInput = $('promptInput');
+      const sendBtn = $('sendBtn');
+      const micBtn = $('micBtn');
+      const artifactDrawer = $('artifactDrawer');
+      const drawerBody = $('drawerBody');
+      const artifactIframe = $('artifactIframe');
+      const artifactCodePre = $('artifactCodePre');
+      const drawerTitle = $('drawerTitle');
+
+      // ---------------- EMERALD PRECISION DARK / LIGHT THEME TOGGLE ----------------
+      function readThemeCookie() {
+        const m = document.cookie.match(/(?:^|; )fag_theme=(light|dark)/);
+        if (m) return m[1];
+        return window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+      }
+      function applyTheme(theme) {
+        const mode = theme === 'light' ? 'light' : 'dark';
+        document.documentElement.setAttribute('data-theme', mode);
+        const meta = $('metaThemeColor');
+        if (meta) meta.setAttribute('content', mode === 'light' ? '#f5f9f7' : '#07100e');
+        const topBtn = $('themeToggleBtn');
+        if (topBtn) topBtn.textContent = mode === 'light' ? '🌙' : '☀️';
+        const loginBtn = $('loginThemeBtn');
+        if (loginBtn) loginBtn.textContent = mode === 'light' ? '🌙 ليلي' : '☀️ نهاري';
+        document.cookie = 'fag_theme=' + mode + '; Path=/; Max-Age=31536000; SameSite=Lax';
+      }
+      function toggleTheme() {
+        const cur = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+        applyTheme(cur === 'light' ? 'dark' : 'light');
+      }
+      applyTheme(readThemeCookie());
+      $('themeToggleBtn')?.addEventListener('click', toggleTheme);
+      $('loginThemeBtn')?.addEventListener('click', toggleTheme);
+
+      // ---------------- PWA REGISTRATION & CROSS-PLATFORM INSTALL CENTER ----------------
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('/sw.js').catch(() => {});
+      }
+
+      function detectPlatformOs() {
+        const ua = navigator.userAgent || '';
+        if (/iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) return 'ios';
+        if (/Android/i.test(ua)) return 'android';
+        return 'windows';
+      }
+
+      function isStandaloneInstalled() {
+        return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+      }
+
+      function renderInstallPanel(os) {
+        state.installOsTab = os;
+        document.querySelectorAll('#installTabs .install-tab').forEach((b) => {
+          b.classList.toggle('active', b.getAttribute('data-install-os') === os);
+        });
+        const detected = detectPlatformOs();
+        const osLabel = detected === 'ios' ? 'iPhone / iPad (iOS)' : detected === 'android' ? 'Android' : 'Windows / Desktop';
+        $('installOsBadge').textContent = isStandaloneInstalled()
+          ? '✅ التطبيق مثبّت ويعمل بوضع النافذة المستقلة'
+          : 'جهازك الحالي: ' + osLabel;
+
+        const body = $('installPanelBody');
+        const hasNativePrompt = Boolean(state.deferredPwaPrompt);
+
+        if (os === 'windows') {
+          body.innerHTML =
+            (hasNativePrompt
+              ? '<button type="button" id="triggerNativeInstallBtn" class="btn-primary">⚡ تثبيت فوري كتطبيق Windows (بنقرة واحدة)</button>'
+              : '') +
+            '<a href="/install/windows.bat" download="Install-FreeAI-Gateway-Windows.bat" class="btn-primary" style="text-decoration:none; background:var(--bg-elevated); border:1px solid var(--accent); color:var(--accent-hover);">⬇️ تحميل مثبّت سطح المكتب لويندوز 10/11 (.bat)</a>' +
+            '<div class="install-step-list">' +
+              '<div class="install-step"><span class="install-step-num">1</span><div><strong>الطريقة الأسرع (مثبّت ويندوز المباشر):</strong> حمّل ملف <code>Install-FreeAI-Gateway-Windows.bat</code> وشغّله ليُنشئ تلقائياً أيقونة على سطح المكتب وفي قائمة ابدأ (Start Menu) ويفتح التطبيق بنافذة مستقلة تماماً.</div></div>' +
+              '<div class="install-step"><span class="install-step-num">2</span><div><strong>التثبيت من Edge أو Chrome:</strong> اضغط أيقونة التثبيت <strong>(⊕)</strong> في شريط العنوان أعلى المتصفح، ثم اختر <strong>تثبيت (Install)</strong>.</div></div>' +
+              '<div class="install-step"><span class="install-step-num">3</span><div>يدعم <strong>Window Controls Overlay</strong> واختصارات البدء السريع (صورة FLUX / سيرة ذاتية PDF).</div></div>' +
+            '</div>';
+        } else if (os === 'android') {
+          body.innerHTML =
+            (hasNativePrompt
+              ? '<button type="button" id="triggerNativeInstallBtn" class="btn-primary">⚡ تثبيت فوري كتطبيق Android (WebAPK)</button>'
+              : '') +
+            '<div class="install-step-list">' +
+              '<div class="install-step"><span class="install-step-num">1</span><div>افتح رابط التطبيق باستخدام متصفح <strong>Google Chrome</strong> أو <strong>Samsung Internet</strong>.</div></div>' +
+              '<div class="install-step"><span class="install-step-num">2</span><div>اضغط على قائمة المتصفح <strong>(⋮)</strong> أعلى الشاشة، ثم اختر <strong>«تثبيت التطبيق» (Install app)</strong> أو <strong>«إضافة إلى الشاشة الرئيسية»</strong>.</div></div>' +
+              '<div class="install-step"><span class="install-step-num">3</span><div>سيظهر التطبيق بأيقونته عالية الدقة (PNG 512px) ضمن درج التطبيقات ويعمل بملء الشاشة مع دعم المايكروفون والاختصارات السريعة.</div></div>' +
+            '</div>';
+        } else {
+          body.innerHTML =
+            '<div class="install-step-list">' +
+              '<div class="install-step"><span class="install-step-num">1</span><div>افتح رابط التطبيق في متصفح <strong>Safari</strong> على iPhone أو iPad.</div></div>' +
+              '<div class="install-step"><span class="install-step-num">2</span><div>اضغط على زر <strong>المشاركة (⬆️ Share)</strong> في الشريط السفلي لمتصفح Safari.</div></div>' +
+              '<div class="install-step"><span class="install-step-num">3</span><div>مرّر للأسفل واختر <strong>«إضافة إلى الشاشة الرئيسية» (Add to Home Screen)</strong> ثم اضغط <strong>«إضافة» (Add)</strong>.</div></div>' +
+              '<div class="install-step"><span class="install-step-num">✓</span><div>مجهّز بأيقونة <strong>Apple Touch Icon 180×180 PNG</strong> ووضع ملء الشاشة الأصلي (<code>black-translucent</code>).</div></div>' +
+            '</div>';
+        }
+
+        const nativeBtn = $('triggerNativeInstallBtn');
+        if (nativeBtn) {
+          nativeBtn.addEventListener('click', async () => {
+            if (!state.deferredPwaPrompt) return;
+            state.deferredPwaPrompt.prompt();
+            await state.deferredPwaPrompt.userChoice;
+            state.deferredPwaPrompt = null;
+            renderInstallPanel(state.installOsTab);
+          });
+        }
+      }
+
+      function openInstallModal() {
+        renderInstallPanel(detectPlatformOs());
+        $('installModal').classList.add('open');
+      }
+
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        state.deferredPwaPrompt = e;
+      });
+      $('installPwaBtn').addEventListener('click', openInstallModal);
+      $('loginInstallBtn').addEventListener('click', openInstallModal);
+      $('closeInstallModalBtn').addEventListener('click', () => $('installModal').classList.remove('open'));
+      $('installModal').addEventListener('click', (e) => { if (e.target.id === 'installModal') $('installModal').classList.remove('open'); });
+      $('installTabs').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-install-os]');
+        if (btn) renderInstallPanel(btn.getAttribute('data-install-os'));
+      });
+
+      // ---------------- CLOUDFLARE TURNSTILE (WHEN CONFIGURED) ----------------
+      function initTurnstileWidget() {
+        if (!TURNSTILE_SITE_KEY || state.turnstileWidgetId !== null) return;
+        const box = $('turnstileBox');
+        if (!box) return;
+        if (window.turnstile && typeof window.turnstile.render === 'function') {
+          state.turnstileWidgetId = window.turnstile.render(box, {
+            sitekey: TURNSTILE_SITE_KEY,
+            theme: 'dark',
+            callback: (token) => { state.turnstileToken = token || ''; },
+            'expired-callback': () => { state.turnstileToken = ''; },
+          });
+        } else {
+          setTimeout(initTurnstileWidget, 400);
+        }
+      }
+      function resetTurnstileWidget() {
+        state.turnstileToken = '';
+        if (state.turnstileWidgetId !== null && window.turnstile && typeof window.turnstile.reset === 'function') {
+          try { window.turnstile.reset(state.turnstileWidgetId); } catch {}
+        }
+      }
+      if (TURNSTILE_SITE_KEY) initTurnstileWidget();
+
+      // ---------------- API CLIENT (HttpOnly Cookies — Zero localStorage Secrets) ----------------
+      async function apiFetch(path, options = {}) {
+        const headers = { ...(options.headers || {}) };
+        if (options.body && typeof options.body === 'string' && !headers['Content-Type']) {
+          headers['Content-Type'] = 'application/json';
+        }
+        const res = await fetch(path, { ...options, headers, credentials: 'same-origin' });
+        const contentType = res.headers.get('Content-Type') || '';
+        const data = contentType.includes('application/json') ? await res.json() : await res.text();
+        if (!res.ok) {
+          const msg = data?.error?.message || (typeof data === 'string' ? data : 'Request failed');
+          const err = new Error(msg);
+          err.status = res.status;
+          throw err;
+        }
+        return data;
+      }
+
+      // ---------------- MULTI-TENANT AUTH UI ----------------
+      if (!ALLOW_PUBLIC_SIGNUP) {
+        $('registerTabBtn').style.display = 'none';
+      }
+
+      function setAuthTab(tab) {
+        state.authTab = tab;
+        loginErr.textContent = '';
+        document.querySelectorAll('#authTabs .auth-tab').forEach((b) => {
+          b.classList.toggle('active', b.getAttribute('data-auth-tab') === tab);
+        });
+        $('authFieldsLogin').style.display = tab === 'login' ? 'block' : 'none';
+        $('authFieldsRegister').style.display = tab === 'register' ? 'block' : 'none';
+        $('authFieldsOwner').style.display = tab === 'owner' ? 'block' : 'none';
+        authSubmitBtn.textContent = tab === 'register' ? 'إنشاء حساب جديد والدخول' : tab === 'owner' ? 'دخول المالك (Admin)' : 'دخول إلى الاستوديو';
+      }
+
+      $('authTabs').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-auth-tab]');
+        if (btn) setAuthTab(btn.getAttribute('data-auth-tab'));
+      });
+
+      authForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        loginErr.textContent = '';
+        authSubmitBtn.disabled = true;
+        try {
+          let payload = {};
+          let endpoint = '/api/auth/login';
+          if (state.authTab === 'register') {
+            endpoint = '/api/auth/register';
+            payload = {
+              displayName: $('regName').value.trim(),
+              email: $('regEmail').value.trim(),
+              password: $('regPassword').value,
+              turnstileToken: state.turnstileToken || undefined,
+            };
+          } else if (state.authTab === 'owner') {
+            payload = { gatewayKey: $('ownerGatewayKey').value.trim() };
+          } else {
+            payload = {
+              email: $('loginEmail').value.trim(),
+              password: $('loginPassword').value,
+              turnstileToken: state.turnstileToken || undefined,
+            };
+          }
+
+          await apiFetch(endpoint, { method: 'POST', body: JSON.stringify(payload) });
+          loginOverlay.classList.add('hidden');
+          await bootStudio();
+        } catch (err) {
+          loginErr.textContent = err.message || 'تعذر تسجيل الدخول.';
+          resetTurnstileWidget();
+        } finally {
+          authSubmitBtn.disabled = false;
+        }
+      });
+
+      $('logoutBtn').addEventListener('click', async () => {
+        await apiFetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+        state.user = null;
+        state.projects = [];
+        state.messages = [];
+        state.activeProjectId = null;
+        resetTurnstileWidget();
+        loginOverlay.classList.remove('hidden');
+      });
+
+      async function init() {
+        // Apply PWA shortcut mode (?mode=image|document|code|video|auto)
+        const qsMode = new URLSearchParams(window.location.search).get('mode');
+        if (qsMode && ['auto', 'code', 'document', 'image', 'video'].includes(qsMode)) {
+          setTaskMode(qsMode);
+        }
+        try {
+          const me = await apiFetch('/api/auth/me');
+          state.user = me.user;
+          state.todayUsage = me.todayUsage;
+          state.hasByok = Boolean(me.hasByok);
+          loginOverlay.classList.add('hidden');
+          await bootStudio();
+        } catch {
+          loginOverlay.classList.remove('hidden');
+        }
+      }
+
+      async function bootStudio() {
+        const me = await apiFetch('/api/auth/me');
+        state.user = me.user;
+        state.todayUsage = me.todayUsage;
+        state.hasByok = Boolean(me.hasByok);
+
+        $('sidebarUserName').textContent = state.user.displayName || state.user.email;
+        $('sidebarUserRole').textContent = state.user.role === 'admin' ? 'ADMIN' : state.hasByok ? 'BYOK ∞' : 'USER';
+        const isAdmin = state.user.role === 'admin';
+        $('openAdminBtn').style.display = isAdmin ? 'inline-flex' : 'none';
+        $('resetCooldownsBtn').style.display = isAdmin ? 'inline-flex' : 'none';
+
+        await Promise.all([loadStatus(), loadProjects()]);
+        renderMessages();
+      }
+
+      async function loadStatus() {
+        try {
+          state.status = await apiFetch('/api/status');
+          state.hasByok = Boolean(state.status.hasByok);
+          state.todayUsage = state.status.userUsage || state.todayUsage;
+          renderStatusUI();
+        } catch (err) {
+          console.error('Status error:', err);
+        }
+      }
+
+      async function loadProjects() {
+        try {
+          const data = await apiFetch('/api/projects');
+          state.projects = data.projects || [];
+          renderProjectsList();
+          updateProjectToolbar();
+        } catch (err) {
+          console.error('Projects error:', err);
+        }
+      }
+
+      function updateProjectToolbar() {
+        const hasActive = Boolean(state.activeProjectId);
+        $('projectSysPromptBtn').style.display = hasActive ? 'inline-flex' : 'none';
+        $('exportProjectMdBtn').style.display = hasActive ? 'inline-flex' : 'none';
+      }
+
+      async function selectProject(projectId) {
+        state.activeProjectId = projectId;
+        closeMobileSidebar();
+        renderProjectsList();
+        updateProjectToolbar();
+        try {
+          const data = await apiFetch('/api/projects/' + encodeURIComponent(projectId) + '/messages');
+          state.messages = data.messages || [];
+          renderMessages();
+        } catch (err) {
+          console.error('Messages error:', err);
+        }
+      }
+
+      // ---------------- PROJECTS SIDEBAR ----------------
+      $('projectSearchInput').addEventListener('input', (e) => {
+        state.projectSearchQuery = e.target.value.trim().toLowerCase();
+        renderProjectsList();
+      });
+
+      function renderProjectsList() {
+        const q = state.projectSearchQuery;
+        const filtered = q ? state.projects.filter((p) => String(p.title || '').toLowerCase().includes(q)) : state.projects;
+        $('projectCountLabel').textContent = String(filtered.length);
+        if (filtered.length === 0) {
+          projectsList.innerHTML = '<div style="padding:12px 10px; font-size:12.5px; color:var(--text-muted); text-align:center;">' + (q ? 'لا نتائج.' : 'ابدأ مشروعك الأول الآن.') + '</div>';
+          return;
+        }
+        projectsList.innerHTML = filtered.map((p) => {
+          const active = p.id === state.activeProjectId ? ' active' : '';
+          return '<div class="project-item' + active + '" data-pid="' + escapeAttr(p.id) + '">' +
+            '<span class="project-title" title="' + escapeAttr(p.title) + '">' + escapeHtml(p.title) + '</span>' +
+            '<div class="project-actions">' +
+              '<button type="button" class="icon-mini-btn" data-rename="' + escapeAttr(p.id) + '" title="تعديل">✎</button>' +
+              '<button type="button" class="icon-mini-btn danger" data-delete="' + escapeAttr(p.id) + '" title="حذف">🗑</button>' +
+            '</div>' +
+          '</div>';
+        }).join('');
+      }
+
+      projectsList.addEventListener('click', async (e) => {
+        const renameId = e.target.closest('[data-rename]')?.getAttribute('data-rename');
+        if (renameId) {
+          e.stopPropagation();
+          const proj = state.projects.find((p) => p.id === renameId);
+          const nextTitle = prompt('الاسم الجديد للمشروع:', proj?.title || '');
+          if (nextTitle && nextTitle.trim()) {
+            await apiFetch('/api/projects/' + encodeURIComponent(renameId), { method: 'PATCH', body: JSON.stringify({ title: nextTitle.trim() }) });
+            await loadProjects();
+          }
+          return;
+        }
+        const deleteId = e.target.closest('[data-delete]')?.getAttribute('data-delete');
+        if (deleteId) {
+          e.stopPropagation();
+          if (!confirm('حذف المشروع وجميع رسائله؟')) return;
+          await apiFetch('/api/projects/' + encodeURIComponent(deleteId), { method: 'DELETE' });
+          if (state.activeProjectId === deleteId) {
+            state.activeProjectId = null;
+            state.messages = [];
+            closeArtifactDrawer();
+            updateProjectToolbar();
+            renderMessages();
+          }
+          await loadProjects();
+          return;
+        }
+        const item = e.target.closest('[data-pid]');
+        if (item) await selectProject(item.getAttribute('data-pid'));
+      });
+
+      $('newProjectBtn').addEventListener('click', () => {
+        state.activeProjectId = null;
+        state.messages = [];
+        closeArtifactDrawer();
+        closeMobileSidebar();
+        renderProjectsList();
+        updateProjectToolbar();
+        renderMessages();
+        promptInput.focus();
+      });
+
+      $('projectSysPromptBtn').addEventListener('click', () => {
+        const proj = state.projects.find((p) => p.id === state.activeProjectId);
+        $('sysPromptTextarea').value = proj?.system_prompt || '';
+        $('sysPromptModal').classList.add('open');
+      });
+      $('closeSysPromptBtn').addEventListener('click', () => $('sysPromptModal').classList.remove('open'));
+      $('saveSysPromptBtn').addEventListener('click', async () => {
+        if (!state.activeProjectId) return;
+        await apiFetch('/api/projects/' + encodeURIComponent(state.activeProjectId), {
+          method: 'PATCH',
+          body: JSON.stringify({ systemPrompt: $('sysPromptTextarea').value.trim() }),
+        });
+        $('sysPromptModal').classList.remove('open');
+        await loadProjects();
+      });
+
+      $('exportProjectMdBtn').addEventListener('click', async () => {
+        if (!state.activeProjectId) return;
+        const res = await fetch('/api/projects/' + encodeURIComponent(state.activeProjectId) + '/export?format=md', { credentials: 'same-origin' });
+        if (!res.ok) return;
+        const blob = new Blob([await res.text()], { type: 'text/markdown;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'project-' + state.activeProjectId.slice(0, 8) + '.md';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 3000);
+      });
+
+      // ---------------- VISION & DOCUMENT ATTACHMENTS ----------------
+      $('attachImageBtn').addEventListener('click', () => $('visionFileInput').click());
+      $('clearVisionBtn').addEventListener('click', () => {
+        state.pendingImageDataUrl = null;
+        $('visionFileInput').value = '';
+        $('visionPreviewBar').classList.remove('visible');
+      });
+      $('visionFileInput').addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            const maxDim = 1280;
+            let w = img.width, h = img.height;
+            if (w > maxDim || h > maxDim) {
+              const r = Math.min(maxDim / w, maxDim / h);
+              w = Math.round(w * r);
+              h = Math.round(h * r);
+            }
+            const c = document.createElement('canvas');
+            c.width = w;
+            c.height = h;
+            c.getContext('2d').drawImage(img, 0, 0, w, h);
+            const dataUrl = c.toDataURL('image/jpeg', 0.85);
+            state.pendingImageDataUrl = dataUrl;
+            $('visionPreviewImg').src = dataUrl;
+            $('visionPreviewBar').classList.add('visible');
+          };
+          img.src = String(reader.result || '');
+        };
+        reader.readAsDataURL(file);
+      });
+
+      $('attachDocBtn').addEventListener('click', () => $('docFileInput').click());
+      $('clearFileBtn').addEventListener('click', () => {
+        state.pendingFile = null;
+        $('docFileInput').value = '';
+        $('filePreviewBar').classList.remove('visible');
+      });
+      $('docFileInput').addEventListener('change', async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        try {
+          let content = '';
+          if (file.name.toLowerCase().endsWith('.pdf')) {
+            // Lightweight UTF-8/ASCII text extractor for searchable PDFs
+            const buf = new Uint8Array(await file.arrayBuffer());
+            const raw = new TextDecoder('latin1').decode(buf);
+            const chunks = raw.match(/\\(([^()]{3,200})\\)/g) || [];
+            content = chunks.map((c) => c.slice(1, -1)).join(' ').replace(/\\s+/g, ' ').trim();
+            if (!content) content = '[ملف PDF ممسوح ضوئياً — التقط لقطة شاشة وأرفقها كصورة Vision لقراءتها بدقة]';
+          } else {
+            content = await file.text();
+          }
+          state.pendingFile = { name: file.name, content: content.slice(0, 22000) };
+          $('filePreviewName').textContent = file.name + ' (' + Math.ceil(content.length / 1024) + ' KB)';
+          $('filePreviewBar').classList.add('visible');
+        } catch {
+          alert('تعذر قراءة الملف المحدد.');
+        }
+      });
+
+      // ---------------- MODELS & QUOTA STATUS ----------------
+      function renderStatusUI() {
+        const st = state.status;
+        if (!st) return;
+
+        $('utcDayLabel').textContent = st.utcDay;
+        $('bindingStatusFoot').textContent = 'D1 ' + (st.bindings.db ? '✓' : '○') + ' · AI ' + (st.bindings.ai ? '✓' : '○') + ' · R2 ' + (st.bindings.media ? '✓' : '○');
+
+        const activeText = state.routingMode === 'auto'
+          ? 'Auto · ' + st.readyCount + ' نموذج جاهز' + (state.hasByok ? ' (BYOK)' : '')
+          : 'Manual · ' + (st.models.find((m) => m.id === state.selectedModel)?.label || state.selectedModel);
+        $('activeRoutingLabel').textContent = activeText;
+
+        if (state.user?.role === 'admin' || state.hasByok) {
+          $('topRemainingChip').textContent = st.totalRemaining.toLocaleString('en-US') + ' متبقٍ اليوم';
+        } else {
+          const used = st.userUsage?.textCount || 0;
+          const lim = state.user?.dailyTextLimit || 60;
+          $('topRemainingChip').textContent = Math.max(0, lim - used) + ' / ' + lim + ' رسائلك اليوم';
+        }
+
+        $('modeAutoBtn').classList.toggle('active', state.routingMode === 'auto');
+        $('modeManualBtn').classList.toggle('active', state.routingMode === 'manual');
+
+        sidebarModelsList.innerHTML = st.models.map((m) => {
+          const isSel = state.routingMode === 'manual' && state.selectedModel === m.id;
+          const dim = !m.configured || m.status === 'exhausted' ? ' dimmed' : '';
+          const barClass = m.status === 'cooldown' || m.percentLeft < 25 ? ' warn' : m.status === 'exhausted' ? ' danger' : '';
+          const rightText = !m.configured ? 'غير مفعّل' : m.status === 'cooldown' ? 'تهدئة' : m.remaining.toLocaleString('en-US') + ' left';
+          return '<div class="model-row' + (isSel ? ' selected' : '') + dim + '" data-model-id="' + escapeAttr(m.id) + '">' +
+            '<div class="model-row-top"><span class="model-name">' + escapeHtml(m.label) + '</span><span class="model-quota-num">' + escapeHtml(rightText) + '</span></div>' +
+            '<div class="model-row-top" style="margin-top:2px;"><span class="model-provider-tag">' + escapeHtml(m.providerLabel) + '</span><span style="font-size:10px; color:var(--text-muted);">' + m.percentLeft + '%</span></div>' +
+            '<div class="quota-bar"><div class="quota-bar-fill' + barClass + '" style="width:' + (m.configured ? m.percentLeft : 0) + '%"></div></div>' +
+          '</div>';
+        }).join('');
+
+        if ($('quotaModal').classList.contains('open')) renderQuotaModal();
+      }
+
+      $('modeAutoBtn').addEventListener('click', () => { state.routingMode = 'auto'; state.selectedModel = 'auto'; renderStatusUI(); });
+      $('modeManualBtn').addEventListener('click', () => {
+        state.routingMode = 'manual';
+        if (state.selectedModel === 'auto' && state.status?.models?.length) {
+          state.selectedModel = (state.status.models.find((m) => m.configured) || state.status.models[0]).id;
+        }
+        renderStatusUI();
+      });
+      sidebarModelsList.addEventListener('click', (e) => {
+        const row = e.target.closest('[data-model-id]');
+        if (!row) return;
+        state.routingMode = 'manual';
+        state.selectedModel = row.getAttribute('data-model-id');
+        renderStatusUI();
+      });
+
+      function renderQuotaModal() {
+        const st = state.status;
+        if (!st) return;
+        const an = st.analytics || {};
+
+        const textCards = st.models.map((m) => {
+          const isManualSel = state.routingMode === 'manual' && state.selectedModel === m.id;
+          const badgeLabel = m.status === 'ready' ? 'جاهز' : m.status === 'cooldown' ? 'تهدئة' : m.status === 'exhausted' ? 'استُنفد' : 'أضف المفتاح';
+          const visionBadge = m.supportsVision ? ' <span class="model-provider-tag" style="color:var(--accent-hover);">👁 Vision</span>' : '';
+          return '<div class="quota-card clickable' + (isManualSel ? ' active-manual' : '') + '" data-pick-model="' + escapeAttr(m.id) + '">' +
+            '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">' +
+              '<div><strong>' + escapeHtml(m.label) + '</strong> <span class="model-provider-tag">' + escapeHtml(m.providerLabel) + '</span>' + visionBadge + '</div>' +
+              '<span class="badge-status ' + m.status + '">' + badgeLabel + '</span>' +
+            '</div>' +
+            '<div style="display:flex; justify-content:space-between; font-size:12px; color:var(--text-secondary);">' +
+              '<span>' + escapeHtml(m.notes || '') + '</span>' +
+              '<span style="font-family:var(--font-mono);">' + m.remaining.toLocaleString('en-US') + ' / ' + m.dailyLimit.toLocaleString('en-US') + ' · RPM ' + (m.currentRpm || 0) + '/' + m.rpmLimit + '</span>' +
+            '</div>' +
+            '<div class="quota-bar"><div class="quota-bar-fill" style="width:' + (m.configured ? m.percentLeft : 0) + '%"></div></div>' +
+          '</div>';
+        }).join('');
+
+        const mediaCards = (st.media || []).map((mm) =>
+          '<div class="quota-card">' +
+            '<div style="display:flex; justify-content:space-between; align-items:center;">' +
+              '<div><strong>' + escapeHtml(mm.label) + '</strong> <span class="model-provider-tag">' + escapeHtml(mm.providerLabel) + '</span></div>' +
+              '<span class="badge-status ' + (mm.configured ? 'ready' : 'unconfigured') + '">' + (mm.configured ? 'مفعّل' : 'غير مربوط') + '</span>' +
+            '</div>' +
+            '<div style="display:flex; justify-content:space-between; font-size:12px; color:var(--text-secondary);">' +
+              '<span>' + escapeHtml(mm.notes || '') + '</span>' +
+              '<span style="font-family:var(--font-mono);">' + mm.remaining + ' / ' + mm.dailyLimit + '</span>' +
+            '</div>' +
+          '</div>'
+        ).join('');
+
+        $('quotaModalBody').innerHTML =
+          '<div class="quota-summary-banner">' +
+            '<div><div class="quota-big">' + st.totalRemaining.toLocaleString('en-US') + '</div><div style="font-size:12px; color:var(--text-secondary);">متبقٍ من السقف المفعّل اليوم (' + st.configuredDailyLimit.toLocaleString('en-US') + ')</div></div>' +
+            '<div class="mode-switch"><button type="button" id="modalAutoBtn" class="' + (state.routingMode === 'auto' ? 'active' : '') + '">تلقائي Auto</button><button type="button" id="modalManualBtn" class="' + (state.routingMode === 'manual' ? 'active' : '') + '">يدوي Manual</button></div>' +
+          '</div>' +
+          '<div class="analytics-grid">' +
+            '<div class="analytics-kpi"><div class="analytics-kpi-val">' + Number(an.totalTokens || 0).toLocaleString('en-US') + '</div><div class="analytics-kpi-lbl">توكن اليوم</div></div>' +
+            '<div class="analytics-kpi"><div class="analytics-kpi-val">$' + Number(an.estimatedUsdSaved || 0).toFixed(3) + '</div><div class="analytics-kpi-lbl">توفير تقديري</div></div>' +
+            '<div class="analytics-kpi"><div class="analytics-kpi-val">' + Number(an.cacheHits || 0) + '</div><div class="analytics-kpi-lbl">ردود الذاكرة الفورية</div></div>' +
+            '<div class="analytics-kpi"><div class="analytics-kpi-val">' + (an.avgLatencyMs ? an.avgLatencyMs + 'ms' : '—') + '</div><div class="analytics-kpi-lbl">متوسط السرعة</div></div>' +
+          '</div>' +
+          '<div style="display:flex; flex-direction:column; gap:8px;">' + textCards + '</div>' +
+          '<div style="font-size:12px; font-weight:700; color:var(--text-muted);">نماذج الوسائط (FLUX · LTX-Video · Gemini TTS)</div>' +
+          '<div style="display:flex; flex-direction:column; gap:8px;">' + mediaCards + '</div>';
+
+        $('modalAutoBtn')?.addEventListener('click', () => { state.routingMode = 'auto'; state.selectedModel = 'auto'; renderStatusUI(); });
+        $('modalManualBtn')?.addEventListener('click', () => { state.routingMode = 'manual'; renderStatusUI(); });
+      }
+
+      $('quotaModalBody').addEventListener('click', (e) => {
+        const card = e.target.closest('[data-pick-model]');
+        if (!card) return;
+        state.routingMode = 'manual';
+        state.selectedModel = card.getAttribute('data-pick-model');
+        renderStatusUI();
+      });
+      $('openQuotaModalBtn').addEventListener('click', () => { $('quotaModal').classList.add('open'); loadStatus(); });
+      $('closeQuotaModalBtn').addEventListener('click', () => $('quotaModal').classList.remove('open'));
+      $('resetCooldownsBtn').addEventListener('click', async () => {
+        await apiFetch('/api/cooldown/reset', { method: 'POST', body: '{}' });
+        await loadStatus();
+      });
+
+      // ---------------- PERSONAL API KEYS & AES-GCM BYOK VAULT MODAL ----------------
+      async function openVaultModal() {
+        $('vaultModal').classList.add('open');
+        $('vaultModalBody').innerHTML = '<div style="text-align:center; padding:24px; color:var(--text-secondary);">جاري تحميل الخزنة المشفّرة...</div>';
+        const [keysRes, byokRes] = await Promise.all([apiFetch('/api/user/keys'), apiFetch('/api/user/byok')]);
+        const keys = keysRes.keys || [];
+        const configuredMap = new Map((byokRes.configured || []).map((b) => [b.provider, b]));
+
+        const providerMeta = [
+          { id: 'google', label: 'Google AI Studio (GEMINI_KEY)', hint: '14,400 طلب/يوم + Gemini TTS' },
+          { id: 'groq', label: 'Groq (GROQ_KEY)', hint: 'GPT-OSS 120B + Llama 3.3 بأقل من ثانية' },
+          { id: 'nvidia', label: 'NVIDIA NIM (NVIDIA_KEY)', hint: 'Nemotron 3 Ultra 550B (40 RPM)' },
+          { id: 'openrouter', label: 'OpenRouter (OPENROUTER_KEY)', hint: 'نماذج :free التلقائية' },
+          { id: 'kilo', label: 'Kilo AI (KILO_KEY)', hint: 'مسار برمجة إضافي اختياري' },
+          { id: 'huggingface', label: 'Hugging Face (HF_TOKEN)', hint: 'أولوية أعلى لـ LTX-Video' },
+        ];
+
+        const byokHtml = providerMeta.map((p) => {
+          const cur = configuredMap.get(p.id);
+          return '<div class="quota-card">' +
+            '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">' +
+              '<div><strong>' + escapeHtml(p.label) + '</strong><div style="font-size:11.5px; color:var(--text-muted);">' + escapeHtml(p.hint) + '</div></div>' +
+              (cur ? '<span class="badge-status ready">' + escapeHtml(cur.keyHint) + '</span>' : '<span class="badge-status unconfigured">مشترك</span>') +
+            '</div>' +
+            '<div style="display:flex; gap:6px; margin-top:4px;">' +
+              '<input type="password" class="field-input ltr" style="height:34px; font-size:12.5px;" id="byokIn-' + p.id + '" placeholder="الصق مفتاحك الخاص للتشفير بـ AES-256-GCM..." />' +
+              '<button type="button" class="btn-ghost-sm accent" data-save-byok="' + p.id + '">حفظ</button>' +
+              (cur ? '<button type="button" class="btn-ghost-sm" style="color:var(--danger);" data-del-byok="' + p.id + '">حذف</button>' : '') +
+            '</div>' +
+          '</div>';
+        }).join('');
+
+        const apiKeysHtml = keys.length
+          ? keys.map((k) =>
+              '<div style="display:flex; justify-content:space-between; align-items:center; padding:8px 10px; border-radius:8px; background:var(--bg-input); border:1px solid var(--border-subtle); font-size:12.5px;">' +
+                '<div><strong>' + escapeHtml(k.name) + '</strong> <span style="font-family:var(--font-mono); color:var(--text-muted);">' + escapeHtml(k.keyPrefix) + '</span></div>' +
+                '<button type="button" class="btn-ghost-sm" style="color:var(--danger);" data-revoke-key="' + escapeAttr(k.id) + '">إلغاء</button>' +
+              '</div>'
+            ).join('')
+          : '<div style="font-size:12.5px; color:var(--text-muted);">لم تنشئ مفاتيح OpenAI شخصية بعد.</div>';
+
+        $('vaultModalBody').innerHTML =
+          '<div class="quota-card">' +
+            '<div style="font-weight:800; font-size:14px;">1) مفاتيح OpenAI الشخصية لحسابك (fag_sk_...)</div>' +
+            '<p style="font-size:12.5px; color:var(--text-secondary);">استخدم هذه المفاتيح لربط حسابك مباشرةً بأي تطبيق يدعم OpenAI SDK مع عزل كامل لمشاريعك وحصتك.</p>' +
+            '<div style="display:flex; gap:8px;">' +
+              '<input id="newApiKeyName" class="field-input" style="height:36px;" placeholder="اسم المفتاح (مثلاً: Cursor أو Python App)" />' +
+              '<button type="button" id="createPersonalKeyBtn" class="btn-open-artifact">توليد مفتاح</button>' +
+            '</div>' +
+            '<div id="newKeyRevealBox"></div>' +
+            '<div style="display:flex; flex-direction:column; gap:6px; margin-top:6px;">' + apiKeysHtml + '</div>' +
+          '</div>' +
+          '<div style="font-weight:800; font-size:14px; margin-top:4px;">2) خزنة BYOK المشفّرة (افتح 26,000+ طلب/يوم لحسابك الشخصي)</div>' +
+          '<p style="font-size:12.5px; color:var(--text-secondary);">تُشفّر مفاتيحك الخاصة بخوارزمية AES-256-GCM داخل D1 ولا تُعرض مجدداً أبداً، وتُستخدم حصراً لطلباتك متجاوزةً حدود الخطة المشتركة.</p>' +
+          '<div style="display:flex; flex-direction:column; gap:8px;">' + byokHtml + '</div>';
+      }
+
+      $('vaultModalBody').addEventListener('click', async (e) => {
+        if (e.target.id === 'createPersonalKeyBtn') {
+          const name = $('newApiKeyName').value.trim() || 'مفتاح OpenAI شخصي';
+          const res = await apiFetch('/api/user/keys', { method: 'POST', body: JSON.stringify({ name }) });
+          await openVaultModal();
+          $('newKeyRevealBox').innerHTML =
+            '<div style="margin-top:8px; padding:10px 12px; border-radius:9px; background:var(--success-soft); border:1px solid rgba(16,185,129,0.4); direction:ltr; text-align:left; font-family:var(--font-mono); font-size:12px;">' +
+              '<div style="color:var(--success); font-weight:700; margin-bottom:4px;">انسخ هذا المفتاح الآن (يظهر مرة واحدة فقط):</div>' +
+              '<div style="word-break:break-all;">' + escapeHtml(res.key.rawKey) + '</div>' +
+              '<button type="button" class="btn-ghost-sm" style="margin-top:6px;" data-copy-text="' + escapeAttr(res.key.rawKey) + '">نسخ المفتاح</button>' +
+            '</div>';
+          return;
+        }
+        const revokeId = e.target.closest('[data-revoke-key]')?.getAttribute('data-revoke-key');
+        if (revokeId) {
+          await apiFetch('/api/user/keys/' + encodeURIComponent(revokeId), { method: 'DELETE' });
+          await openVaultModal();
+          return;
+        }
+        const saveProv = e.target.closest('[data-save-byok]')?.getAttribute('data-save-byok');
+        if (saveProv) {
+          const val = ($('byokIn-' + saveProv)?.value || '').trim();
+          if (!val) return;
+          await apiFetch('/api/user/byok', { method: 'PUT', body: JSON.stringify({ provider: saveProv, apiKey: val }) });
+          await Promise.all([openVaultModal(), loadStatus()]);
+          return;
+        }
+        const delProv = e.target.closest('[data-del-byok]')?.getAttribute('data-del-byok');
+        if (delProv) {
+          await apiFetch('/api/user/byok/' + encodeURIComponent(delProv), { method: 'DELETE' });
+          await Promise.all([openVaultModal(), loadStatus()]);
+        }
+      });
+
+      $('openVaultBtn').addEventListener('click', openVaultModal);
+      $('topVaultBtn').addEventListener('click', openVaultModal);
+      $('closeVaultModalBtn').addEventListener('click', () => $('vaultModal').classList.remove('open'));
+
+      // ---------------- ADMIN CONTROL PANEL MODAL ----------------
+      async function openAdminModal() {
+        $('adminModal').classList.add('open');
+        $('adminModalBody').innerHTML = '<div style="text-align:center; padding:24px; color:var(--text-secondary);">جاري تحميل بيانات المنصة...</div>';
+        const data = await apiFetch('/api/admin/overview');
+        const an = data.analytics || {};
+        const users = data.users || [];
+
+        const rows = users.map((u) => {
+          const isOwner = u.id === 'owner-admin';
+          return '<tr>' +
+            '<td><strong>' + escapeHtml(u.displayName) + '</strong><div style="font-size:11px; color:var(--text-muted); font-family:var(--font-mono);">' + escapeHtml(u.email) + '</div></td>' +
+            '<td><span class="badge-status ' + (u.status === 'active' ? 'ready' : 'suspended') + '">' + (u.status === 'active' ? 'نشط' : 'معلّق') + '</span> · ' + escapeHtml(u.role) + '</td>' +
+            '<td style="font-family:var(--font-mono);">' + (u.todayUsage?.textCount || 0) + ' نص · ' + (u.todayUsage?.imageCount || 0) + ' صورة</td>' +
+            '<td><input type="number" class="admin-num-input" id="admText-' + escapeAttr(u.id) + '" value="' + u.dailyTextLimit + '" /></td>' +
+            '<td>' +
+              '<button type="button" class="btn-ghost-sm" data-adm-save="' + escapeAttr(u.id) + '">حفظ</button> ' +
+              (!isOwner ? '<button type="button" class="btn-ghost-sm" style="color:' + (u.status === 'active' ? 'var(--danger)' : 'var(--success)') + ';" data-adm-toggle="' + escapeAttr(u.id) + '" data-next-status="' + (u.status === 'active' ? 'suspended' : 'active') + '">' + (u.status === 'active' ? 'تعليق' : 'تفعيل') + '</button>' : '') +
+            '</td>' +
+          '</tr>';
+        }).join('');
+
+        $('adminModalBody').innerHTML =
+          '<div class="analytics-grid">' +
+            '<div class="analytics-kpi"><div class="analytics-kpi-val">' + Number(an.totalUsers || users.length) + '</div><div class="analytics-kpi-lbl">إجمالي المستخدمين</div></div>' +
+            '<div class="analytics-kpi"><div class="analytics-kpi-val">' + Number(an.totalRequests || 0) + '</div><div class="analytics-kpi-lbl">طلبات اليوم</div></div>' +
+            '<div class="analytics-kpi"><div class="analytics-kpi-val">' + Number(an.cacheHits || 0) + '</div><div class="analytics-kpi-lbl">توفيرات الكاش</div></div>' +
+            '<div class="analytics-kpi"><div class="analytics-kpi-val">$' + Number(an.estimatedUsdSaved || 0).toFixed(3) + '</div><div class="analytics-kpi-lbl">توفير تقديري</div></div>' +
+          '</div>' +
+          '<div style="overflow-x:auto;"><table class="admin-table"><thead><tr><th>المستخدم</th><th>الحالة / الدور</th><th>استهلاك اليوم</th><th>حد الرسائل</th><th>إجراءات</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+      }
+
+      $('adminModalBody').addEventListener('click', async (e) => {
+        const saveUid = e.target.closest('[data-adm-save]')?.getAttribute('data-adm-save');
+        if (saveUid) {
+          const lim = Number($('admText-' + saveUid)?.value || 60);
+          await apiFetch('/api/admin/users/' + encodeURIComponent(saveUid), {
+            method: 'PATCH',
+            body: JSON.stringify({ dailyTextLimit: lim }),
+          });
+          await openAdminModal();
+          return;
+        }
+        const toggleBtn = e.target.closest('[data-adm-toggle]');
+        if (toggleBtn) {
+          const uid = toggleBtn.getAttribute('data-adm-toggle');
+          const nextStatus = toggleBtn.getAttribute('data-next-status');
+          await apiFetch('/api/admin/users/' + encodeURIComponent(uid), {
+            method: 'PATCH',
+            body: JSON.stringify({ status: nextStatus }),
+          });
+          await openAdminModal();
+        }
+      });
+
+      $('openAdminBtn').addEventListener('click', openAdminModal);
+      $('closeAdminModalBtn').addEventListener('click', () => $('adminModal').classList.remove('open'));
+
+      // ---------------- OPENAI API INTEGRATION MODAL ----------------
+      function openApiModal() {
+        const baseUrl = window.location.origin + '/v1';
+        const nl = String.fromCharCode(10);
+        const sq = String.fromCharCode(39);
+        const bs = String.fromCharCode(92);
+        const pySnippet = [
+          'from openai import OpenAI',
+          '',
+          'client = OpenAI(',
+          '    base_url="' + baseUrl + '",',
+          '    api_key="fag_sk_YOUR_PERSONAL_KEY",  # أنشئه من نافذة «مفاتيحي و BYOK»',
+          ')',
+          '',
+          '# 1) محادثة ببث حي حقيقي (True Streaming + Failover)',
+          'stream = client.chat.completions.create(',
+          '    model="auto", stream=True,',
+          '    messages=[{"role": "user", "content": "اشرح الحوسبة السحابية"}]',
+          ')',
+          'for chunk in stream:',
+          '    print(chunk.choices[0].delta.content or "", end="")',
+          '',
+          '# 2) صور FLUX + صوت عربي Gemini TTS',
+          'img = client.images.generate(model="flux-1-schnell", prompt="Arabian coffee pot at sunset")',
+          'aud = client.audio.speech.create(model="gemini-tts", voice="Aoede", input="مرحباً بك")',
+        ].join(nl);
+
+        const curlSnippet = [
+          'curl -X POST "' + baseUrl + '/chat/completions" ' + bs,
+          '  -H "Authorization: Bearer fag_sk_YOUR_PERSONAL_KEY" ' + bs,
+          '  -H "Content-Type: application/json" ' + bs,
+          '  -d ' + sq + '{"model":"auto","stream":true,"messages":[{"role":"user","content":"مرحباً"}]}' + sq,
+        ].join(nl);
+
+        $('apiModalBody').innerHTML =
+          '<p style="font-size:13px; color:var(--text-secondary);">كل مستخدم يحصل على مفاتيح OpenAI شخصية معزولة (<code>fag_sk_...</code>) تدعم البث المباشر <code>stream=True</code> والصور والصوت.</p>' +
+          '<div class="quota-card" style="direction:ltr; text-align:left; font-family:var(--font-mono); font-size:12.5px;">' +
+            '<div><strong>Base URL:</strong> ' + escapeHtml(baseUrl) + '</div>' +
+            '<div><strong>Endpoints:</strong> /v1/chat/completions · /v1/models · /v1/images/generations · /v1/audio/speech</div>' +
+            '<div><strong>Copyright:</strong> © 2026 Yasser Abbas Haroon</div>' +
+          '</div>' +
+          '<div class="code-block-wrap"><div class="code-block-head"><span>Python (OpenAI SDK)</span><button type="button" class="btn-ghost-sm" data-copy-text="' + escapeAttr(pySnippet) + '">نسخ</button></div><pre><code>' + escapeHtml(pySnippet) + '</code></pre></div>' +
+          '<div class="code-block-wrap"><div class="code-block-head"><span>cURL</span><button type="button" class="btn-ghost-sm" data-copy-text="' + escapeAttr(curlSnippet) + '">نسخ</button></div><pre><code>' + escapeHtml(curlSnippet) + '</code></pre></div>';
+        $('apiModal').classList.add('open');
+      }
+
+      $('topApiBtn').addEventListener('click', openApiModal);
+      $('closeApiModalBtn').addEventListener('click', () => $('apiModal').classList.remove('open'));
+
+      document.addEventListener('click', (e) => {
+        const copyBtn = e.target.closest('[data-copy-text]');
+        if (copyBtn) {
+          navigator.clipboard.writeText(copyBtn.getAttribute('data-copy-text'));
+          const old = copyBtn.textContent;
+          copyBtn.textContent = 'تم ✓';
+          setTimeout(() => { copyBtn.textContent = old; }, 1200);
+        }
+      });
+
+      // ---------------- MESSAGES & TRUE STREAMING RENDER ----------------
+      function renderMessages() {
+        if (!state.messages.length) {
+          messagesContainer.innerHTML =
+            '<div class="welcome-box">' +
+              '<div class="brand-mark" style="margin-bottom:14px;">{I}</div>' +
+              '<h2>مساعدك الذكي الموحّد · بث حي بدون توقّف</h2>' +
+              '<p>منصة متعددة المستخدمين بمعزل كامل، بث فوري حرفاً بحرف، خزنة BYOK مشفّرة، تحليل الصور والملفات، معاينة الأكواد وPDF، وتوليد صور FLUX وفيديو LTX بالتعليق الصوتي.</p>' +
+              '<div class="starter-grid">' +
+                '<button type="button" class="starter-card" data-starter-mode="code" data-starter="اكتب لي صفحة HTML كاملة فيها آلة حاسبة احترافية بتصميم عصري ودعم لوحة المفاتيح"><span class="starter-tag">💻 تطبيق حي ومعاينة فورية</span><span class="starter-text">آلة حاسبة احترافية بملف HTML حي</span></button>' +
+                '<button type="button" class="starter-card" data-starter-mode="document" data-starter="اعمل لي سيرة ذاتية احترافية لمصمم جرافيك اسمه سامي بخبرة 5 سنوات جاهزة للتصدير PDF"><span class="starter-tag">📄 سيرة ذاتية PDF</span><span class="starter-text">سيرة ذاتية احترافية جاهزة للطباعة A4</span></button>' +
+                '<button type="button" class="starter-card" data-starter-mode="image" data-starter="ارسم شعار مقهى عربي عصري مع كوب قهوة ذهبي واكتب عليه باسم &quot;نجمة&quot;"><span class="starter-tag">🎨 صورة FLUX + خط عربي سليم</span><span class="starter-text">شعار مقهى عربي باسم "نجمة"</span></button>' +
+                '<button type="button" class="starter-card" data-starter-mode="video" data-starter="اعمل لي فيديو جمل ماشي بالصحراء وقت الغروب مع تعليق صوتي عربي"><span class="starter-tag">🎬 LTX-Video + Gemini TTS</span><span class="starter-text">فيديو جمل بالصحراء مع تعليق صوتي</span></button>' +
+              '</div>' +
+            '</div>';
+          return;
+        }
+        messagesContainer.innerHTML = state.messages.map((m, idx) => renderSingleMessage(m, idx)).join('');
+        hydrateMediaWidgets();
+        scrollToBottom();
+      }
+
+      function renderSingleMessage(m, idx) {
+        if (m.role === 'user') {
+          const thumbUrl = m.mediaMeta?.imageUrl || m.mediaMeta?.imageDataUrl || '';
+          const thumbHtml = thumbUrl ? '<img class="user-vision-thumb" src="' + escapeAttr(thumbUrl) + '" alt="صورة مرفقة" />' : '';
+          const fileTag = m.mediaMeta?.fileName ? '<div class="meta-pill" style="margin-bottom:6px;">📄 ' + escapeHtml(m.mediaMeta.fileName) + '</div>' : '';
+          const displayContent = m.mediaMeta?.fileName ? String(m.content || '').split('[محتوى الملف المرفق:')[0].trim() : m.content;
+          return '<div class="msg user"><div class="msg-bubble">' + thumbHtml + fileTag + escapeHtml(displayContent) + '</div></div>';
+        }
+
+        const fo = m.failover || {};
+        const reasoningHtml = fo.reasoning
+          ? '<details class="think-box"><summary>سلسلة التفكير الاستدلالي</summary><pre>' + escapeHtml(fo.reasoning) + '</pre></details>'
+          : '';
+
+        const artifact = fo.artifact || null;
+        const artifactHtml = artifact
+          ? '<div class="artifact-card"><div class="artifact-card-info"><span class="artifact-card-title">' + escapeHtml(artifact.title || 'معاينة حية') + '</span><span class="artifact-card-sub">' + (artifact.printable ? 'مستند A4 جاهز للتصدير PDF' : 'تطبيق HTML حي') + '</span></div><button type="button" class="btn-open-artifact" data-open-artifact="' + idx + '">فتح</button></div>'
+          : '';
+
+        let mediaHtml = '';
+        if (m.mediaType === 'image' && m.mediaMeta?.imageUrl) {
+          const imgUrl = m.mediaMeta.imageUrl;
+          const overlayText = m.mediaMeta.overlayText || '';
+          mediaHtml =
+            '<div class="media-card" data-image-widget="' + idx + '" data-src="' + escapeAttr(imgUrl) + '">' +
+              '<div class="media-stage"><canvas id="imgCanvas-' + idx + '" style="display:none;"></canvas><img id="imgRaw-' + idx + '" src="' + escapeAttr(imgUrl) + '" alt="Generated image" crossorigin="anonymous" /></div>' +
+              '<div class="overlay-controls"><span style="color:var(--text-secondary); font-weight:600;">نص عربي:</span><input type="text" id="overlayInput-' + idx + '" value="' + escapeAttr(overlayText) + '" placeholder="أضف اسماً بخط عربي سليم..." /><select id="overlayPos-' + idx + '"><option value="bottom">أسفل</option><option value="center">وسط</option><option value="top">أعلى</option></select></div>' +
+              '<div class="media-controls"><span class="meta-pill">FLUX.1 schnell · Signed R2</span><button type="button" class="btn-open-artifact" data-dl-image="' + idx + '">تحميل الصورة</button></div>' +
+            '</div>';
+        } else if (m.mediaType === 'video' && m.mediaMeta?.videoUrl) {
+          const vidUrl = m.mediaMeta.videoUrl;
+          const audUrl = m.mediaMeta.audioUrl || '';
+          mediaHtml =
+            '<div class="media-card" data-video-widget="' + idx + '">' +
+              '<div class="media-stage"><video id="vidEl-' + idx + '" src="' + escapeAttr(vidUrl) + '" controls playsinline crossorigin="anonymous"></video></div>' +
+              (audUrl ? '<audio id="audEl-' + idx + '" src="' + escapeAttr(audUrl) + '" crossorigin="anonymous" preload="auto"></audio>' : '') +
+              '<div class="media-controls">' +
+                '<div style="display:flex; gap:6px; flex-wrap:wrap;"><span class="meta-pill">LTX-Video</span>' + (audUrl ? '<span class="meta-pill byok">+ Gemini TTS</span>' : '') + '</div>' +
+                '<div style="display:flex; gap:6px; flex-wrap:wrap;">' + (audUrl ? '<button type="button" class="btn-open-artifact" data-mux-video="' + idx + '">تحميل الفيديو مع الصوت</button>' : '') + '<a class="btn-ghost-sm" href="' + escapeAttr(vidUrl) + '" download="ltx-video.mp4" style="text-decoration:none;">MP4</a></div>' +
+              '</div>' +
+            '</div>';
+        }
+
+        const modelLabel = fo.modelLabel || m.model || 'AI';
+        const latencyLabel = m.latencyMs ? (m.latencyMs < 1000 ? m.latencyMs + 'ms' : (m.latencyMs / 1000).toFixed(1) + 's') : '';
+        const skipped = Number(fo.skippedCount || 0);
+        const traceText = Array.isArray(fo.attempts) ? fo.attempts.map((a) => a.label + (a.ok ? ' ✓ (' + a.ms + 'ms)' : ' ✕ (' + (a.reason || 'Error') + ')')).join(' → ') : '';
+        const isLastAssistant = idx === state.messages.length - 1;
+
+        const metaHtml =
+          '<div class="msg-meta">' +
+            '<span class="meta-pill">' + escapeHtml(modelLabel) + '</span>' +
+            (fo.usedByok ? '<span class="meta-pill byok">BYOK</span>' : '') +
+            (fo.cacheHit ? '<span class="meta-pill byok">⚡ فوري</span>' : '') +
+            (latencyLabel ? '<span class="meta-pill">' + latencyLabel + '</span>' : '') +
+            (skipped > 0 ? '<button type="button" class="meta-pill failover" data-toggle-trace="trace-' + idx + '">تخطّى ' + skipped + ' ▾</button>' : '') +
+            '<button type="button" class="meta-action-btn" data-copy-text="' + escapeAttr(m.content) + '">نسخ</button>' +
+            (m.mediaType !== 'video' ? '<button type="button" class="meta-action-btn" data-tts-msg="' + idx + '">🔊 استماع</button>' : '') +
+            (isLastAssistant && state.activeProjectId ? '<button type="button" class="meta-action-btn" data-regenerate="1">↻ إعادة التوليد</button>' : '') +
+          '</div>' +
+          (skipped > 0 ? '<div id="trace-' + idx + '" class="failover-trace">' + escapeHtml(traceText) + '</div>' : '');
+
+        return '<div class="msg assistant"><div class="msg-bubble">' + reasoningHtml + '<div class="md-content">' + renderMarkdown(m.content) + '</div>' + artifactHtml + mediaHtml + '</div>' + metaHtml + '</div>';
+      }
+
+      messagesContainer.addEventListener('click', async (e) => {
+        const starter = e.target.closest('[data-starter]');
+        if (starter) {
+          setTaskMode(starter.getAttribute('data-starter-mode') || 'auto');
+          promptInput.value = starter.getAttribute('data-starter');
+          autoResizeTextarea();
+          await sendMessage();
+          return;
+        }
+        if (e.target.closest('[data-regenerate]')) { await sendMessage({ regenerate: true }); return; }
+        const ttsIdx = e.target.closest('[data-tts-msg]')?.getAttribute('data-tts-msg');
+        if (ttsIdx !== null && ttsIdx !== undefined) {
+          const btn = e.target.closest('[data-tts-msg]');
+          const msg = state.messages[Number(ttsIdx)];
+          if (!msg?.content) return;
+          const old = btn.textContent;
+          btn.disabled = true;
+          btn.textContent = 'جاري النطق...';
+          try {
+            const plain = String(msg.content).replace(/[#*\`>_]/g, '').slice(0, 700);
+            const res = await apiFetch('/api/media/tts', { method: 'POST', body: JSON.stringify({ text: plain }) });
+            await new Audio(res.audioUrl).play();
+          } catch (err) {
+            alert(err.message || 'تعذر تشغيل التعليق الصوتي.');
+          } finally { btn.disabled = false; btn.textContent = old; }
+          return;
+        }
+        const artIdx = e.target.closest('[data-open-artifact]')?.getAttribute('data-open-artifact');
+        if (artIdx !== null && artIdx !== undefined) {
+          const msg = state.messages[Number(artIdx)];
+          if (msg?.failover?.artifact) openArtifactDrawer(msg.failover.artifact);
+          return;
+        }
+        const traceId = e.target.closest('[data-toggle-trace]')?.getAttribute('data-toggle-trace');
+        if (traceId) { $(traceId)?.classList.toggle('open'); return; }
+        const dlImgIdx = e.target.closest('[data-dl-image]')?.getAttribute('data-dl-image');
+        if (dlImgIdx !== null && dlImgIdx !== undefined) { downloadCompositedImage(Number(dlImgIdx)); return; }
+        const muxIdx = e.target.closest('[data-mux-video]')?.getAttribute('data-mux-video');
+        if (muxIdx !== null && muxIdx !== undefined) { await muxAndDownloadVideoWithAudio(Number(muxIdx), e.target.closest('[data-mux-video]')); }
+      });
+
+      // ---------------- CANVAS ARABIC OVERLAY & VIDEO MUXER ----------------
+      function hydrateMediaWidgets() {
+        document.querySelectorAll('[data-image-widget]').forEach((wrap) => {
+          const idx = Number(wrap.getAttribute('data-image-widget'));
+          const img = $('imgRaw-' + idx);
+          const input = $('overlayInput-' + idx);
+          const posSel = $('overlayPos-' + idx);
+          if (!img || !input) return;
+          const redraw = () => renderImageWithArabicText(idx);
+          if (img.complete && img.naturalWidth > 0) redraw();
+          else img.addEventListener('load', redraw, { once: true });
+          input.addEventListener('input', redraw);
+          posSel.addEventListener('change', redraw);
+        });
+        document.querySelectorAll('[data-video-widget]').forEach((wrap) => {
+          const idx = Number(wrap.getAttribute('data-video-widget'));
+          const vid = $('vidEl-' + idx), aud = $('audEl-' + idx);
+          if (!vid || !aud) return;
+          vid.addEventListener('play', () => { aud.currentTime = Math.min(vid.currentTime, aud.duration || 0); aud.play().catch(() => {}); });
+          vid.addEventListener('pause', () => aud.pause());
+          vid.addEventListener('seeked', () => { aud.currentTime = Math.min(vid.currentTime, aud.duration || 0); });
+        });
+      }
+
+      function renderImageWithArabicText(idx) {
+        const img = $('imgRaw-' + idx), canvas = $('imgCanvas-' + idx);
+        const text = ($('overlayInput-' + idx)?.value || '').trim();
+        const pos = $('overlayPos-' + idx)?.value || 'bottom';
+        if (!img || !canvas || !img.naturalWidth) return;
+        if (!text) { canvas.style.display = 'none'; img.style.display = 'block'; return; }
+        const w = img.naturalWidth, h = img.naturalHeight;
+        canvas.width = w; canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+        const bandH = Math.round(h * 0.22);
+        let yBand = h - bandH, yText = h - Math.round(bandH * 0.44);
+        if (pos === 'top') { yBand = 0; yText = Math.round(bandH * 0.56); }
+        else if (pos === 'center') { yBand = Math.round((h - bandH) / 2); yText = Math.round(h / 2); }
+        const grad = ctx.createLinearGradient(0, yBand, 0, yBand + bandH);
+        grad.addColorStop(0, 'rgba(6,10,18,0.08)'); grad.addColorStop(0.5, 'rgba(6,10,18,0.72)'); grad.addColorStop(1, 'rgba(6,10,18,0.85)');
+        ctx.fillStyle = grad; ctx.fillRect(0, yBand, w, bandH);
+        ctx.font = '800 ' + Math.max(28, Math.round(w * 0.075)) + 'px Cairo, sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.direction = 'rtl';
+        ctx.shadowColor = 'rgba(0,0,0,0.65)'; ctx.shadowBlur = 14; ctx.fillStyle = '#ffffff';
+        ctx.fillText(text, w / 2, yText, w * 0.88);
+        img.style.display = 'none'; canvas.style.display = 'block';
+      }
+
+      function downloadCompositedImage(idx) {
+        const canvas = $('imgCanvas-' + idx), img = $('imgRaw-' + idx);
+        const text = ($('overlayInput-' + idx)?.value || '').trim();
+        const a = document.createElement('a');
+        a.download = 'flux-yasser-' + Date.now() + '.png';
+        a.href = (text && canvas && canvas.width > 0) ? canvas.toDataURL('image/png') : (img?.src || '');
+        a.click();
+      }
+
+      async function muxAndDownloadVideoWithAudio(idx, btn) {
+        const vid = $('vidEl-' + idx), aud = $('audEl-' + idx);
+        if (!vid || !aud) return;
+        const old = btn.textContent;
+        btn.disabled = true; btn.textContent = 'جاري الدمج...';
+        try {
+          const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+          const dest = audioCtx.createMediaStreamDestination();
+          const audBuf = await audioCtx.decodeAudioData(await (await fetch(aud.src)).arrayBuffer());
+          const srcNode = audioCtx.createBufferSource();
+          srcNode.buffer = audBuf; srcNode.connect(dest);
+          vid.currentTime = 0; vid.muted = true;
+          const combined = new MediaStream([...vid.captureStream().getVideoTracks(), ...dest.stream.getAudioTracks()]);
+          const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus') ? 'video/webm;codecs=vp9,opus' : 'video/webm';
+          const recorder = new MediaRecorder(combined, { mimeType: mime });
+          const chunks = [];
+          recorder.ondataavailable = (ev) => { if (ev.data.size > 0) chunks.push(ev.data); };
+          const done = new Promise((r) => { recorder.onstop = () => r(new Blob(chunks, { type: mime })); });
+          recorder.start(); srcNode.start(0); await vid.play();
+          await new Promise((r) => { vid.onended = r; setTimeout(r, Math.max(6000, (vid.duration || 5) * 1000 + 800)); });
+          recorder.stop(); try { srcNode.stop(); } catch {} await audioCtx.close(); vid.muted = false;
+          const url = URL.createObjectURL(await done);
+          const a = document.createElement('a'); a.href = url; a.download = 'ltx-arabic-' + Date.now() + '.webm'; a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 4000);
+        } catch (err) { alert(err.message || 'تعذر الدمج في هذا المتصفح.'); }
+        finally { btn.disabled = false; btn.textContent = old; }
+      }
+
+      // ---------------- ARTIFACT DRAWER & SAFE PDF ----------------
+      function openArtifactDrawer(artifact) {
+        state.currentArtifact = artifact;
+        drawerTitle.textContent = artifact.title || 'معاينة حية';
+        drawerBody.classList.remove('show-code');
+        artifactIframe.srcdoc = artifact.code;
+        artifactCodePre.textContent = artifact.code;
+        artifactDrawer.classList.add('open');
+      }
+      function closeArtifactDrawer() { artifactDrawer.classList.remove('open'); artifactDrawer.classList.remove('fullscreen'); }
+      $('closeDrawerBtn').addEventListener('click', closeArtifactDrawer);
+      $('fullscreenDrawerBtn').addEventListener('click', () => artifactDrawer.classList.toggle('fullscreen'));
+      $('tabPreviewBtn').addEventListener('click', () => drawerBody.classList.remove('show-code'));
+      $('tabCodeBtn').addEventListener('click', () => drawerBody.classList.add('show-code'));
+      $('copyArtifactBtn').addEventListener('click', () => {
+        if (!state.currentArtifact) return;
+        navigator.clipboard.writeText(state.currentArtifact.code);
+        $('copyArtifactBtn').textContent = 'تم ✓';
+        setTimeout(() => { $('copyArtifactBtn').textContent = 'نسخ'; }, 1200);
+      });
+      $('downloadHtmlBtn').addEventListener('click', () => {
+        if (!state.currentArtifact) return;
+        const url = URL.createObjectURL(new Blob([state.currentArtifact.code], { type: 'text/html;charset=utf-8' }));
+        const a = document.createElement('a'); a.href = url;
+        a.download = (state.currentArtifact.title || 'artifact').replace(/[^\\w\\u0600-\\u06FF-]+/g, '-') + '.html';
+        a.click(); setTimeout(() => URL.revokeObjectURL(url), 3000);
+      });
+      $('exportPdfBtn').addEventListener('click', () => {
+        if (!state.currentArtifact) return;
+        const safeHtml = String(state.currentArtifact.code || '').replace(/<script\\b[\\s\\S]*?<\\/script>/gi, '');
+        const printCss = '<style>@page{size:A4;margin:12mm;}body{-webkit-print-color-adjust:exact;print-color-adjust:exact;}</style>';
+        const finalHtml = /<\\/head>/i.test(safeHtml) ? safeHtml.replace(/<\\/head>/i, printCss + '</head>') : printCss + safeHtml;
+        const win = window.open('', '_blank', 'width=900,height=1100');
+        if (!win) { alert('يرجى السماح بالنوافذ المنبثقة.'); return; }
+        win.document.open(); win.document.write(finalHtml); win.document.close(); win.focus();
+        setTimeout(() => { win.print(); }, 500);
+      });
+
+      // ---------------- COMPOSER, VOICE & LIVE STREAMING SEND ----------------
+      function setTaskMode(mode) {
+        state.taskMode = mode;
+        document.querySelectorAll('#taskModeChips .mode-chip').forEach((c) => c.classList.toggle('active', c.getAttribute('data-mode') === mode));
+      }
+      $('taskModeChips').addEventListener('click', (e) => { const c = e.target.closest('[data-mode]'); if (c) setTaskMode(c.getAttribute('data-mode')); });
+
+      function autoResizeTextarea() { promptInput.style.height = 'auto'; promptInput.style.height = Math.min(160, promptInput.scrollHeight) + 'px'; }
+      promptInput.addEventListener('input', autoResizeTextarea);
+      promptInput.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); } });
+      sendBtn.addEventListener('click', () => sendMessage());
+
+      micBtn.addEventListener('click', () => {
+        const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SpeechRec) { alert('المتصفح لا يدعم SpeechRecognition.'); return; }
+        if (state.isRecording && state.recognition) { state.recognition.stop(); return; }
+        const rec = new SpeechRec(); rec.lang = 'ar-SA'; rec.interimResults = true;
+        const baseText = promptInput.value ? promptInput.value + ' ' : '';
+        rec.onstart = () => { state.isRecording = true; micBtn.classList.add('recording'); };
+        rec.onresult = (ev) => {
+          let t = ''; for (let i = 0; i < ev.results.length; i++) t += ev.results[i][0].transcript;
+          promptInput.value = baseText + t; autoResizeTextarea();
+        };
+        rec.onend = rec.onerror = () => { state.isRecording = false; micBtn.classList.remove('recording'); };
+        state.recognition = rec; rec.start();
+      });
+
+      async function sendMessage(opts = {}) {
+        const isRegenerate = Boolean(opts && opts.regenerate);
+        const text = promptInput.value.trim();
+        const attachedImage = isRegenerate ? null : state.pendingImageDataUrl;
+        const attachedFile = isRegenerate ? null : state.pendingFile;
+        if ((!isRegenerate && !text && !attachedImage && !attachedFile) || state.sending) return;
+
+        state.sending = true;
+        sendBtn.disabled = true;
+
+        if (!isRegenerate) {
+          promptInput.value = '';
+          autoResizeTextarea();
+          state.pendingImageDataUrl = null;
+          state.pendingFile = null;
+          $('visionFileInput').value = '';
+          $('docFileInput').value = '';
+          $('visionPreviewBar').classList.remove('visible');
+          $('filePreviewBar').classList.remove('visible');
+          state.messages.push({
+            role: 'user',
+            content: text || (attachedFile ? 'تحليل الملف المرفق' : 'تحليل الصورة المرفقة'),
+            mediaMeta: attachedImage ? { imageDataUrl: attachedImage } : attachedFile ? { fileName: attachedFile.name } : null,
+          });
+        } else if (state.messages.length && state.messages[state.messages.length - 1].role === 'assistant') {
+          state.messages.pop();
+        }
+        renderMessages();
+
+        // Create live streaming assistant placeholder
+        const liveWrap = document.createElement('div');
+        liveWrap.id = 'liveStreamMsg';
+        liveWrap.className = 'msg assistant';
+        liveWrap.innerHTML =
+          '<div class="msg-bubble"><div id="liveStreamContent" class="md-content"><span style="color:var(--text-secondary);">جاري اختيار أسرع نموذج متاح...</span><span class="stream-cursor"></span></div></div>' +
+          '<div id="liveStreamMeta" class="msg-meta"></div>';
+        messagesContainer.appendChild(liveWrap);
+        scrollToBottom();
+
+        try {
+          const payload = {
+            projectId: state.activeProjectId,
+            message: text,
+            imageDataUrl: attachedImage,
+            fileAttachment: attachedFile,
+            regenerate: isRegenerate,
+            mode: state.taskMode,
+            model: state.routingMode === 'manual' ? state.selectedModel : 'auto',
+            withVoiceover: state.taskMode === 'video' ? true : null,
+          };
+
+          const res = await fetch('/api/chat/stream', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
+            body: JSON.stringify(payload),
+          });
+
+          if (!res.ok) {
+            const errJson = await res.json().catch(() => ({}));
+            throw new Error(errJson?.error?.message || 'HTTP ' + res.status);
+          }
+
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder();
+          let buf = '';
+          let streamedText = '';
+          let currentEvent = '';
+          let finalData = null;
+
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buf += decoder.decode(value, { stream: true });
+
+            let idx;
+            while ((idx = buf.indexOf('\\n')) >= 0) {
+              const line = buf.slice(0, idx).trim();
+              buf = buf.slice(idx + 1);
+              if (line.startsWith('event:')) {
+                currentEvent = line.slice(6).trim();
+              } else if (line.startsWith('data:')) {
+                const rawJson = line.slice(5).trim();
+                if (!rawJson) continue;
+                const evData = JSON.parse(rawJson);
+                if (currentEvent === 'meta') {
+                  $('liveStreamMeta').innerHTML = '<span class="meta-pill">' + escapeHtml(evData.modelLabel || evData.model) + ' · بث حي</span>';
+                } else if (currentEvent === 'token') {
+                  streamedText += evData.delta || '';
+                  $('liveStreamContent').innerHTML = renderMarkdown(streamedText) + '<span class="stream-cursor"></span>';
+                  scrollToBottom();
+                } else if (currentEvent === 'done') {
+                  finalData = evData;
+                } else if (currentEvent === 'error') {
+                  throw new Error(evData.message || 'خطأ أثناء البث');
+                }
+              }
+            }
+          }
+
+          if (finalData) {
+            state.activeProjectId = finalData.project.id;
+            if (!isRegenerate) {
+              state.messages.pop();
+              state.messages.push(finalData.userMessage, finalData.assistantMessage);
+            } else {
+              state.messages.push(finalData.assistantMessage);
+            }
+            renderMessages();
+            updateProjectToolbar();
+            if (finalData.artifact) openArtifactDrawer(finalData.artifact);
+            await Promise.all([loadProjects(), loadStatus()]);
+          }
+        } catch (err) {
+          $('liveStreamMsg')?.remove();
+          state.messages.push({ role: 'assistant', content: '⚠️ ' + (err.message || 'تعذر إتمام الطلب'), model: 'gateway' });
+          renderMessages();
+        } finally {
+          state.sending = false;
+          sendBtn.disabled = false;
+          promptInput.focus();
+        }
+      }
+
+      // ---------------- MOBILE SIDEBAR & SAFE MARKDOWN ----------------
+      function closeMobileSidebar() { $('sidebar').classList.remove('open'); $('sidebarScrim').classList.remove('open'); }
+      $('mobileMenuBtn').addEventListener('click', () => { $('sidebar').classList.toggle('open'); $('sidebarScrim').classList.toggle('open'); });
+      $('sidebarScrim').addEventListener('click', closeMobileSidebar);
+
+      function escapeHtml(s) { return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+      function escapeAttr(s) { return escapeHtml(s).replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
+
+      function parseMarkdownTables(text) {
+        const lines = text.split('\\n');
+        const out = [];
+        let i = 0;
+        while (i < lines.length) {
+          const line = lines[i], next = lines[i + 1] || '';
+          if (line.includes('|') && /^\\s*\\|?[\\s:-]+\\|[\\s|:-]+$/.test(next)) {
+            const splitRow = (r) => r.trim().replace(/^\\|/, '').replace(/\\|$/, '').split('|').map((c) => c.trim());
+            const headers = splitRow(line), rows = [];
+            i += 2;
+            while (i < lines.length && lines[i].includes('|') && lines[i].trim() !== '') { rows.push(splitRow(lines[i])); i++; }
+            out.push('<table><thead><tr>' + headers.map((h) => '<th>' + h + '</th>').join('') + '</tr></thead><tbody>' + rows.map((r) => '<tr>' + r.map((c) => '<td>' + c + '</td>').join('') + '</tr>').join('') + '</tbody></table>');
+          } else { out.push(line); i++; }
+        }
+        return out.join('\\n');
+      }
+
+      function renderMarkdown(md) {
+        const blocks = [];
+        let src = String(md || '').replace(/\\r\\n/g, '\\n');
+        src = src.replace(/\`\`\`([a-zA-Z0-9_-]*)\\n([\\s\\S]*?)\`\`\`/g, (_, lang, code) => {
+          const idx = blocks.length;
+          blocks.push('<div class="code-block-wrap"><div class="code-block-head"><span>' + escapeHtml(lang || 'code') + '</span><button type="button" class="btn-ghost-sm" data-copy-text="' + escapeAttr(code) + '">نسخ</button></div><pre><code>' + escapeHtml(code) + '</code></pre></div>');
+          return '@@CODEBLOCK_' + idx + '@@';
+        });
+        let html = escapeHtml(src);
+        html = parseMarkdownTables(html);
+        html = html.replace(/^---+$|^\\*\\*\\*+$/gm, '<hr>');
+        html = html.replace(/^### (.+)$/gm, '<h3>$1</h3>').replace(/^## (.+)$/gm, '<h2>$1</h2>').replace(/^# (.+)$/gm, '<h1>$1</h1>');
+        html = html.replace(/^&gt; (.+)$/gm, '<blockquote>$1</blockquote>');
+        html = html.replace(/\\[([^\\]]+)\\]\\((https?:\\/\\/[^\\s)]+)\\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+        html = html.replace(/\`([^\`\\n]+)\`/g, '<code>$1</code>').replace(/\\*\\*([^\\*]+)\\*\\*/g, '<strong>$1</strong>').replace(/\\*([^\\*\\n]+)\\*/g, '<em>$1</em>');
+        html = html.replace(/(?:^\\d+\\. .+\\n?)+/gm, (b) => '<ol>' + b.trim().split('\\n').map((l) => '<li>' + l.replace(/^\\d+\\. /, '') + '</li>').join('') + '</ol>');
+        html = html.replace(/(?:^[-*] .+\\n?)+/gm, (b) => '<ul>' + b.trim().split('\\n').map((l) => '<li>' + l.replace(/^[-*] /, '') + '</li>').join('') + '</ul>');
+        html = html.split(/\\n{2,}/).map((c) => {
+          const t = c.trim();
+          if (!t) return '';
+          if (/^<(h[1-3]|ul|ol|blockquote|div|table|hr)/.test(t) || /^@@CODEBLOCK_\\d+@@$/.test(t)) return t;
+          return '<p>' + t.replace(/\\n/g, '<br>') + '</p>';
+        }).join('');
+        return html.replace(/@@CODEBLOCK_(\\d+)@@/g, (_, i) => blocks[Number(i)] || '');
+      }
+
+      function scrollToBottom() { messagesScroll.scrollTop = messagesScroll.scrollHeight; }
+
+      init();
+    })();
+  </script>
+</body>
+</html>`;
+}
+__name(renderStudioHtml, "renderStudioHtml");
+
+// src/api/routes.js
+async function handleRequest(request, env, ctx) {
+  const url = new URL(request.url);
+  const path = url.pathname.replace(/\/+$/, "") || "/";
+  const method = request.method.toUpperCase();
+  const isOpenAiApi = path.startsWith("/v1/");
+  const corsHeaders = buildCorsHeaders(request, env, isOpenAiApi);
+  if (method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: corsHeaders });
+  }
+  const contentLength = Number(request.headers.get("Content-Length") || 0);
+  if (contentLength > GATEWAY_CONFIG.maxRequestBytes) {
+    return errorResponse("Request payload exceeds 5 MB limit.", 413, "payload_too_large", corsHeaders);
+  }
+  const db = createRepository(env);
+  const media = createMediaStore(env);
+  const signingSecret = getMasterSigningSecret(env);
+  if (method === "GET" && (path === "/apple-touch-icon.png" || path === "/icon-192.png" || path === "/icon-512.png")) {
+    const b64 = path === "/apple-touch-icon.png" ? ICON_180_PNG_B64 : path === "/icon-192.png" ? ICON_192_PNG_B64 : ICON_512_PNG_B64;
+    return new Response(base64ToUint8Array(b64), {
+      status: 200,
+      headers: {
+        "Content-Type": "image/png",
+        "Cache-Control": "public, max-age=604800",
+        ...SECURITY_HEADERS
+      }
+    });
+  }
+  if (method === "GET" && (path === "/favicon.ico" || path === "/icon-192.svg" || path === "/icon-512.svg")) {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#0f1f1a"/><stop offset="100%" stop-color="#07100e"/></linearGradient></defs><rect width="128" height="128" rx="28" fill="url(#g)" stroke="#10b981" stroke-width="4"/><text x="64" y="80" text-anchor="middle" font-family="monospace" font-weight="800" font-size="52" fill="#34d399">{I}</text></svg>';
+    return new Response(svg, {
+      status: 200,
+      headers: {
+        "Content-Type": "image/svg+xml",
+        "Cache-Control": "public, max-age=86400",
+        ...SECURITY_HEADERS
+      }
+    });
+  }
+  if (method === "GET" && path === "/install/windows.bat") {
+    const appUrl = url.origin;
+    const batLines = [
+      "@echo off",
+      "chcp 65001 >nul",
+      "title Free AI Gateway — Windows Installer (Yasser Abbas Haroon)",
+      "echo ========================================================================",
+      "echo   Free AI Gateway v2.0 — Windows Desktop App Installer",
+      "echo   Copyright (c) 2026 Yasser Abbas Haroon. All Rights Reserved.",
+      "echo ========================================================================",
+      "echo.",
+      `set "APP_URL=${appUrl}"`,
+      'set "BROWSER="',
+      'if exist "%ProgramFiles(x86)%\\Microsoft\\Edge\\Application\\msedge.exe" set "BROWSER=%ProgramFiles(x86)%\\Microsoft\\Edge\\Application\\msedge.exe"',
+      'if not defined BROWSER if exist "%ProgramFiles%\\Microsoft\\Edge\\Application\\msedge.exe" set "BROWSER=%ProgramFiles%\\Microsoft\\Edge\\Application\\msedge.exe"',
+      'if not defined BROWSER if exist "%ProgramFiles%\\Google\\Chrome\\Application\\chrome.exe" set "BROWSER=%ProgramFiles%\\Google\\Chrome\\Application\\chrome.exe"',
+      'if not defined BROWSER if exist "%LocalAppData%\\Google\\Chrome\\Application\\chrome.exe" set "BROWSER=%LocalAppData%\\Google\\Chrome\\Application\\chrome.exe"',
+      "if not defined BROWSER (",
+      "  echo Opening in default browser...",
+      '  start "" "%APP_URL%"',
+      "  exit /b 0",
+      ")",
+      "echo Creating Desktop and Start Menu shortcuts for standalone app mode...",
+      `powershell -NoProfile -ExecutionPolicy Bypass -Command "$ws = New-Object -ComObject WScript.Shell; $d = [Environment]::GetFolderPath('Desktop'); $s = $ws.CreateShortcut("$d\\Free AI Gateway.lnk"); $s.TargetPath = '%BROWSER%'; $s.Arguments = '--app=%APP_URL%'; $s.Description = 'Free AI Gateway - Yasser Abbas Haroon'; $s.Save(); $sm = [Environment]::GetFolderPath('Programs'); $s2 = $ws.CreateShortcut("$sm\\Free AI Gateway.lnk"); $s2.TargetPath = '%BROWSER%'; $s2.Arguments = '--app=%APP_URL%'; $s2.Description = 'Free AI Gateway - Yasser Abbas Haroon'; $s2.Save()"`,
+      "echo.",
+      "echo Done! Launching Free AI Gateway as a standalone Windows App...",
+      'start "" "%BROWSER%" --app="%APP_URL%"',
+      "timeout /t 2 >nul"
+    ].join("\r\n");
+    return new Response(batLines, {
+      status: 200,
+      headers: {
+        "Content-Type": "application/octet-stream",
+        "Content-Disposition": 'attachment; filename="Install-FreeAI-Gateway-Windows.bat"',
+        ...SECURITY_HEADERS
+      }
+    });
+  }
+  if (method === "GET" && path === "/manifest.webmanifest") {
+    const manifest = {
+      id: "/",
+      name: "Free AI Gateway — Yasser Abbas Haroon",
+      short_name: "Free AI",
+      description: "بوابة واستوديو الذكاء الاصطناعي الموحّد (Windows · Android · iPhone) — © 2026 Yasser Abbas Haroon",
+      start_url: "/?source=pwa",
+      scope: "/",
+      display: "standalone",
+      display_override: ["window-controls-overlay", "standalone", "minimal-ui"],
+      orientation: "any",
+      dir: "rtl",
+      lang: "ar",
+      background_color: "#07100e",
+      theme_color: "#07100e",
+      categories: ["productivity", "utilities", "developer"],
+      icons: [
+        { src: "/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any maskable" },
+        { src: "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any maskable" },
+        { src: "/icon-192.svg", sizes: "any", type: "image/svg+xml", purpose: "any" }
+      ],
+      shortcuts: [
+        { name: "محادثة جديدة", short_name: "جديد", url: "/?mode=auto", icons: [{ src: "/icon-192.png", sizes: "192x192" }] },
+        { name: "توليد صورة FLUX", short_name: "صورة", url: "/?mode=image", icons: [{ src: "/icon-192.png", sizes: "192x192" }] },
+        { name: "سيرة ذاتية PDF", short_name: "CV PDF", url: "/?mode=document", icons: [{ src: "/icon-192.png", sizes: "192x192" }] }
+      ]
+    };
+    return new Response(JSON.stringify(manifest), {
+      status: 200,
+      headers: {
+        "Content-Type": "application/manifest+json; charset=utf-8",
+        "Cache-Control": "public, max-age=3600",
+        ...SECURITY_HEADERS
+      }
+    });
+  }
+  if (method === "GET" && path === "/sw.js") {
+    const swCode = `
+const CACHE_NAME = 'fag-shell-v2.1';
+const SHELL_URLS = ['/', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png', '/favicon.ico'];
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(SHELL_URLS)).catch(() => {}));
+  self.skipWaiting();
+});
+self.addEventListener('activate', (e) => {
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))));
+  self.clients.claim();
+});
+self.addEventListener('fetch', (e) => {
+  const url = new URL(e.request.url);
+  if (e.request.method !== 'GET' || url.pathname.startsWith('/api/') || url.pathname.startsWith('/v1/') || url.pathname.startsWith('/install/')) return;
+  e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
+});`;
+    return new Response(swCode.trim(), {
+      status: 200,
+      headers: {
+        "Content-Type": "application/javascript; charset=utf-8",
+        "Cache-Control": "no-cache",
+        ...SECURITY_HEADERS
+      }
+    });
+  }
+  if (method === "GET" && (path === "/" || path === "/index.html")) {
+    const tsSiteKey = String(env?.TURNSTILE_SITE_KEY || "").trim();
+    return new Response(
+      renderStudioHtml({
+        turnstileSiteKey: tsSiteKey,
+        allowPublicSignup: env?.ALLOW_PUBLIC_SIGNUP !== "false"
+      }),
+      {
+        status: 200,
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "Content-Security-Policy": buildHtmlCsp(Boolean(tsSiteKey)),
+          "Cache-Control": "no-store",
+          ...SECURITY_HEADERS
+        }
+      }
+    );
+  }
+  if (method === "GET" && path === "/api/health") {
+    return jsonResponse(
+      {
+        ok: true,
+        service: GATEWAY_CONFIG.brandName,
+        author: GATEWAY_CONFIG.author,
+        copyright: GATEWAY_CONFIG.copyright,
+        version: "2.0.0-enterprise",
+        utcDay: getUtcDayString(),
+        multiTenant: true,
+        allowPublicSignup: env?.ALLOW_PUBLIC_SIGNUP !== "false",
+        turnstileEnabled: Boolean(env?.TURNSTILE_SECRET_KEY),
+        gatewayKeyConfigured: Boolean(env?.GATEWAY_KEY && env.GATEWAY_KEY.trim().length > 0),
+        bindings: {
+          db: db.isPersistent,
+          ai: Boolean(env?.AI && typeof env.AI.run === "function"),
+          media: media.isPersistent
+        },
+        configuredProviders: {
+          google: Boolean(env?.GEMINI_KEY),
+          groq: Boolean(env?.GROQ_KEY),
+          nvidia: Boolean(env?.NVIDIA_KEY),
+          openrouter: Boolean(env?.OPENROUTER_KEY),
+          kilo: Boolean(env?.KILO_KEY),
+          cloudflare: Boolean(env?.AI && typeof env.AI.run === "function"),
+          huggingface: true
+        }
+      },
+      200,
+      corsHeaders
+    );
+  }
+  if (method === "GET" && path.startsWith("/api/media/")) {
+    const rawKey = decodeURIComponent(path.slice("/api/media/".length));
+    const sigCheck = await verifyMediaSignature(rawKey, url, signingSecret);
+    if (!sigCheck.ok) {
+      await db.init();
+      const auth2 = await authenticateRequest(request, env, db);
+      if (!auth2.ok) {
+        return errorResponse(sigCheck.reason || "Unauthorized media access.", 401, "authentication_error", corsHeaders);
+      }
+      if (auth2.user.role !== "admin" && !rawKey.includes(`/${auth2.user.id}/`)) {
+        return errorResponse("Forbidden media resource.", 403, "forbidden", corsHeaders);
+      }
+    }
+    return media.serve(rawKey, request);
+  }
+  await db.init();
+  const clientIp = getClientIp(request);
+  if (method === "POST" && path === "/api/auth/register") {
+    if (env?.ALLOW_PUBLIC_SIGNUP === "false") {
+      return errorResponse("التسجيل العام مغلق حالياً من قبل الإدارة.", 403, "signup_disabled", corsHeaders);
+    }
+    const rl = await db.checkDistributedRateLimit(`signup:${clientIp}`, 10, 60 * 60 * 1e3);
+    if (!rl.allowed) {
+      return errorResponse("تم تجاوز حد محاولات التسجيل. حاول لاحقاً.", 429, "rate_limit_error", {
+        ...corsHeaders,
+        "Retry-After": String(rl.retryAfterSec)
+      });
+    }
+    const body = await parseJsonBody(request);
+    const tsCheck = await verifyTurnstileIfConfigured(body?.turnstileToken, clientIp, env);
+    if (!tsCheck.ok) return errorResponse(tsCheck.error, 400, "turnstile_failed", corsHeaders);
+    const email = String(body?.email || "").trim().toLowerCase();
+    const password = String(body?.password || "");
+    const displayName = String(body?.displayName || "").trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return errorResponse("يرجى إدخال بريد إلكتروني صحيح.", 400, "invalid_email", corsHeaders);
+    }
+    if (password.length < 8) {
+      return errorResponse("يجب أن تتكون كلمة المرور من 8 أحرف على الأقل.", 400, "weak_password", corsHeaders);
+    }
+    try {
+      const passwordHash = await hashPassword(password);
+      const user = await db.createUser({ email, displayName, passwordHash, role: "user" });
+      const sess = await db.createSession(user.id, {
+        ip: clientIp,
+        userAgent: request.headers.get("User-Agent") || ""
+      });
+      return jsonResponse(
+        { authenticated: true, user, copyright: GATEWAY_CONFIG.copyright },
+        201,
+        {
+          ...corsHeaders,
+          "Set-Cookie": buildSessionCookie(sess.rawToken, request)
+        }
+      );
+    } catch (err) {
+      return errorResponse(err?.message || "Registration failed.", err?.status || 400, "registration_error", corsHeaders);
+    }
+  }
+  if (method === "POST" && path === "/api/auth/login") {
+    const lockout2 = checkAuthLockout(clientIp);
+    if (lockout2.locked) {
+      return errorResponse(`تم إيقاف المحاولات مؤقتاً لمدة ${lockout2.retryAfterSec} ثانية.`, 429, "rate_limit_error", {
+        ...corsHeaders,
+        "Retry-After": String(lockout2.retryAfterSec)
+      });
+    }
+    const distRl = await db.checkDistributedRateLimit(`login:${clientIp}`, 25, 15 * 60 * 1e3);
+    if (!distRl.allowed) {
+      return errorResponse("تم تجاوز عدد محاولات تسجيل الدخول. حاول بعد قليل.", 429, "rate_limit_error", {
+        ...corsHeaders,
+        "Retry-After": String(distRl.retryAfterSec)
+      });
+    }
+    const body = await parseJsonBody(request);
+    const tsCheck = await verifyTurnstileIfConfigured(body?.turnstileToken, clientIp, env);
+    if (!tsCheck.ok) return errorResponse(tsCheck.error, 400, "turnstile_failed", corsHeaders);
+    let authedUser = null;
+    if (body?.gatewayKey) {
+      const expected = String(env?.GATEWAY_KEY || "").trim();
+      if (!expected) {
+        return errorResponse("GATEWAY_KEY غير مضبوط في إعدادات Worker Secrets.", 503, "config_error", corsHeaders);
+      }
+      if (await timingSafeEqual(String(body.gatewayKey).trim(), expected)) {
+        authedUser = await db.ensureOwnerAdmin();
+      }
+    } else if (body?.email && body?.password) {
+      const userRow = await db.findUserByEmail(body.email);
+      if (userRow && await verifyPassword(body.password, userRow.password_hash)) {
+        if (userRow.status !== "active") {
+          return errorResponse("هذا الحساب معلّق من قبل الإدارة.", 403, "account_suspended", corsHeaders);
+        }
+        authedUser = await db.findUserById(userRow.id);
+      }
+    }
+    if (!authedUser) {
+      recordAuthFailure(clientIp);
+      return errorResponse("بيانات الدخول غير صحيحة.", 401, "authentication_error", corsHeaders);
+    }
+    clearAuthFailures(clientIp);
+    await db.touchUserLogin(authedUser.id);
+    const sess = await db.createSession(authedUser.id, {
+      ip: clientIp,
+      userAgent: request.headers.get("User-Agent") || ""
+    });
+    return jsonResponse(
+      { authenticated: true, user: authedUser, copyright: GATEWAY_CONFIG.copyright },
+      200,
+      {
+        ...corsHeaders,
+        "Set-Cookie": buildSessionCookie(sess.rawToken, request)
+      }
+    );
+  }
+  if (method === "POST" && path === "/api/auth/logout") {
+    const cookies = parseCookies(request);
+    if (cookies[SESSION_COOKIE_NAME]) {
+      const tokenHash = await sha256Hex(cookies[SESSION_COOKIE_NAME]);
+      await db.deleteSessionByHash(tokenHash);
+    }
+    return jsonResponse({ ok: true }, 200, {
+      ...corsHeaders,
+      "Set-Cookie": buildClearSessionCookie(request)
+    });
+  }
+  const lockout = checkAuthLockout(clientIp);
+  if (lockout.locked) {
+    return errorResponse(`Too many failed attempts. Retry after ${lockout.retryAfterSec}s.`, 429, "rate_limit_error", {
+      ...corsHeaders,
+      "Retry-After": String(lockout.retryAfterSec)
+    });
+  }
+  const auth = await authenticateRequest(request, env, db);
+  if (!auth.ok) {
+    if (auth.status === 401) recordAuthFailure(clientIp);
+    return errorResponse(auth.error, auth.status, "authentication_error", corsHeaders);
+  }
+  clearAuthFailures(clientIp);
+  const currentUser = auth.user;
+  const { effectiveEnv, hasByok, byokProviders } = await db.getEffectiveUserEnv(currentUser.id);
+  try {
+    if (method === "GET" && path === "/api/auth/me" || method === "POST" && path === "/api/auth/verify") {
+      const todayUsage = await db.getUserUsageToday(currentUser.id);
+      return jsonResponse(
+        {
+          authenticated: true,
+          authType: auth.authType,
+          user: currentUser,
+          todayUsage,
+          hasByok,
+          byokProviders,
+          service: GATEWAY_CONFIG.brandName,
+          author: GATEWAY_CONFIG.author,
+          copyright: GATEWAY_CONFIG.copyright
+        },
+        200,
+        corsHeaders
+      );
+    }
+    if (method === "GET" && path === "/api/user/keys") {
+      const keys = await db.listUserApiKeys(currentUser.id);
+      return jsonResponse({ keys }, 200, corsHeaders);
+    }
+    if (method === "POST" && path === "/api/user/keys") {
+      const body = await parseJsonBody(request).catch(() => ({}));
+      const created = await db.createUserApiKey(currentUser.id, body?.name || "مفتاح OpenAI شخصي");
+      return jsonResponse({ key: created }, 201, corsHeaders);
+    }
+    const delApiKeyMatch = path.match(/^\/api\/user\/keys\/([^/]+)$/);
+    if (method === "DELETE" && delApiKeyMatch) {
+      await db.revokeUserApiKey(currentUser.id, decodeURIComponent(delApiKeyMatch[1]));
+      return jsonResponse({ ok: true }, 200, corsHeaders);
+    }
+    if (method === "GET" && path === "/api/user/byok") {
+      const keys = await db.listUserProviderKeys(currentUser.id);
+      return jsonResponse(
+        {
+          providers: Object.keys(BYOK_PROVIDER_MAP),
+          configured: keys
+        },
+        200,
+        corsHeaders
+      );
+    }
+    if (method === "PUT" && path === "/api/user/byok") {
+      const body = await parseJsonBody(request);
+      if (!body?.provider || !body?.apiKey) {
+        return errorResponse('Fields "provider" and "apiKey" are required.', 400, "invalid_request_error", corsHeaders);
+      }
+      const saved = await db.setUserProviderKey(currentUser.id, body.provider, body.apiKey);
+      return jsonResponse({ ok: true, saved }, 200, corsHeaders);
+    }
+    const delByokMatch = path.match(/^\/api\/user\/byok\/([^/]+)$/);
+    if (method === "DELETE" && delByokMatch) {
+      await db.deleteUserProviderKey(currentUser.id, decodeURIComponent(delByokMatch[1]));
+      return jsonResponse({ ok: true }, 200, corsHeaders);
+    }
+    if (path.startsWith("/api/admin/")) {
+      if (currentUser.role !== "admin") {
+        return errorResponse("Admin privileges required.", 403, "forbidden", corsHeaders);
+      }
+      if (method === "GET" && path === "/api/admin/overview") {
+        const [users, analytics] = await Promise.all([db.listUsersAdmin(150), db.getDailyAnalytics()]);
+        return jsonResponse(
+          {
+            author: GATEWAY_CONFIG.author,
+            utcDay: getUtcDayString(),
+            analytics,
+            users
+          },
+          200,
+          corsHeaders
+        );
+      }
+      const adminUserMatch = path.match(/^\/api\/admin\/users\/([^/]+)$/);
+      if (method === "PATCH" && adminUserMatch) {
+        const targetId = decodeURIComponent(adminUserMatch[1]);
+        const body = await parseJsonBody(request);
+        const updated = await db.updateUserAdmin(targetId, body || {});
+        if (!updated) return errorResponse("User not found.", 404, "not_found", corsHeaders);
+        return jsonResponse({ user: updated }, 200, corsHeaders);
+      }
+    }
+    if (method === "GET" && path === "/v1/models") {
+      const nowSec = Math.floor(Date.now() / 1e3);
+      const data = [
+        {
+          id: "auto",
+          object: "model",
+          created: nowSec,
+          owned_by: "yasser-abbas-haroon",
+          description: "Automatic task-aware router with multi-provider failover"
+        },
+        ...TEXT_MODELS.map((m) => ({
+          id: m.id,
+          object: "model",
+          created: nowSec,
+          owned_by: m.provider,
+          api_model: m.apiModel,
+          configured: isModelConfigured(m, effectiveEnv),
+          supports_vision: Boolean(m.supportsVision),
+          daily_limit: m.dailyLimit,
+          rpm_limit: m.rpmLimit
+        })),
+        { id: MEDIA_MODELS.image.id, object: "model", created: nowSec, owned_by: "cloudflare", modality: "image" },
+        { id: MEDIA_MODELS.tts.id, object: "model", created: nowSec, owned_by: "google", modality: "audio" }
+      ];
+      return jsonResponse({ object: "list", data }, 200, corsHeaders);
+    }
+    if (method === "POST" && path === "/v1/chat/completions") {
+      const quota = await db.checkUserQuota(currentUser, "text", hasByok);
+      if (!quota.allowed) return errorResponse(quota.message, 429, "quota_exceeded", corsHeaders);
+      const body = await parseJsonBody(request);
+      if (!body || !Array.isArray(body.messages) || body.messages.length === 0) {
+        return errorResponse('Field "messages" must be a non-empty array.', 400, "invalid_request_error", corsHeaders);
+      }
+      const lastUserMsg = [...body.messages].reverse().find((m) => m.role === "user")?.content || "";
+      const intentInfo = classifyIntent(
+        typeof lastUserMsg === "string" ? lastUserMsg : JSON.stringify(lastUserMsg),
+        "auto"
+      );
+      const taskType = intentInfo.intent === "code" || intentInfo.intent === "document" ? intentInfo.intent : "chat";
+      if (body.stream === true) {
+        const streamMeta = await routeChatCompletionStream({
+          env: effectiveEnv,
+          db,
+          messages: body.messages,
+          requestedModel: body.model || "auto",
+          taskType,
+          temperature: body.temperature,
+          maxTokens: body.max_tokens,
+          allowFallbackOnManual: body.fallback !== false
+        });
+        const enc2 = new TextEncoder();
+        const created = Math.floor(Date.now() / 1e3);
+        const readable = new ReadableStream({
+          async start(controller) {
+            let fullChars = 0;
+            try {
+              const roleChunk = {
+                id: streamMeta.id,
+                object: "chat.completion.chunk",
+                created,
+                model: streamMeta.model,
+                choices: [{ index: 0, delta: { role: "assistant" }, finish_reason: null }]
+              };
+              controller.enqueue(enc2.encode(`data: ${JSON.stringify(roleChunk)}
+
+`));
+              for await (const tok of streamMeta.tokenIterator) {
+                if (tok.delta) {
+                  fullChars += tok.delta.length;
+                  const chunk = {
+                    id: streamMeta.id,
+                    object: "chat.completion.chunk",
+                    created,
+                    model: streamMeta.model,
+                    choices: [{ index: 0, delta: { content: tok.delta }, finish_reason: null }]
+                  };
+                  controller.enqueue(enc2.encode(`data: ${JSON.stringify(chunk)}
+
+`));
+                }
+              }
+              const compTokens = Math.max(1, Math.ceil(fullChars / 4));
+              const totalTokens = streamMeta.promptTokens + compTokens;
+              const endChunk = {
+                id: streamMeta.id,
+                object: "chat.completion.chunk",
+                created,
+                model: streamMeta.model,
+                choices: [{ index: 0, delta: {}, finish_reason: "stop" }],
+                usage: {
+                  prompt_tokens: streamMeta.promptTokens,
+                  completion_tokens: compTokens,
+                  total_tokens: totalTokens
+                }
+              };
+              controller.enqueue(enc2.encode(`data: ${JSON.stringify(endChunk)}
+
+`));
+              controller.enqueue(enc2.encode("data: [DONE]\n\n"));
+              controller.close();
+              const finishTasks = Promise.all([
+                db.incrementUsage(streamMeta.model, totalTokens),
+                db.incrementUserUsage(currentUser.id, "text", totalTokens),
+                db.clearCooldown(streamMeta.model),
+                db.logRequest({
+                  userId: currentUser.id,
+                  endpoint: "/v1/chat/completions",
+                  taskType,
+                  selectedProvider: streamMeta.model,
+                  usedByok: hasByok,
+                  attempts: streamMeta.attempts.length,
+                  latencyMs: Date.now() - streamMeta.startedAt,
+                  status: 200
+                })
+              ]);
+              if (ctx?.waitUntil) ctx.waitUntil(finishTasks);
+              else await finishTasks;
+            } catch (err) {
+              controller.enqueue(
+                enc2.encode(`data: ${JSON.stringify({ error: { message: sanitizeErrorMessage(err?.message, effectiveEnv) } })}
+
+`)
+              );
+              controller.close();
+            }
+          }
+        });
+        return new Response(readable, {
+          status: 200,
+          headers: {
+            "Content-Type": "text/event-stream; charset=utf-8",
+            "Cache-Control": "no-cache, no-transform",
+            Connection: "keep-alive",
+            ...corsHeaders,
+            ...SECURITY_HEADERS
+          }
+        });
+      }
+      const result = await routeChatCompletion({
+        env: effectiveEnv,
+        db,
+        messages: body.messages,
+        requestedModel: body.model || "auto",
+        taskType,
+        temperature: body.temperature,
+        maxTokens: body.max_tokens,
+        allowFallbackOnManual: body.fallback !== false
+      });
+      const postTasks = Promise.all([
+        db.incrementUserUsage(currentUser.id, "text", result.usage?.total_tokens || 0),
+        db.logRequest({
+          userId: currentUser.id,
+          endpoint: "/v1/chat/completions",
+          taskType,
+          selectedProvider: result.model,
+          usedByok: hasByok,
+          cacheHit: Boolean(result.cacheHit),
+          attempts: result.attempts.length,
+          latencyMs: result.totalMs,
+          status: 200
+        })
+      ]);
+      if (ctx?.waitUntil) ctx.waitUntil(postTasks);
+      else await postTasks;
+      return jsonResponse(buildOpenAiCompletionPayload(result, hasByok), 200, corsHeaders);
+    }
+    if (method === "POST" && path === "/v1/images/generations") {
+      const quota = await db.checkUserQuota(currentUser, "image", false);
+      if (!quota.allowed) return errorResponse(quota.message, 429, "quota_exceeded", corsHeaders);
+      const body = await parseJsonBody(request);
+      const prompt = String(body?.prompt || "").trim();
+      if (!prompt) return errorResponse('Field "prompt" is required.', 400, "invalid_request_error", corsHeaders);
+      const responseFormat = body?.response_format === "url" ? "url" : "b64_json";
+      const img = await invokeFluxImage(prompt, { steps: body?.steps || 4 }, effectiveEnv);
+      await Promise.all([
+        db.incrementUsage(MEDIA_MODELS.image.id, 1),
+        db.incrementUserUsage(currentUser.id, "image", 0)
+      ]);
+      if (responseFormat === "url") {
+        const stored = await media.save({
+          bytes: img.bytes,
+          contentType: img.contentType,
+          extension: img.extension,
+          prefix: `images/${currentUser.id}`,
+          customMeta: { model: MEDIA_MODELS.image.id, userId: currentUser.id }
+        });
+        const signed = stored.key ? await signMediaUrl(stored.key, currentUser.id, signingSecret, 3600) : stored.url;
+        return jsonResponse(
+          { created: Math.floor(Date.now() / 1e3), model: MEDIA_MODELS.image.id, data: [{ url: signed, revised_prompt: prompt }] },
+          200,
+          corsHeaders
+        );
+      }
+      return jsonResponse(
+        {
+          created: Math.floor(Date.now() / 1e3),
+          model: MEDIA_MODELS.image.id,
+          data: [{ b64_json: uint8ArrayToBase64(img.bytes), revised_prompt: prompt }]
+        },
+        200,
+        corsHeaders
+      );
+    }
+    if (method === "POST" && path === "/v1/audio/speech") {
+      const body = await parseJsonBody(request);
+      const input = String(body?.input || "").trim();
+      if (!input) return errorResponse('Field "input" is required.', 400, "invalid_request_error", corsHeaders);
+      const tts = await invokeGeminiTts(input, { voiceName: body?.voice || MEDIA_MODELS.tts.defaultVoice }, effectiveEnv);
+      await Promise.all([
+        db.incrementUsage(MEDIA_MODELS.tts.id, 1),
+        db.incrementUserUsage(currentUser.id, "tts", 0)
+      ]);
+      return new Response(tts.bytes, {
+        status: 200,
+        headers: {
+          "Content-Type": tts.contentType,
+          "Content-Disposition": `inline; filename="speech.${tts.extension}"`,
+          ...corsHeaders,
+          ...SECURITY_HEADERS
+        }
+      });
+    }
+    if (method === "GET" && path === "/api/status") {
+      const nowMs = Date.now();
+      const day = getUtcDayString();
+      const [usageMap, cooldownMap, analytics, userUsage] = await Promise.all([
+        db.getUsageMap(day),
+        db.getCooldownMap(nowMs),
+        db.getDailyAnalytics(day),
+        db.getUserUsageToday(currentUser.id, day)
+      ]);
+      let totalDailyLimit = 0;
+      let totalUsed = 0;
+      let readyCount = 0;
+      const models = TEXT_MODELS.map((m) => {
+        const configured = isModelConfigured(m, effectiveEnv);
+        const usage = usageMap.get(m.id) || { count: 0, tokensEst: 0 };
+        const used = usage.count;
+        const remaining = Math.max(0, m.dailyLimit - used);
+        const cd = cooldownMap.get(m.id);
+        const inCooldown = Boolean(cd && cd.untilTs > nowMs);
+        let status = "ready";
+        if (!configured) status = "unconfigured";
+        else if (remaining <= 0) status = "exhausted";
+        else if (inCooldown) status = "cooldown";
+        if (configured) {
+          totalDailyLimit += m.dailyLimit;
+          totalUsed += Math.min(used, m.dailyLimit);
+          if (status === "ready") readyCount += 1;
+        }
+        return {
+          id: m.id,
+          label: m.label,
+          provider: m.provider,
+          providerLabel: m.providerLabel,
+          apiModel: m.apiModel,
+          configured,
+          supportsVision: Boolean(m.supportsVision),
+          dailyLimit: m.dailyLimit,
+          rpmLimit: m.rpmLimit,
+          currentRpm: getCurrentRpmCount(m.id, nowMs),
+          used,
+          remaining,
+          tokensEst: usage.tokensEst,
+          percentLeft: m.dailyLimit > 0 ? Math.round(remaining / m.dailyLimit * 100) : 0,
+          status,
+          cooldownUntil: inCooldown ? cd.untilTs : null,
+          cooldownReason: inCooldown ? cd.reason : null,
+          notes: m.notes
+        };
+      });
+      const mediaStatus = Object.values(MEDIA_MODELS).map((mm) => {
+        const usage = usageMap.get(mm.id) || { count: 0 };
+        const used = usage.count;
+        const remaining = Math.max(0, mm.dailyLimit - used);
+        let configured = true;
+        if (mm.provider === "cloudflare") configured = Boolean(effectiveEnv?.AI && typeof effectiveEnv.AI.run === "function");
+        else if (mm.provider === "google") configured = Boolean(effectiveEnv?.GEMINI_KEY);
+        return {
+          id: mm.id,
+          label: mm.label,
+          provider: mm.provider,
+          providerLabel: mm.providerLabel,
+          category: mm.category,
+          configured,
+          dailyLimit: mm.dailyLimit,
+          used,
+          remaining,
+          percentLeft: mm.dailyLimit > 0 ? Math.round(remaining / mm.dailyLimit * 100) : 0,
+          notes: mm.notes
+        };
+      });
+      return jsonResponse(
+        {
+          utcDay: day,
+          author: GATEWAY_CONFIG.author,
+          user: currentUser,
+          userUsage,
+          hasByok,
+          byokProviders,
+          readyCount,
+          totalModels: TEXT_MODELS.length,
+          totalDailyLimit: totalDailyLimit || getTotalDailyTextQuota(),
+          configuredDailyLimit: totalDailyLimit,
+          theoreticalDailyLimit: getTotalDailyTextQuota(),
+          totalUsed,
+          totalRemaining: Math.max(0, totalDailyLimit - totalUsed),
+          analytics,
+          bindings: {
+            db: db.isPersistent,
+            ai: Boolean(effectiveEnv?.AI && typeof effectiveEnv.AI.run === "function"),
+            media: media.isPersistent
+          },
+          models,
+          media: mediaStatus
+        },
+        200,
+        corsHeaders
+      );
+    }
+    if (method === "POST" && path === "/api/cooldown/reset") {
+      if (currentUser.role !== "admin") {
+        return errorResponse("Admin privileges required to reset global cooldowns.", 403, "forbidden", corsHeaders);
+      }
+      const body = await parseJsonBody(request).catch(() => ({}));
+      if (body?.providerId) await db.clearCooldown(body.providerId);
+      else {
+        await db.clearAllCooldowns();
+        resetRpmWindows();
+      }
+      return jsonResponse({ ok: true }, 200, corsHeaders);
+    }
+    if (method === "GET" && path === "/api/projects") {
+      const projects = await db.listProjects(currentUser.id, 80);
+      return jsonResponse({ projects }, 200, corsHeaders);
+    }
+    if (method === "POST" && path === "/api/projects") {
+      const body = await parseJsonBody(request).catch(() => ({}));
+      const project = await db.createProject(currentUser.id, {
+        title: body?.title || "مشروع جديد",
+        systemPrompt: body?.systemPrompt || ""
+      });
+      return jsonResponse({ project }, 201, corsHeaders);
+    }
+    const projectExportMatch = path.match(/^\/api\/projects\/([^/]+)\/export$/);
+    if (method === "GET" && projectExportMatch) {
+      const projectId = decodeURIComponent(projectExportMatch[1]);
+      const project = await db.getProject(projectId, currentUser.id);
+      if (!project) return errorResponse("Project not found.", 404, "not_found", corsHeaders);
+      const messages = await db.listMessages(projectId, currentUser.id, 200);
+      const format = url.searchParams.get("format") || "md";
+      if (format === "json") {
+        return jsonResponse(
+          {
+            exportedBy: GATEWAY_CONFIG.author,
+            copyright: GATEWAY_CONFIG.copyright,
+            exportedAt: (/* @__PURE__ */ new Date()).toISOString(),
+            project,
+            messages
+          },
+          200,
+          corsHeaders
+        );
+      }
+      const mdLines = [
+        `# ${project.title}`,
+        `> Exported from Free AI Gateway — © 2026 ${GATEWAY_CONFIG.author}`,
+        "",
+        ...messages.flatMap((m) => [
+          `## ${m.role === "user" ? "المستخدم" : `المساعد (${m.model || "AI"})`}`,
+          "",
+          m.content,
+          "",
+          "---",
+          ""
+        ])
+      ];
+      return new Response(mdLines.join("\n"), {
+        status: 200,
+        headers: {
+          "Content-Type": "text/markdown; charset=utf-8",
+          "Content-Disposition": `attachment; filename="project-${projectId.slice(0, 8)}.md"`,
+          ...corsHeaders,
+          ...SECURITY_HEADERS
+        }
+      });
+    }
+    const projectMessagesMatch = path.match(/^\/api\/projects\/([^/]+)\/messages$/);
+    if (method === "GET" && projectMessagesMatch) {
+      const projectId = decodeURIComponent(projectMessagesMatch[1]);
+      const project = await db.getProject(projectId, currentUser.id);
+      if (!project) return errorResponse("Project not found.", 404, "not_found", corsHeaders);
+      const rawMessages = await db.listMessages(projectId, currentUser.id, 150);
+      const messages = await Promise.all(rawMessages.map((m) => resignMessageMedia(m, currentUser.id, signingSecret)));
+      return jsonResponse({ project, messages }, 200, corsHeaders);
+    }
+    const projectIdMatch = path.match(/^\/api\/projects\/([^/]+)$/);
+    if (projectIdMatch) {
+      const projectId = decodeURIComponent(projectIdMatch[1]);
+      if (method === "PATCH") {
+        const body = await parseJsonBody(request);
+        const updated = await db.updateProject(projectId, currentUser.id, {
+          title: body?.title,
+          systemPrompt: body?.systemPrompt
+        });
+        if (!updated) return errorResponse("Project not found.", 404, "not_found", corsHeaders);
+        return jsonResponse({ project: updated }, 200, corsHeaders);
+      }
+      if (method === "DELETE") {
+        const deleted = await db.deleteProject(projectId, currentUser.id);
+        if (!deleted) return errorResponse("Project not found.", 404, "not_found", corsHeaders);
+        return jsonResponse({ ok: true, id: projectId }, 200, corsHeaders);
+      }
+    }
+    if (method === "POST" && (path === "/api/chat" || path === "/api/chat/stream")) {
+      const wantStream = path === "/api/chat/stream";
+      const body = await parseJsonBody(request);
+      const regenerate = Boolean(body?.regenerate);
+      const messageText = String(body?.message || "").trim();
+      const fileAttachment = body?.fileAttachment && typeof body.fileAttachment.content === "string" && body.fileAttachment.content.trim() ? {
+        name: String(body.fileAttachment.name || "document.txt").slice(0, 80),
+        content: body.fileAttachment.content.slice(0, 24e3)
+      } : null;
+      let validatedVision = null;
+      if (body?.imageDataUrl) {
+        const check = validateVisionDataUrl(body.imageDataUrl);
+        if (!check.ok) return errorResponse(check.error, 400, "invalid_image", corsHeaders);
+        validatedVision = { ...check, rawDataUrl: body.imageDataUrl };
+      }
+      if (!regenerate && !messageText && !validatedVision && !fileAttachment) {
+        return errorResponse("Message cannot be empty.", 400, "invalid_request_error", corsHeaders);
+      }
+      const mode = body?.mode || "auto";
+      const requestedModel = body?.model || "auto";
+      let project = body?.projectId ? await db.getProject(body.projectId, currentUser.id) : null;
+      if (!project) {
+        if (regenerate) return errorResponse("Project not found for regeneration.", 404, "not_found", corsHeaders);
+        const autoTitle = (messageText || fileAttachment?.name || "تحليل صورة").replace(/\s+/g, " ").slice(0, 48);
+        project = await db.createProject(currentUser.id, { title: autoTitle || "مشروع جديد" });
+      } else if (!regenerate && project.title === "مشروع جديد") {
+        const autoTitle = (messageText || fileAttachment?.name || "تحليل صورة").replace(/\s+/g, " ").slice(0, 48);
+        if (autoTitle) project = await db.updateProject(project.id, currentUser.id, { title: autoTitle });
+      }
+      let storedVision = null;
+      if (validatedVision) {
+        const imgBytes = base64ToUint8Array(validatedVision.base64Body);
+        const saved = await media.save({
+          bytes: imgBytes,
+          contentType: validatedVision.mime,
+          extension: validatedVision.ext,
+          prefix: `vision/${currentUser.id}`,
+          customMeta: { userId: currentUser.id, type: "vision_input" }
+        });
+        const signedUrl = saved.key ? await signMediaUrl(saved.key, currentUser.id, signingSecret, 3600) : validatedVision.rawDataUrl;
+        storedVision = {
+          mediaKey: saved.key,
+          imageUrl: signedUrl,
+          rawDataUrl: validatedVision.rawDataUrl
+        };
+      }
+      let userMessage = null;
+      let effectivePrompt = messageText;
+      if (regenerate) {
+        await db.deleteLastAssistantMessage(project.id, currentUser.id);
+        const existing = await db.listMessages(project.id, currentUser.id, 150);
+        const lastUser = [...existing].reverse().find((m) => m.role === "user");
+        if (!lastUser) {
+          return errorResponse("No previous user prompt found to regenerate.", 400, "invalid_request_error", corsHeaders);
+        }
+        userMessage = lastUser;
+        effectivePrompt = lastUser.content;
+      } else {
+        const fullStoredContent = fileAttachment ? `${messageText || `حلّل الملف المرفق (${fileAttachment.name}) بالتفصيل.`}
+
+[محتوى الملف المرفق: ${fileAttachment.name}]
+\`\`\`
+${fileAttachment.content}
+\`\`\`` : messageText || "حلّل هذه الصورة المرفقة بالتفصيل.";
+        userMessage = await db.addMessage({
+          projectId: project.id,
+          userId: currentUser.id,
+          role: "user",
+          content: fullStoredContent,
+          mediaType: storedVision ? "vision_input" : fileAttachment ? "document_input" : null,
+          mediaKey: storedVision?.mediaKey || null,
+          mediaMeta: storedVision ? { imageUrl: storedVision.imageUrl, storedInR2: Boolean(storedVision.mediaKey) } : fileAttachment ? { fileName: fileAttachment.name, chars: fileAttachment.content.length } : null
+        });
+        effectivePrompt = fullStoredContent;
+      }
+      const intentInfo = storedVision || fileAttachment ? { intent: "chat", overlayText: null, wantsVoiceover: false } : classifyIntent(effectivePrompt, mode);
+      if (intentInfo.intent === "image") {
+        const quota2 = await db.checkUserQuota(currentUser, "image", false);
+        if (!quota2.allowed) return errorResponse(quota2.message, 429, "quota_exceeded", corsHeaders);
+        const imgResult = await generateSmartImage({
+          env: effectiveEnv,
+          db,
+          media,
+          prompt: effectivePrompt,
+          steps: body?.steps || 4,
+          userId: currentUser.id
+        });
+        await db.incrementUserUsage(currentUser.id, "image", 0);
+        const caption = imgResult.overlayText ? `تم توليد الصورة بنجاح عبر **${imgResult.modelLabel}** مع تجهيز النص العربي «${imgResult.overlayText}» بخط عربي واضح قابل للتحميل.` : `تم توليد الصورة بنجاح عبر **${imgResult.modelLabel}** (Cloudflare Workers AI).`;
+        const assistantMessage2 = await db.addMessage({
+          projectId: project.id,
+          userId: currentUser.id,
+          role: "assistant",
+          content: caption,
+          provider: "cloudflare",
+          model: imgResult.model,
+          latencyMs: imgResult.latencyMs,
+          mediaType: "image",
+          mediaKey: imgResult.mediaKey,
+          mediaMeta: {
+            imageUrl: imgResult.imageUrl,
+            enhancedPrompt: imgResult.enhancedPrompt,
+            overlayText: imgResult.overlayText,
+            storedInR2: imgResult.storedInR2
+          }
+        });
+        const payload = { project, userMessage, assistantMessage: assistantMessage2, media: imgResult };
+        return wantStream ? singleEventSseResponse(payload, corsHeaders) : jsonResponse(payload, 200, corsHeaders);
+      }
+      if (intentInfo.intent === "video") {
+        const quota2 = await db.checkUserQuota(currentUser, "video", false);
+        if (!quota2.allowed) return errorResponse(quota2.message, 429, "quota_exceeded", corsHeaders);
+        const vidResult = await generateSmartVideo({
+          env: effectiveEnv,
+          db,
+          media,
+          prompt: effectivePrompt,
+          withVoiceover: body?.withVoiceover ?? null,
+          userId: currentUser.id
+        });
+        await db.incrementUserUsage(currentUser.id, "video", 0);
+        const caption = vidResult.audioUrl ? `تم إنتاج مقطع الفيديو (5 ثوانٍ) عبر **${vidResult.modelLabel}** مع تعليق صوتي عربي عبر **Gemini TTS**:
+
+> ${vidResult.narrationAr}` : `تم إنتاج مقطع الفيديو (5 ثوانٍ) عبر **${vidResult.modelLabel}**.`;
+        const assistantMessage2 = await db.addMessage({
+          projectId: project.id,
+          userId: currentUser.id,
+          role: "assistant",
+          content: caption,
+          provider: "huggingface",
+          model: vidResult.model,
+          latencyMs: vidResult.latencyMs,
+          mediaType: "video",
+          mediaKey: vidResult.mediaKey,
+          mediaMeta: {
+            videoUrl: vidResult.videoUrl,
+            audioUrl: vidResult.audioUrl,
+            audioKey: vidResult.audioKey,
+            narrationAr: vidResult.narrationAr,
+            ttsWarning: vidResult.ttsWarning,
+            enhancedPrompt: vidResult.enhancedPrompt
+          }
+        });
+        const payload = { project, userMessage, assistantMessage: assistantMessage2, media: vidResult };
+        return wantStream ? singleEventSseResponse(payload, corsHeaders) : jsonResponse(payload, 200, corsHeaders);
+      }
+      const quota = await db.checkUserQuota(currentUser, "text", hasByok);
+      if (!quota.allowed) return errorResponse(quota.message, 429, "quota_exceeded", corsHeaders);
+      const contextMessages = await db.getContextMessages(project.id, currentUser.id);
+      if (storedVision && contextMessages.length > 0) {
+        const lastIdx = contextMessages.length - 1;
+        if (contextMessages[lastIdx].role === "user") {
+          contextMessages[lastIdx] = {
+            role: "user",
+            content: [
+              { type: "text", text: contextMessages[lastIdx].content },
+              { type: "image_url", image_url: { url: storedVision.rawDataUrl } }
+            ]
+          };
+        }
+      }
+      if (project.system_prompt) {
+        contextMessages.unshift({ role: "system", content: project.system_prompt });
+      }
+      if (wantStream) {
+        const streamMeta = await routeChatCompletionStream({
+          env: effectiveEnv,
+          db,
+          messages: contextMessages,
+          requestedModel,
+          taskType: intentInfo.intent,
+          temperature: body?.temperature,
+          maxTokens: body?.maxTokens,
+          allowFallbackOnManual: body?.allowFallback !== false,
+          injectStudioSystemPrompt: !project.system_prompt
+        });
+        const enc2 = new TextEncoder();
+        const readable = new ReadableStream({
+          async start(controller) {
+            let rawText = "";
+            let rawReasoning = "";
+            try {
+              controller.enqueue(
+                enc2.encode(
+                  `event: meta
+data: ${JSON.stringify({
+                    project,
+                    userMessage,
+                    model: streamMeta.model,
+                    modelLabel: streamMeta.modelLabel,
+                    providerLabel: streamMeta.providerLabel,
+                    skippedCount: streamMeta.skippedCount,
+                    attempts: streamMeta.attempts,
+                    usedByok: hasByok
+                  })}
+
+`
+                )
+              );
+              for await (const tok of streamMeta.tokenIterator) {
+                if (tok.reasoningDelta) {
+                  rawReasoning += tok.reasoningDelta;
+                  controller.enqueue(enc2.encode(`event: reasoning
+data: ${JSON.stringify({ delta: tok.reasoningDelta })}
+
+`));
+                }
+                if (tok.delta) {
+                  rawText += tok.delta;
+                  controller.enqueue(enc2.encode(`event: token
+data: ${JSON.stringify({ delta: tok.delta })}
+
+`));
+                }
+              }
+              const latencyMs = Date.now() - streamMeta.startedAt;
+              const parsed = splitReasoningTags(rawText, rawReasoning || null);
+              const artifact = extractInteractiveArtifact(parsed.content, intentInfo.intent);
+              const totalTokens = streamMeta.promptTokens + Math.max(1, Math.ceil(parsed.content.length / 4));
+              const assistantMessage2 = await db.addMessage({
+                projectId: project.id,
+                userId: currentUser.id,
+                role: "assistant",
+                content: parsed.content,
+                provider: streamMeta.provider,
+                model: streamMeta.model,
+                latencyMs,
+                failover: {
+                  modelLabel: streamMeta.modelLabel,
+                  providerLabel: streamMeta.providerLabel,
+                  taskType: intentInfo.intent,
+                  skippedCount: streamMeta.skippedCount,
+                  attempts: streamMeta.attempts,
+                  reasoning: parsed.reasoning,
+                  artifact,
+                  usedByok: hasByok
+                }
+              });
+              await Promise.all([
+                db.incrementUsage(streamMeta.model, totalTokens),
+                db.incrementUserUsage(currentUser.id, "text", totalTokens),
+                db.clearCooldown(streamMeta.model),
+                db.logRequest({
+                  userId: currentUser.id,
+                  endpoint: "/api/chat/stream",
+                  taskType: intentInfo.intent,
+                  selectedProvider: streamMeta.model,
+                  usedByok: hasByok,
+                  attempts: streamMeta.attempts.length,
+                  latencyMs,
+                  status: 200
+                })
+              ]);
+              controller.enqueue(
+                enc2.encode(
+                  `event: done
+data: ${JSON.stringify({
+                    project,
+                    userMessage,
+                    assistantMessage: assistantMessage2,
+                    artifact
+                  })}
+
+`
+                )
+              );
+              controller.close();
+            } catch (err) {
+              controller.enqueue(
+                enc2.encode(
+                  `event: error
+data: ${JSON.stringify({
+                    message: sanitizeErrorMessage(err?.message || "Stream interrupted", effectiveEnv)
+                  })}
+
+`
+                )
+              );
+              controller.close();
+            }
+          }
+        });
+        return new Response(readable, {
+          status: 200,
+          headers: {
+            "Content-Type": "text/event-stream; charset=utf-8",
+            "Cache-Control": "no-cache, no-transform",
+            Connection: "keep-alive",
+            ...corsHeaders,
+            ...SECURITY_HEADERS
+          }
+        });
+      }
+      const completion = await routeChatCompletion({
+        env: effectiveEnv,
+        db,
+        messages: contextMessages,
+        requestedModel,
+        taskType: intentInfo.intent,
+        temperature: body?.temperature,
+        maxTokens: body?.maxTokens,
+        allowFallbackOnManual: body?.allowFallback !== false,
+        injectStudioSystemPrompt: !project.system_prompt,
+        enableCache: !regenerate && !project.system_prompt
+      });
+      const assistantMessage = await db.addMessage({
+        projectId: project.id,
+        userId: currentUser.id,
+        role: "assistant",
+        content: completion.content,
+        provider: completion.provider,
+        model: completion.model,
+        latencyMs: completion.latencyMs,
+        failover: {
+          modelLabel: completion.modelLabel,
+          providerLabel: completion.providerLabel,
+          taskType: completion.taskType,
+          skippedCount: completion.skippedCount,
+          attempts: completion.attempts,
+          reasoning: completion.reasoning,
+          artifact: completion.artifact,
+          cacheHit: Boolean(completion.cacheHit),
+          usedByok: hasByok
+        }
+      });
+      const logPromise = Promise.all([
+        db.incrementUserUsage(currentUser.id, "text", completion.usage?.total_tokens || 0),
+        db.logRequest({
+          userId: currentUser.id,
+          endpoint: "/api/chat",
+          taskType: completion.taskType,
+          selectedProvider: completion.model,
+          usedByok: hasByok,
+          cacheHit: Boolean(completion.cacheHit),
+          attempts: completion.attempts.length,
+          latencyMs: completion.totalMs,
+          status: 200
+        })
+      ]);
+      if (ctx?.waitUntil) ctx.waitUntil(logPromise);
+      else await logPromise;
+      return jsonResponse(
+        {
+          project,
+          userMessage,
+          assistantMessage,
+          artifact: completion.artifact,
+          failover: {
+            model: completion.model,
+            modelLabel: completion.modelLabel,
+            providerLabel: completion.providerLabel,
+            taskType: completion.taskType,
+            latencyMs: completion.latencyMs,
+            skippedCount: completion.skippedCount,
+            attempts: completion.attempts,
+            reasoning: completion.reasoning,
+            cacheHit: Boolean(completion.cacheHit),
+            usedByok: hasByok
+          }
+        },
+        200,
+        corsHeaders
+      );
+    }
+    if (method === "POST" && path === "/api/media/image") {
+      const quota = await db.checkUserQuota(currentUser, "image", false);
+      if (!quota.allowed) return errorResponse(quota.message, 429, "quota_exceeded", corsHeaders);
+      const body = await parseJsonBody(request);
+      if (!body?.prompt) return errorResponse('Field "prompt" is required.', 400, "invalid_request_error", corsHeaders);
+      const res = await generateSmartImage({ env: effectiveEnv, db, media, prompt: body.prompt, steps: body.steps || 4, userId: currentUser.id });
+      await db.incrementUserUsage(currentUser.id, "image", 0);
+      return jsonResponse(res, 200, corsHeaders);
+    }
+    if (method === "POST" && path === "/api/media/video") {
+      const quota = await db.checkUserQuota(currentUser, "video", false);
+      if (!quota.allowed) return errorResponse(quota.message, 429, "quota_exceeded", corsHeaders);
+      const body = await parseJsonBody(request);
+      if (!body?.prompt) return errorResponse('Field "prompt" is required.', 400, "invalid_request_error", corsHeaders);
+      const res = await generateSmartVideo({ env: effectiveEnv, db, media, prompt: body.prompt, withVoiceover: body.withVoiceover ?? null, userId: currentUser.id });
+      await db.incrementUserUsage(currentUser.id, "video", 0);
+      return jsonResponse(res, 200, corsHeaders);
+    }
+    if (method === "POST" && path === "/api/media/tts") {
+      const body = await parseJsonBody(request);
+      if (!body?.text) return errorResponse('Field "text" is required.', 400, "invalid_request_error", corsHeaders);
+      const res = await generateArabicVoiceover({ env: effectiveEnv, db, media, text: body.text, voiceName: body.voiceName, userId: currentUser.id });
+      await db.incrementUserUsage(currentUser.id, "tts", 0);
+      return jsonResponse(res, 200, corsHeaders);
+    }
+    return errorResponse(`Route not found: ${method} ${path}`, 404, "not_found", corsHeaders);
+  } catch (err) {
+    const status = err?.status && err.status >= 400 && err.status < 600 ? err.status : 500;
+    const msg = sanitizeErrorMessage(err?.message || "Internal Gateway Error", effectiveEnv);
+    return errorResponse(msg, status, err?.code || "gateway_error", corsHeaders);
+  }
+}
+__name(handleRequest, "handleRequest");
+async function parseJsonBody(request) {
+  try {
+    return await request.json();
+  } catch {
+    return null;
+  }
+}
+__name(parseJsonBody, "parseJsonBody");
+async function resignMessageMedia(m, userId, signingSecret) {
+  if (!m?.mediaMeta) return m;
+  const meta = { ...m.mediaMeta };
+  if (m.mediaKey) {
+    const signed = await signMediaUrl(m.mediaKey, userId, signingSecret, 3600);
+    if (m.mediaType === "image" || m.mediaType === "vision_input") meta.imageUrl = signed;
+    else if (m.mediaType === "video") meta.videoUrl = signed;
+  }
+  if (meta.audioKey) {
+    meta.audioUrl = await signMediaUrl(meta.audioKey, userId, signingSecret, 3600);
+  }
+  return { ...m, mediaMeta: meta };
+}
+__name(resignMessageMedia, "resignMessageMedia");
+function singleEventSseResponse(payload, corsHeaders) {
+  const enc2 = new TextEncoder();
+  const body = enc2.encode(`event: done
+data: ${JSON.stringify(payload)}
+
+`);
+  return new Response(body, {
+    status: 200,
+    headers: {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache, no-transform",
+      ...corsHeaders,
+      ...SECURITY_HEADERS
+    }
+  });
+}
+__name(singleEventSseResponse, "singleEventSseResponse");
+function buildOpenAiCompletionPayload(result, usedByok = false) {
+  return {
+    id: result.id,
+    object: "chat.completion",
+    created: Math.floor(Date.now() / 1e3),
+    model: result.model,
+    choices: [
+      {
+        index: 0,
+        message: {
+          role: "assistant",
+          content: result.content,
+          ...result.reasoning ? { reasoning_content: result.reasoning } : {}
+        },
+        finish_reason: result.finishReason || "stop"
+      }
+    ],
+    usage: result.usage,
+    gateway_meta: {
+      provider: result.provider,
+      provider_label: result.providerLabel,
+      model_label: result.modelLabel,
+      task_type: result.taskType,
+      latency_ms: result.latencyMs,
+      skipped_count: result.skippedCount,
+      attempts: result.attempts,
+      cache_hit: Boolean(result.cacheHit),
+      used_byok: Boolean(usedByok),
+      author: GATEWAY_CONFIG.author
+    }
+  };
+}
+__name(buildOpenAiCompletionPayload, "buildOpenAiCompletionPayload");
+
+// src/index.js
+var index_default = {
+  async fetch(request, env, ctx) {
+    return handleRequest(request, env, ctx);
+  }
+};
+export {
+  index_default as default
+};

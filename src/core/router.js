@@ -1,0 +1,575 @@
+/**
+ * ============================================================================
+ * RESILIENT AI ROUTER, TRUE SSE STREAMING, SMART CACHE & MULTIMODAL PIPELINES
+ * Copyright (c) 2026 Yasser Abbas Haroon. All Rights Reserved.
+ * ============================================================================
+ */
+
+import { GATEWAY_CONFIG, MEDIA_MODELS } from '../config/models.js';
+import { buildCandidateChain, classifyIntent } from './classifier.js';
+import { sha256Hex, signMediaUrl } from './crypto.js';
+import {
+  ProviderError,
+  estimateTokens,
+  invokeFluxImage,
+  invokeGeminiTts,
+  invokeLtxVideo,
+  invokeTextModel,
+  invokeTextModelStream,
+} from './providers.js';
+import { recordRpmUsage } from './rpm.js';
+import { getMasterSigningSecret, sanitizeErrorMessage } from './security.js';
+
+const STUDIO_SYSTEM_PROMPTS = {
+  chat:
+    'أنت مساعد ذكاء اصطناعي احترافي متعدد اللغات. أجب بدقة علمية ووضوح واختصار منظم، واستخدم اللغة العربية الفصحى السلسة عندما يسألك المستخدم بالعربية.',
+  code:
+    'أنت مهندس برمجيات خبير. عندما يطلب المستخدم صفحة ويب أو تطبيقاً تفاعلياً أو أداة بـ HTML/CSS/JS، قدّم ملف HTML كامل ومتكامل ومستقل يعمل مباشرةً داخل كتلة كود ```html ... ``` بتصميم احترافي متجاوب ودعم RTL عند العربية. وعند طلب أكواد أخرى (Python, SQL, JS...) قدّم كوداً نظيفاً ومُختبراً داخل كتلة كود واضحة.',
+  document:
+    'أنت مصمم وثائق احترافي وخبير موارد بشرية وكتابة تقارير رسمية. عندما يطلب المستخدم سيرة ذاتية (CV) أو تقريراً قابلاً للطباعة أو التصدير بصيغة PDF، أنشئ صفحة HTML كاملة ومنسّقة للطباعة (A4) داخل كتلة كود ```html ... ``` بتصميم عربي RTL فائق الأناقة مع @media print جاهزة للتصدير الفوري إلى PDF، مع ملخص موجز قبله.',
+};
+
+function messagesContainImage(messages) {
+  if (!Array.isArray(messages)) return false;
+  return messages.some(
+    (m) => Array.isArray(m?.content) && m.content.some((p) => p?.type === 'image_url' && p?.image_url?.url)
+  );
+}
+
+async function computeCacheKey({ messages, taskType, requestedModel }) {
+  const nonSys = (messages || []).filter((m) => m.role !== 'system');
+  // Only cache single-turn text prompts without images (never cache multi-turn personal chats)
+  if (nonSys.length !== 1 || nonSys[0].role !== 'user' || typeof nonSys[0].content !== 'string') {
+    return null;
+  }
+  const prompt = nonSys[0].content.trim();
+  if (prompt.length < 4 || prompt.length > 600) return null;
+  return sha256Hex(`v2|${taskType}|${requestedModel}|${prompt.toLowerCase()}`);
+}
+
+/**
+ * Routes a chat completion request across eligible providers with smart caching & automatic failover.
+ */
+export async function routeChatCompletion({
+  env,
+  db,
+  messages,
+  requestedModel = 'auto',
+  taskType = 'chat',
+  temperature = GATEWAY_CONFIG.defaultTemperature,
+  maxTokens = GATEWAY_CONFIG.defaultMaxTokens,
+  allowFallbackOnManual = true,
+  injectStudioSystemPrompt = false,
+  enableCache = true,
+}) {
+  const startedAt = Date.now();
+  const hasImageAttachment = messagesContainImage(messages);
+
+  // Smart Exact-Match Response Cache (accelerates repeated queries & saves free-tier quota)
+  let cacheKey = null;
+  if (enableCache && !hasImageAttachment) {
+    cacheKey = await computeCacheKey({ messages, taskType, requestedModel });
+    if (cacheKey) {
+      const cached = await db.getCachedResponse(cacheKey);
+      if (cached && cached.content) {
+        const artifact = extractInteractiveArtifact(cached.content, taskType);
+        const tokens = Math.ceil(cached.content.length / 4);
+        return {
+          id: `chatcmpl-cache-${crypto.randomUUID().replace(/-/g, '').slice(0, 18)}`,
+          content: cached.content,
+          reasoning: null,
+          finishReason: 'stop',
+          usage: { prompt_tokens: 0, completion_tokens: tokens, total_tokens: tokens },
+          model: cached.model || 'cache',
+          modelLabel: `${cached.model || 'AI'} · ذاكرة فورية`,
+          provider: cached.provider || 'cache',
+          providerLabel: 'Smart Cache',
+          taskType,
+          latencyMs: Math.max(1, Date.now() - startedAt),
+          totalMs: Math.max(1, Date.now() - startedAt),
+          attempts: [{ id: cached.model || 'cache', label: 'Smart Cache', provider: 'D1 Cache', ok: true, ms: 1 }],
+          skippedCount: 0,
+          cacheHit: true,
+          artifact,
+        };
+      }
+    }
+  }
+
+  const [usageMap, cooldownMap] = await Promise.all([db.getUsageMap(), db.getCooldownMap()]);
+
+  const candidates = buildCandidateChain({
+    env,
+    taskType,
+    requestedModel,
+    usageMap,
+    cooldownMap,
+    allowFallbackOnManual,
+    hasImageAttachment,
+  });
+
+  if (candidates.length === 0) {
+    throw new ProviderError(
+      'لا يوجد أي مزوّد ذكاء اصطناعي مُهيّأ حالياً. أضف مفتاحاً واحداً على الأقل في أسرار البوابة أو في خزنة «مفاتيحي و BYOK».',
+      { status: 503, code: 'no_providers_available' }
+    );
+  }
+
+  let preparedMessages = Array.isArray(messages) ? [...messages] : [];
+  if (injectStudioSystemPrompt && !preparedMessages.some((m) => m.role === 'system')) {
+    const sysPrompt = STUDIO_SYSTEM_PROMPTS[taskType] || STUDIO_SYSTEM_PROMPTS.chat;
+    preparedMessages = [{ role: 'system', content: sysPrompt }, ...preparedMessages];
+  }
+
+  const attempts = [];
+
+  for (const model of candidates) {
+    const t0 = Date.now();
+    recordRpmUsage(model.id);
+    try {
+      const result = await invokeTextModel(
+        model,
+        preparedMessages,
+        { temperature, maxTokens, timeoutMs: model.timeoutMs },
+        env
+      );
+
+      const latencyMs = Date.now() - t0;
+      const parsed = splitReasoningTags(result.content, result.reasoning);
+
+      attempts.push({
+        id: model.id,
+        label: model.label,
+        provider: model.providerLabel,
+        ok: true,
+        ms: latencyMs,
+      });
+
+      const postTasks = [
+        db.incrementUsage(model.id, result.usage?.total_tokens || 0),
+        db.clearCooldown(model.id),
+      ];
+      if (cacheKey && parsed.content.length <= 16000) {
+        postTasks.push(db.setCachedResponse(cacheKey, { content: parsed.content, provider: model.provider, model: model.id }));
+      }
+      await Promise.all(postTasks);
+
+      const artifact = extractInteractiveArtifact(parsed.content, taskType);
+
+      return {
+        id: `chatcmpl-${crypto.randomUUID().replace(/-/g, '').slice(0, 24)}`,
+        content: parsed.content,
+        reasoning: parsed.reasoning,
+        finishReason: result.finishReason || 'stop',
+        usage: result.usage,
+        model: model.id,
+        modelLabel: model.label,
+        provider: model.provider,
+        providerLabel: model.providerLabel,
+        taskType,
+        latencyMs,
+        totalMs: Date.now() - startedAt,
+        attempts,
+        skippedCount: attempts.filter((a) => !a.ok).length,
+        cacheHit: false,
+        artifact,
+      };
+    } catch (err) {
+      const latencyMs = Date.now() - t0;
+      const status = err?.status || 502;
+      const reason = err?.isTimeout
+        ? 'Timeout'
+        : status === 429
+        ? 'Rate Limit'
+        : status === 401 || status === 403
+        ? 'Auth Error'
+        : sanitizeErrorMessage(err?.message || 'Failed', env).slice(0, 80);
+
+      attempts.push({
+        id: model.id,
+        label: model.label,
+        provider: model.providerLabel,
+        ok: false,
+        status,
+        reason,
+        ms: latencyMs,
+      });
+
+      await db.recordFailure(model.id, {
+        status,
+        reason,
+        isDailyExhausted: Boolean(err?.isDailyExhausted),
+      });
+    }
+  }
+
+  throw new ProviderError(
+    `فشلت جميع النماذج المتاحة (${attempts.length} محاولات). يرجى التحقق من المفاتيح أو المحاولة بعد قليل.`,
+    { status: 503, code: 'all_providers_failed' }
+  );
+}
+
+/**
+ * True Upstream Token-by-Token Streaming Router with Pre-Stream Automatic Failover.
+ * Opens the upstream stream first; any HTTP 429/401/5xx fails over transparently before returning.
+ */
+export async function routeChatCompletionStream({
+  env,
+  db,
+  messages,
+  requestedModel = 'auto',
+  taskType = 'chat',
+  temperature = GATEWAY_CONFIG.defaultTemperature,
+  maxTokens = GATEWAY_CONFIG.defaultMaxTokens,
+  allowFallbackOnManual = true,
+  injectStudioSystemPrompt = false,
+  enableCache = true,
+}) {
+  const startedAt = Date.now();
+  const hasImageAttachment = messagesContainImage(messages);
+
+  if (enableCache && !hasImageAttachment) {
+    const cacheKey = await computeCacheKey({ messages, taskType, requestedModel });
+    if (cacheKey) {
+      const cached = await db.getCachedResponse(cacheKey);
+      if (cached && cached.content) {
+        const text = cached.content;
+        return {
+          id: `chatcmpl-cache-${crypto.randomUUID().replace(/-/g, '').slice(0, 18)}`,
+          model: cached.model || 'cache',
+          modelLabel: `${cached.model || 'AI'} · ذاكرة فورية`,
+          provider: cached.provider || 'cache',
+          providerLabel: 'Smart Cache',
+          taskType,
+          startedAt,
+          promptTokens: 0,
+          cacheHit: true,
+          attempts: [{ id: cached.model || 'cache', label: 'Smart Cache', provider: 'D1 Cache', ok: true, ms: 1 }],
+          skippedCount: 0,
+          tokenIterator: (async function* () {
+            const step = 36;
+            for (let i = 0; i < text.length; i += step) {
+              yield { delta: text.slice(i, i + step), reasoningDelta: '' };
+            }
+          })(),
+        };
+      }
+    }
+  }
+
+  const [usageMap, cooldownMap] = await Promise.all([db.getUsageMap(), db.getCooldownMap()]);
+
+  const candidates = buildCandidateChain({
+    env,
+    taskType,
+    requestedModel,
+    usageMap,
+    cooldownMap,
+    allowFallbackOnManual,
+    hasImageAttachment,
+  });
+
+  if (candidates.length === 0) {
+    throw new ProviderError('لا يوجد أي مزوّد ذكاء اصطناعي مُهيّأ حالياً.', {
+      status: 503,
+      code: 'no_providers_available',
+    });
+  }
+
+  let preparedMessages = Array.isArray(messages) ? [...messages] : [];
+  if (injectStudioSystemPrompt && !preparedMessages.some((m) => m.role === 'system')) {
+    const sysPrompt = STUDIO_SYSTEM_PROMPTS[taskType] || STUDIO_SYSTEM_PROMPTS.chat;
+    preparedMessages = [{ role: 'system', content: sysPrompt }, ...preparedMessages];
+  }
+
+  const attempts = [];
+  const promptTokens = estimateTokens(preparedMessages);
+
+  for (const model of candidates) {
+    const t0 = Date.now();
+    recordRpmUsage(model.id);
+    try {
+      const tokenIterator = await invokeTextModelStream(
+        model,
+        preparedMessages,
+        { temperature, maxTokens, timeoutMs: model.timeoutMs },
+        env
+      );
+      attempts.push({
+        id: model.id,
+        label: model.label,
+        provider: model.providerLabel,
+        ok: true,
+        ms: Date.now() - t0,
+      });
+
+      return {
+        id: `chatcmpl-${crypto.randomUUID().replace(/-/g, '').slice(0, 24)}`,
+        model: model.id,
+        modelLabel: model.label,
+        provider: model.provider,
+        providerLabel: model.providerLabel,
+        taskType,
+        startedAt,
+        promptTokens,
+        attempts,
+        skippedCount: attempts.filter((a) => !a.ok).length,
+        tokenIterator,
+      };
+    } catch (err) {
+      const latencyMs = Date.now() - t0;
+      const status = err?.status || 502;
+      const reason = err?.isTimeout
+        ? 'Timeout'
+        : status === 429
+        ? 'Rate Limit'
+        : status === 401 || status === 403
+        ? 'Auth Error'
+        : sanitizeErrorMessage(err?.message || 'Failed', env).slice(0, 80);
+
+      attempts.push({
+        id: model.id,
+        label: model.label,
+        provider: model.providerLabel,
+        ok: false,
+        status,
+        reason,
+        ms: latencyMs,
+      });
+
+      await db.recordFailure(model.id, {
+        status,
+        reason,
+        isDailyExhausted: Boolean(err?.isDailyExhausted),
+      });
+    }
+  }
+
+  throw new ProviderError(`فشلت جميع النماذج المتاحة للبث المباشر (${attempts.length} محاولات).`, {
+    status: 503,
+    code: 'all_providers_failed',
+  });
+}
+
+export function splitReasoningTags(rawContent, explicitReasoning = null) {
+  let content = String(rawContent || '');
+  let reasoning = explicitReasoning || null;
+
+  const thinkMatch = content.match(/<think>([\s\S]*?)<\/think>/i);
+  if (thinkMatch) {
+    const extracted = thinkMatch[1].trim();
+    reasoning = reasoning ? `${reasoning}\n\n${extracted}` : extracted;
+    content = content.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+  }
+  return { content, reasoning };
+}
+
+export function extractInteractiveArtifact(content, taskType = 'chat') {
+  const src = String(content || '');
+  const htmlMatch = src.match(/```(?:html|htm)\s*\n([\s\S]*?)```/i);
+  if (!htmlMatch || !htmlMatch[1]) return null;
+
+  const code = htmlMatch[1].trim();
+  if (code.length < 40) return null;
+
+  const titleMatch = code.match(/<title>([^<]{1,80})<\/title>/i) || code.match(/<h1[^>]*>([^<]{1,80})<\/h1>/i);
+  const defaultTitle = taskType === 'document' ? 'مستند جاهز للطباعة / PDF' : 'معاينة حية للتطبيق';
+
+  return {
+    type: taskType === 'document' ? 'document' : 'html',
+    title: titleMatch ? titleMatch[1].trim() : defaultTitle,
+    code,
+    printable: taskType === 'document' || /سيرة|cv|resume|تقرير|@media\s+print/i.test(code),
+  };
+}
+
+/**
+ * Smart Image Generation Pipeline (FLUX.1-schnell + crisp Arabic overlay + HMAC Signed R2 URL).
+ */
+export async function generateSmartImage({ env, db, media, prompt, steps = 4, userId = 'owner-admin' }) {
+  const startedAt = Date.now();
+  const intentInfo = classifyIntent(prompt, 'image');
+  let enhancedPrompt = String(prompt || '').trim();
+  let overlayText = intentInfo.overlayText;
+
+  try {
+    const refine = await routeChatCompletion({
+      env,
+      db,
+      taskType: 'chat',
+      requestedModel: 'auto',
+      maxTokens: 300,
+      temperature: 0.4,
+      enableCache: false,
+      messages: [
+        {
+          role: 'system',
+          content:
+            'You convert user image requests (Arabic or English) into a strict JSON object with two keys: {"prompt_en": "vivid photographic or design prompt in English for FLUX.1, with NO text or letters rendered inside the image", "overlay_ar": "exact short Arabic brand/title text the user asked to write on the image, or null if none"}. Output ONLY valid JSON.',
+        },
+        { role: 'user', content: prompt },
+      ],
+    });
+    const jsonMatch = refine.content.match(/\{[\s\S]*\}/);
+    if (jsonMatch) {
+      const parsed = JSON.parse(jsonMatch[0]);
+      if (parsed.prompt_en && typeof parsed.prompt_en === 'string') enhancedPrompt = parsed.prompt_en.trim();
+      if (!overlayText && parsed.overlay_ar && typeof parsed.overlay_ar === 'string') overlayText = parsed.overlay_ar.trim();
+    }
+  } catch {}
+
+  const fluxPrompt = overlayText
+    ? `${enhancedPrompt}, clean minimalist composition, leave generous clean empty negative space at bottom for typography, strictly NO text, NO letters, NO words, NO watermark`
+    : enhancedPrompt;
+
+  const img = await invokeFluxImage(fluxPrompt, { steps }, env);
+  const stored = await media.save({
+    bytes: img.bytes,
+    contentType: img.contentType,
+    extension: img.extension,
+    prefix: `images/${userId}`,
+    customMeta: { model: MEDIA_MODELS.image.id, userId },
+  });
+
+  const signedUrl = stored.key
+    ? await signMediaUrl(stored.key, userId, getMasterSigningSecret(env), 3600)
+    : stored.url;
+
+  await db.incrementUsage(MEDIA_MODELS.image.id, 1);
+
+  return {
+    mediaType: 'image',
+    imageUrl: signedUrl,
+    mediaKey: stored.key,
+    storedInR2: stored.storedInR2,
+    enhancedPrompt: fluxPrompt,
+    overlayText: overlayText || null,
+    model: MEDIA_MODELS.image.id,
+    modelLabel: MEDIA_MODELS.image.label,
+    providerLabel: MEDIA_MODELS.image.providerLabel,
+    latencyMs: Date.now() - startedAt,
+  };
+}
+
+/**
+ * Smart Video + Arabic Voiceover Pipeline (LTX-Video + Gemini TTS + HMAC Signed R2 URLs).
+ */
+export async function generateSmartVideo({ env, db, media, prompt, withVoiceover = null, userId = 'owner-admin' }) {
+  const startedAt = Date.now();
+  const intentInfo = classifyIntent(prompt, 'video');
+  const wantsVoiceover = withVoiceover !== null ? Boolean(withVoiceover) : intentInfo.wantsVoiceover;
+
+  let videoPromptEn = String(prompt || '').trim();
+  let narrationAr = null;
+
+  try {
+    const refine = await routeChatCompletion({
+      env,
+      db,
+      taskType: 'chat',
+      requestedModel: 'auto',
+      maxTokens: 320,
+      temperature: 0.5,
+      enableCache: false,
+      messages: [
+        {
+          role: 'system',
+          content:
+            'Convert the user video request into a strict JSON object: {"video_prompt_en": "detailed cinematic 5-second video motion description in English for LTX-Video", "narration_ar": "one short poetic or informative Arabic voiceover sentence fitting 4-5 seconds (8 to 14 Arabic words)"}. Output ONLY valid JSON.',
+        },
+        { role: 'user', content: prompt },
+      ],
+    });
+    const jsonMatch = refine.content.match(/\{[\s\S]*\}/);
+    if (jsonMatch) {
+      const parsed = JSON.parse(jsonMatch[0]);
+      if (parsed.video_prompt_en) videoPromptEn = String(parsed.video_prompt_en).trim();
+      if (wantsVoiceover && parsed.narration_ar) narrationAr = String(parsed.narration_ar).trim();
+    }
+  } catch {
+    if (wantsVoiceover) narrationAr = String(prompt).slice(0, 120);
+  }
+
+  const tasks = [invokeLtxVideo(videoPromptEn, { durationSec: 5 }, env)];
+  if (wantsVoiceover && narrationAr && env?.GEMINI_KEY) {
+    tasks.push(
+      invokeGeminiTts(narrationAr, {}, env).catch((err) => ({
+        ttsError: sanitizeErrorMessage(err?.message || 'TTS unavailable', env),
+      }))
+    );
+  }
+
+  const [videoResult, ttsResult] = await Promise.all(tasks);
+  const signingSecret = getMasterSigningSecret(env);
+
+  const storedVideo = await media.save({
+    bytes: videoResult.bytes,
+    contentType: videoResult.contentType,
+    extension: videoResult.extension,
+    prefix: `videos/${userId}`,
+    customMeta: { model: MEDIA_MODELS.video.id, userId },
+  });
+  const signedVideoUrl = storedVideo.key
+    ? await signMediaUrl(storedVideo.key, userId, signingSecret, 3600)
+    : storedVideo.url;
+  await db.incrementUsage(MEDIA_MODELS.video.id, 1);
+
+  let audioUrl = null;
+  let audioKey = null;
+  let ttsWarning = null;
+
+  if (ttsResult && ttsResult.bytes) {
+    const storedAudio = await media.save({
+      bytes: ttsResult.bytes,
+      contentType: ttsResult.contentType,
+      extension: ttsResult.extension,
+      prefix: `audio/${userId}`,
+      customMeta: { model: MEDIA_MODELS.tts.id, userId },
+    });
+    audioUrl = storedAudio.key
+      ? await signMediaUrl(storedAudio.key, userId, signingSecret, 3600)
+      : storedAudio.url;
+    audioKey = storedAudio.key;
+    await db.incrementUsage(MEDIA_MODELS.tts.id, 1);
+  } else if (ttsResult?.ttsError) {
+    ttsWarning = ttsResult.ttsError;
+  }
+
+  return {
+    mediaType: 'video',
+    videoUrl: signedVideoUrl,
+    mediaKey: storedVideo.key,
+    audioUrl,
+    audioKey,
+    narrationAr,
+    ttsWarning,
+    enhancedPrompt: videoPromptEn,
+    model: MEDIA_MODELS.video.id,
+    modelLabel: MEDIA_MODELS.video.label,
+    providerLabel: MEDIA_MODELS.video.providerLabel,
+    latencyMs: Date.now() - startedAt,
+  };
+}
+
+export async function generateArabicVoiceover({ env, db, media, text, voiceName, userId = 'owner-admin' }) {
+  const startedAt = Date.now();
+  const tts = await invokeGeminiTts(text, { voiceName }, env);
+  const stored = await media.save({
+    bytes: tts.bytes,
+    contentType: tts.contentType,
+    extension: tts.extension,
+    prefix: `audio/${userId}`,
+    customMeta: { model: MEDIA_MODELS.tts.id, userId },
+  });
+  const signedAudioUrl = stored.key
+    ? await signMediaUrl(stored.key, userId, getMasterSigningSecret(env), 3600)
+    : stored.url;
+  await db.incrementUsage(MEDIA_MODELS.tts.id, 1);
+
+  return {
+    audioUrl: signedAudioUrl,
+    mediaKey: stored.key,
+    model: tts.model || MEDIA_MODELS.tts.id,
+    latencyMs: Date.now() - startedAt,
+  };
+}

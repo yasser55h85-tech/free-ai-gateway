@@ -1,0 +1,43 @@
+# ============================================================================
+# Free AI Gateway v2.0 — Enterprise Multi-Tenant Cloudflare Workers Config
+# Copyright (c) 2026 Yasser Abbas Haroon. All Rights Reserved.
+# ============================================================================
+name = "free-ai-gateway"
+main = "dist/worker.js"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Workers AI Binding (Free built-in inference + FLUX.1-schnell images — no API key needed)
+[ai]
+binding = "AI"
+
+# D1 SQLite Database Binding (Multi-Tenant Users, Projects, Quotas, BYOK Vault, Cache, Rate Limits)
+[[d1_databases]]
+binding = "DB"
+database_name = "free-ai-db"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+
+# R2 Object Storage Binding (Generated Images, Videos, Arabic TTS, Vision Uploads)
+[[r2_buckets]]
+binding = "MEDIA"
+bucket_name = "free-ai-media"
+
+# Observability logs
+[observability]
+enabled = true
+
+# ============================================================================
+# Secrets (Set via Cloudflare Dashboard -> Settings -> Variables and secrets):
+#   GATEWAY_KEY           (Required) Master Owner Admin password & signing fallback
+#   ENCRYPTION_KEY        (Recommended) Dedicated 32+ char secret for AES-256-GCM BYOK vault & HMAC URLs
+#   GEMINI_KEY            Google AI Studio (Gemma 4 31B, Gemini Flash, Gemini TTS)
+#   GROQ_KEY              Groq (GPT-OSS 120B, Llama 3.3 70B — ultra-fast <1s)
+#   OPENROUTER_KEY        OpenRouter (Free router & :free frontier models)
+#   NVIDIA_KEY            NVIDIA NIM (Nemotron 3 Ultra 550B, Qwen Coder — 40 RPM)
+#   KILO_KEY              (Optional) Kilo AI Gateway
+#   HF_TOKEN              (Optional) Hugging Face token for higher LTX-Video priority
+#   ALLOWED_ORIGINS       (Optional) Comma-separated allowed browser origins for strict CORS
+#   TURNSTILE_SITE_KEY    (Optional) Cloudflare Turnstile public site key for signup/login anti-bot
+#   TURNSTILE_SECRET_KEY  (Optional) Cloudflare Turnstile secret key
+#   ALLOW_PUBLIC_SIGNUP   (Optional) "true" (default) or "false" to make invite/admin-only
+# ============================================================================

@@ -1,0 +1,551 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { resolve, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const rootDir = resolve(__dirname, '..');
+
+const worker = (await import(resolve(rootDir, 'dist', 'worker.js'))).default;
+const { classifyIntent, extractArabicOverlayText } = await import(resolve(rootDir, 'src', 'core', 'classifier.js'));
+const { encodePcmToWav, parseSampleRateFromMime } = await import(resolve(rootDir, 'src', 'core', 'wav.js'));
+const { sanitizeErrorMessage } = await import(resolve(rootDir, 'src', 'core', 'security.js'));
+const { normalizeMessagesForModel } = await import(resolve(rootDir, 'src', 'core', 'providers.js'));
+const { isWithinRpmLimit, recordRpmUsage, resetRpmWindows } = await import(resolve(rootDir, 'src', 'core', 'rpm.js'));
+const { hashPassword, verifyPassword, encryptSecret, decryptSecret } = await import(
+  resolve(rootDir, 'src', 'core', 'crypto.js')
+);
+
+const MASTER_KEY = 'owner-master-gateway-key-2026';
+const ENC_KEY = 'dedicated-aes-256-gcm-encryption-secret-2026';
+
+function createMockR2() {
+  const store = new Map();
+  return {
+    async put(key, value, opts = {}) {
+      const bytes = value instanceof Uint8Array ? value : new Uint8Array(value);
+      store.set(key, { bytes, size: bytes.byteLength, httpMetadata: opts.httpMetadata || {}, httpEtag: '"e2"' });
+    },
+    async head(key) {
+      const o = store.get(key);
+      return o ? { size: o.size, httpMetadata: o.httpMetadata, httpEtag: o.httpEtag } : null;
+    },
+    async get(key, opts = {}) {
+      const o = store.get(key);
+      if (!o) return null;
+      const body = opts.range ? o.bytes.subarray(opts.range.offset, opts.range.offset + opts.range.length) : o.bytes;
+      return { size: o.size, httpMetadata: o.httpMetadata, httpEtag: o.httpEtag, body };
+    },
+    keys() {
+      return Array.from(store.keys());
+    },
+  };
+}
+
+function makeReq(path, { method = 'GET', body, headers = {}, bearer = MASTER_KEY, cookie } = {}) {
+  const h = { ...headers };
+  if (bearer) h.Authorization = `Bearer ${bearer}`;
+  if (cookie) h.Cookie = cookie;
+  if (body !== undefined && !h['Content-Type']) h['Content-Type'] = 'application/json';
+  return new Request(`https://gateway.example.workers.dev${path}`, {
+    method,
+    headers: h,
+    body: body !== undefined ? (typeof body === 'string' ? body : JSON.stringify(body)) : undefined,
+  });
+}
+
+function extractCookiePair(res) {
+  const setCookie = res.headers.get('Set-Cookie') || '';
+  return setCookie.split(';')[0];
+}
+
+test('1. Health, PWA manifest, PNG icons, Windows installer, Service Worker, CSP & Studio JS syntax', async () => {
+  const env = { GATEWAY_KEY: MASTER_KEY, ENCRYPTION_KEY: ENC_KEY };
+
+  const health = await (await worker.fetch(makeReq('/api/health', { bearer: null }), env, {})).json();
+  assert.equal(health.ok, true);
+  assert.equal(health.multiTenant, true);
+  assert.equal(health.author, 'Yasser Abbas Haroon');
+
+  // Verify real raster PNG icons for Windows, Android, and iPhone (PNG magic signature 89 50 4E 47)
+  for (const iconPath of ['/icon-192.png', '/icon-512.png', '/apple-touch-icon.png']) {
+    const iconRes = await worker.fetch(makeReq(iconPath, { bearer: null }), env, {});
+    assert.equal(iconRes.status, 200, `${iconPath} must return 200`);
+    assert.equal(iconRes.headers.get('Content-Type'), 'image/png');
+    const bytes = new Uint8Array(await iconRes.arrayBuffer());
+    assert.equal(bytes[0], 0x89);
+    assert.equal(bytes[1], 0x50);
+    assert.equal(bytes[2], 0x4e);
+    assert.equal(bytes[3], 0x47);
+  }
+
+  // Verify Windows 1-click desktop installer (.bat)
+  const winBatRes = await worker.fetch(makeReq('/install/windows.bat', { bearer: null }), env, {});
+  assert.equal(winBatRes.status, 200);
+  const batText = await winBatRes.text();
+  assert.match(batText, /Yasser Abbas Haroon/);
+  assert.match(batText, /https:\/\/gateway\.example\.workers\.dev/);
+  assert.match(batText, /--app=/);
+
+  const manifestRes = await worker.fetch(makeReq('/manifest.webmanifest', { bearer: null }), env, {});
+  assert.equal(manifestRes.status, 200);
+  const manifest = await manifestRes.json();
+  assert.match(manifest.name, /Yasser Abbas Haroon/);
+  assert.equal(manifest.display, 'standalone');
+  assert.ok(manifest.display_override.includes('window-controls-overlay'));
+  assert.ok(manifest.icons.some((i) => i.src === '/icon-192.png' && i.type === 'image/png'));
+  assert.ok(manifest.icons.some((i) => i.src === '/icon-512.png' && i.type === 'image/png'));
+  assert.ok(Array.isArray(manifest.shortcuts) && manifest.shortcuts.length >= 3);
+
+  const swRes = await worker.fetch(makeReq('/sw.js', { bearer: null }), env, {});
+  assert.equal(swRes.status, 200);
+  assert.match(await swRes.text(), /CACHE_NAME/);
+
+  const htmlRes = await worker.fetch(makeReq('/', { bearer: null }), env, {});
+  assert.equal(htmlRes.status, 200);
+  const csp = htmlRes.headers.get('Content-Security-Policy') || '';
+  assert.ok(csp.includes("default-src 'self'"));
+  assert.ok(!csp.includes('challenges.cloudflare.com'), 'Turnstile CSP should only open when TURNSTILE_SITE_KEY is set');
+  assert.equal(htmlRes.headers.get('X-Author'), 'Yasser Abbas Haroon');
+  const html = await htmlRes.text();
+  assert.match(html, /dir="rtl"/);
+  assert.match(html, /apple-mobile-web-app-capable/);
+  assert.match(html, /\/apple-touch-icon\.png/);
+  assert.match(html, /installModal/);
+  assert.match(html, /themeToggleBtn/);
+  assert.match(html, /data-theme="light"/);
+  assert.match(html, /Yasser Abbas Haroon/);
+
+  // Verify conditional Turnstile CSP & script injection when TURNSTILE_SITE_KEY is configured
+  const tsRes = await worker.fetch(
+    makeReq('/', { bearer: null }),
+    { ...env, TURNSTILE_SITE_KEY: '0x4AAAAAAATestKey' },
+    {}
+  );
+  assert.ok((tsRes.headers.get('Content-Security-Policy') || '').includes('challenges.cloudflare.com'));
+  const tsHtml = await tsRes.text();
+  assert.match(tsHtml, /challenges\.cloudflare\.com\/turnstile\/v0\/api\.js/);
+
+  const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/);
+  assert.ok(scriptMatch && scriptMatch[1]);
+  assert.doesNotThrow(() => new Function(scriptMatch[1]), 'Studio v2.0 JS must compile with zero syntax errors');
+});
+
+test('2. PBKDF2-SHA256 hashing & AES-256-GCM BYOK encryption integrity', async () => {
+  const hash = await hashPassword('StrongPass#2026');
+  assert.ok(hash.startsWith('pbkdf2$100000$'));
+  assert.equal(await verifyPassword('StrongPass#2026', hash), true);
+  assert.equal(await verifyPassword('WrongPass#2026', hash), false);
+
+  const secret = 'gsk_super_secret_user_groq_key_12345';
+  const enc = await encryptSecret(secret, ENC_KEY);
+  assert.ok(enc.startsWith('v2:'));
+  assert.ok(!enc.includes(secret));
+  assert.equal(await decryptSecret(enc, ENC_KEY), secret);
+  await assert.rejects(() => decryptSecret(enc, 'wrong-master-key'));
+});
+
+test('3. Multi-tenant accounts, HttpOnly sessions & STRICT cross-tenant isolation', async () => {
+  const env = {
+    GATEWAY_KEY: MASTER_KEY,
+    ENCRYPTION_KEY: ENC_KEY,
+    AI: { async run() { return { response: 'رد خاص بالمستخدم' }; } },
+  };
+
+  // Register User A
+  const regA = await worker.fetch(
+    makeReq('/api/auth/register', {
+      bearer: null,
+      method: 'POST',
+      body: { displayName: 'علي', email: 'ali@example.com', password: 'Password123!' },
+    }),
+    env,
+    {}
+  );
+  assert.equal(regA.status, 201);
+  const setCookieA = regA.headers.get('Set-Cookie') || '';
+  assert.ok(setCookieA.includes('HttpOnly') && setCookieA.includes('Secure'), 'Session cookie must be HttpOnly + Secure');
+  const cookieA = extractCookiePair(regA);
+
+  // Register User B
+  const regB = await worker.fetch(
+    makeReq('/api/auth/register', {
+      bearer: null,
+      method: 'POST',
+      body: { displayName: 'سارة', email: 'sara@example.com', password: 'Password456!' },
+    }),
+    env,
+    {}
+  );
+  assert.equal(regB.status, 201);
+  const cookieB = extractCookiePair(regB);
+
+  // User A creates a private project
+  const projARes = await worker.fetch(
+    makeReq('/api/projects', { bearer: null, cookie: cookieA, method: 'POST', body: { title: 'مشروع علي السري' } }),
+    env,
+    {}
+  );
+  assert.equal(projARes.status, 201);
+  const projA = (await projARes.json()).project;
+
+  // User B MUST NOT see, read, rename, export, or delete User A's project!
+  const listB = await (await worker.fetch(makeReq('/api/projects', { bearer: null, cookie: cookieB }), env, {})).json();
+  assert.equal(listB.projects.some((p) => p.id === projA.id), false, 'User B must not see User A projects');
+
+  const readCross = await worker.fetch(makeReq(`/api/projects/${projA.id}/messages`, { bearer: null, cookie: cookieB }), env, {});
+  assert.equal(readCross.status, 404);
+
+  const patchCross = await worker.fetch(
+    makeReq(`/api/projects/${projA.id}`, { bearer: null, cookie: cookieB, method: 'PATCH', body: { title: 'Hacked' } }),
+    env,
+    {}
+  );
+  assert.equal(patchCross.status, 404);
+
+  const delCross = await worker.fetch(makeReq(`/api/projects/${projA.id}`, { bearer: null, cookie: cookieB, method: 'DELETE' }), env, {});
+  assert.equal(delCross.status, 404);
+
+  // User B MUST NOT access Admin Control Panel (403 Forbidden)
+  const adminDenied = await worker.fetch(makeReq('/api/admin/overview', { bearer: null, cookie: cookieB }), env, {});
+  assert.equal(adminDenied.status, 403);
+});
+
+test('4. Personal OpenAI API Keys (fag_sk_*), BYOK Vault & per-user key isolation', async () => {
+  const originalFetch = globalThis.fetch;
+  let capturedAuthHeader = '';
+
+  globalThis.fetch = async (url, init) => {
+    if (String(url).includes('api.groq.com')) {
+      capturedAuthHeader = init?.headers?.Authorization || '';
+      return new Response(
+        JSON.stringify({
+          id: 'byok-1',
+          choices: [{ message: { role: 'assistant', content: 'إجابة بمفتاحك الخاص BYOK!' }, finish_reason: 'stop' }],
+          usage: { prompt_tokens: 10, completion_tokens: 12, total_tokens: 22 },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+    return new Response('Fail', { status: 500 });
+  };
+
+  try {
+    const env = { GATEWAY_KEY: MASTER_KEY, ENCRYPTION_KEY: ENC_KEY };
+    const reg = await worker.fetch(
+      makeReq('/api/auth/register', {
+        bearer: null,
+        method: 'POST',
+        body: { displayName: 'زينب', email: 'zainab@example.com', password: 'Password789!' },
+      }),
+      env,
+      {}
+    );
+    const cookie = extractCookiePair(reg);
+
+    // User generates a personal OpenAI API key
+    const keyRes = await worker.fetch(
+      makeReq('/api/user/keys', { bearer: null, cookie, method: 'POST', body: { name: 'Python SDK' } }),
+      env,
+      {}
+    );
+    assert.equal(keyRes.status, 201);
+    const personalKey = (await keyRes.json()).key;
+    assert.ok(personalKey.rawKey.startsWith('fag_sk_'));
+
+    // User saves personal Groq key into AES-256-GCM BYOK vault
+    const byokSave = await worker.fetch(
+      makeReq('/api/user/byok', {
+        bearer: null,
+        cookie,
+        method: 'PUT',
+        body: { provider: 'groq', apiKey: 'gsk_zainab_private_byok_999' },
+      }),
+      env,
+      {}
+    );
+    assert.equal(byokSave.status, 200);
+
+    // Call /v1/chat/completions using ONLY User's personal fag_sk_* key (no platform GROQ_KEY configured!)
+    const oaiRes = await worker.fetch(
+      makeReq('/v1/chat/completions', {
+        bearer: personalKey.rawKey,
+        method: 'POST',
+        body: { model: 'auto', messages: [{ role: 'user', content: 'اختبار مفتاحي الشخصي' }] },
+      }),
+      env,
+      {}
+    );
+    assert.equal(oaiRes.status, 200);
+    const oaiData = await oaiRes.json();
+    assert.equal(oaiData.choices[0].message.content, 'إجابة بمفتاحك الخاص BYOK!');
+    assert.equal(oaiData.gateway_meta.used_byok, true);
+    assert.equal(capturedAuthHeader, 'Bearer gsk_zainab_private_byok_999');
+
+    // Revoke key -> subsequent request must return 401
+    await worker.fetch(makeReq(`/api/user/keys/${personalKey.id}`, { bearer: null, cookie, method: 'DELETE' }), env, {});
+    const afterRevoke = await worker.fetch(makeReq('/v1/models', { bearer: personalKey.rawKey }), env, {});
+    assert.equal(afterRevoke.status, 401);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('5. Admin Control Panel: per-user quota cap (429) & account suspension (403)', async () => {
+  const env = {
+    GATEWAY_KEY: MASTER_KEY,
+    ENCRYPTION_KEY: ENC_KEY,
+    AI: { async run() { return { response: 'ممتاز' }; } },
+  };
+
+  const reg = await worker.fetch(
+    makeReq('/api/auth/register', {
+      bearer: null,
+      method: 'POST',
+      body: { displayName: 'كريم', email: 'karim@example.com', password: 'Password123!' },
+    }),
+    env,
+    {}
+  );
+  const regData = await reg.json();
+  const userId = regData.user.id;
+  const userCookie = extractCookiePair(reg);
+
+  // Admin lowers Karim's daily text limit to 1 via Admin API
+  const patchLim = await worker.fetch(
+    makeReq(`/api/admin/users/${userId}`, { method: 'PATCH', body: { dailyTextLimit: 1 } }),
+    env,
+    {}
+  );
+  assert.equal(patchLim.status, 200);
+
+  // Request 1 succeeds
+  const r1 = await worker.fetch(
+    makeReq('/api/chat', { bearer: null, cookie: userCookie, method: 'POST', body: { message: 'سؤال أول مميز 101' } }),
+    env,
+    {}
+  );
+  assert.equal(r1.status, 200);
+
+  // Request 2 hits per-user daily quota (429)
+  const r2 = await worker.fetch(
+    makeReq('/api/chat', { bearer: null, cookie: userCookie, method: 'POST', body: { message: 'سؤال ثاني مميز 202' } }),
+    env,
+    {}
+  );
+  assert.equal(r2.status, 429);
+
+  // Admin suspends Karim -> 403 Forbidden
+  await worker.fetch(makeReq(`/api/admin/users/${userId}`, { method: 'PATCH', body: { status: 'suspended' } }), env, {});
+  const r3 = await worker.fetch(makeReq('/api/projects', { bearer: null, cookie: userCookie }), env, {});
+  assert.equal(r3.status, 403);
+});
+
+test('6. HMAC-SHA256 Signed Media URLs (zero token in URL), 206 Range & strict SVG blocking', async () => {
+  const mockR2 = createMockR2();
+  const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4, 5, 6, 7, 8]);
+  const pngB64 = Buffer.from(pngBytes).toString('base64');
+
+  const env = {
+    GATEWAY_KEY: MASTER_KEY,
+    ENCRYPTION_KEY: ENC_KEY,
+    MEDIA: mockR2,
+    AI: {
+      async run(model) {
+        if (model.includes('flux')) return { image: pngB64 };
+        return { response: 'تم تحليل الصورة بنجاح' };
+      },
+    },
+  };
+
+  // Block SVG XSS image upload
+  const svgRes = await worker.fetch(
+    makeReq('/api/chat', {
+      method: 'POST',
+      body: { message: 'حلل', imageDataUrl: 'data:image/svg+xml;base64,PHN2Zy8+' },
+    }),
+    env,
+    {}
+  );
+  assert.equal(svgRes.status, 400);
+
+  // Valid PNG Vision upload -> stored in R2 (vision/...) with signed URL
+  const visRes = await worker.fetch(
+    makeReq('/api/chat', {
+      method: 'POST',
+      body: { message: 'صف الصورة', imageDataUrl: `data:image/png;base64,${pngB64}` },
+    }),
+    env,
+    {}
+  );
+  assert.equal(visRes.status, 200);
+  const visData = await visRes.json();
+  assert.ok(visData.userMessage.mediaMeta.imageUrl.includes('sig='));
+  assert.ok(!visData.userMessage.mediaMeta.imageUrl.includes(MASTER_KEY), 'GATEWAY_KEY must NEVER appear in media URLs');
+
+  // Fetch signed URL with HTTP 206 Range (no Authorization header needed!)
+  const rangeRes = await worker.fetch(
+    makeReq(visData.userMessage.mediaMeta.imageUrl, { bearer: null, headers: { Range: 'bytes=0-7' } }),
+    env,
+    {}
+  );
+  assert.equal(rangeRes.status, 206);
+  assert.equal((await rangeRes.arrayBuffer()).byteLength, 8);
+
+  // Tampered HMAC signature MUST be rejected with 401
+  const tamperedUrl = visData.userMessage.mediaMeta.imageUrl.replace(/sig=[0-9a-f]+/, 'sig=deadbeef');
+  const tamperedRes = await worker.fetch(makeReq(tamperedUrl, { bearer: null }), env, {});
+  assert.equal(tamperedRes.status, 401);
+});
+
+test('7. True Upstream SSE Token Streaming (/v1/chat/completions & /api/chat/stream) + Smart Cache', async () => {
+  const originalFetch = globalThis.fetch;
+  let groqCalls = 0;
+
+  globalThis.fetch = async (url, init) => {
+    if (String(url).includes('api.groq.com')) {
+      groqCalls += 1;
+      const body = JSON.parse(init.body);
+      if (body.stream) {
+        const enc = new TextEncoder();
+        const stream = new ReadableStream({
+          start(controller) {
+            controller.enqueue(enc.encode('data: {"choices":[{"delta":{"content":"مرحباً "}}]}\n\n'));
+            controller.enqueue(enc.encode('data: {"choices":[{"delta":{"content":"بالعالم!"}}]}\n\n'));
+            controller.enqueue(enc.encode('data: [DONE]\n\n'));
+            controller.close();
+          },
+        });
+        return new Response(stream, { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
+      }
+      return new Response(
+        JSON.stringify({
+          id: 'c1',
+          choices: [{ message: { role: 'assistant', content: 'إجابة مخبأة ذكياً' }, finish_reason: 'stop' }],
+          usage: { prompt_tokens: 8, completion_tokens: 10, total_tokens: 18 },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+    return new Response('Rate limited', { status: 429 });
+  };
+
+  try {
+    const env = { GATEWAY_KEY: MASTER_KEY, ENCRYPTION_KEY: ENC_KEY, GROQ_KEY: 'test-groq' };
+
+    // A) Studio True SSE Streaming (/api/chat/stream)
+    const studioSse = await worker.fetch(
+      makeReq('/api/chat/stream', { method: 'POST', body: { message: 'اختبار البث الحي' } }),
+      env,
+      {}
+    );
+    assert.equal(studioSse.status, 200);
+    const sseText = await studioSse.text();
+    assert.ok(sseText.includes('event: meta'));
+    assert.ok(sseText.includes('event: token'));
+    assert.ok(sseText.includes('مرحباً '));
+    assert.ok(sseText.includes('event: done'));
+
+    // B) OpenAI True SSE Streaming (/v1/chat/completions stream: true)
+    const oaiSse = await worker.fetch(
+      makeReq('/v1/chat/completions', {
+        method: 'POST',
+        body: { model: 'auto', stream: true, messages: [{ role: 'user', content: 'بث مباشر' }] },
+      }),
+      env,
+      {}
+    );
+    assert.equal(oaiSse.status, 200);
+    const oaiSseText = await oaiSse.text();
+    assert.ok(oaiSseText.includes('chat.completion.chunk'));
+    assert.ok(oaiSseText.includes('data: [DONE]'));
+
+    // C) Smart Cache Hit on repeated identical single-turn query
+    const beforeCacheCalls = groqCalls;
+    const c1 = await (
+      await worker.fetch(
+        makeReq('/v1/chat/completions', {
+          method: 'POST',
+          body: { model: 'auto', messages: [{ role: 'user', content: 'ما هو قانون أوم في الفيزياء؟' }] },
+        }),
+        env,
+        {}
+      )
+    ).json();
+    assert.equal(c1.gateway_meta.cache_hit, false);
+    assert.equal(groqCalls, beforeCacheCalls + 1);
+
+    const c2 = await (
+      await worker.fetch(
+        makeReq('/v1/chat/completions', {
+          method: 'POST',
+          body: { model: 'auto', messages: [{ role: 'user', content: 'ما هو قانون أوم في الفيزياء؟' }] },
+        }),
+        env,
+        {}
+      )
+    ).json();
+    assert.equal(c2.gateway_meta.cache_hit, true);
+    assert.equal(c2.choices[0].message.content, 'إجابة مخبأة ذكياً');
+    assert.equal(groqCalls, beforeCacheCalls + 1, 'Second identical call must hit D1 cache without calling upstream');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('8. Gemma system folding, Vision flattening, File attachment, Classifier, WAV & Brute-Force 429', async () => {
+  // Classifier & Arabic overlay
+  assert.equal(classifyIntent('اكتب صفحة HTML فيها آلة حاسبة').intent, 'code');
+  assert.equal(classifyIntent('اعمل سيرة ذاتية لمصمم جرافيك').intent, 'document');
+  assert.equal(extractArabicOverlayText('شعار مقهى باسم "نجمة"'), 'نجمة');
+  assert.equal(classifyIntent('اعمل فيديو جمل بالصحراء مع تعليق صوتي').wantsVoiceover, true);
+
+  // Secret redaction
+  const redacted = sanitizeErrorMessage('Leak gsk_secret_12345678', { GROQ_KEY: 'gsk_secret_12345678' });
+  assert.ok(!redacted.includes('gsk_secret_12345678'));
+
+  // Gemma folding & Vision flattening
+  const gemmaOut = normalizeMessagesForModel(
+    [{ role: 'system', content: 'نظام' }, { role: 'user', content: 'مرحباً' }],
+    { supportsVision: true, supportsSystemRole: false }
+  );
+  assert.equal(gemmaOut.some((m) => m.role === 'system'), false);
+
+  // WAV PCM16 header
+  const wav = encodePcmToWav(new Uint8Array(2400), parseSampleRateFromMime('audio/L16;rate=24000'), 1, 16);
+  assert.equal(wav.byteLength, 2444);
+  assert.equal(String.fromCharCode(...wav.subarray(0, 4)), 'RIFF');
+
+  // RPM sliding window
+  resetRpmWindows();
+  for (let i = 0; i < 4; i++) recordRpmUsage('rpm-x', 10000);
+  assert.equal(isWithinRpmLimit('rpm-x', 4, 10500), false);
+  assert.equal(isWithinRpmLimit('rpm-x', 4, 75000), true);
+
+  // Document attachment & Regenerate
+  let n = 0;
+  const env = {
+    GATEWAY_KEY: MASTER_KEY,
+    ENCRYPTION_KEY: ENC_KEY,
+    AI: { async run() { return { response: `تحليل ملف #${++n}` }; } },
+  };
+  const docRes = await (
+    await worker.fetch(
+      makeReq('/api/chat', {
+        method: 'POST',
+        body: { message: 'لخّص البيانات', fileAttachment: { name: 'sales.csv', content: 'month,rev\nJan,1000' } },
+      }),
+      env,
+      {}
+    )
+  ).json();
+  assert.equal(docRes.userMessage.mediaMeta.fileName, 'sales.csv');
+
+  // Per-IP brute-force lockout (429 after 10 failures)
+  const badHeaders = { Authorization: 'Bearer wrong', 'CF-Connecting-IP': '203.0.113.99' };
+  for (let i = 0; i < 10; i++) {
+    assert.equal((await worker.fetch(makeReq('/api/status', { bearer: null, headers: badHeaders }), env, {})).status, 401);
+  }
+  const locked = await worker.fetch(makeReq('/api/status', { bearer: null, headers: badHeaders }), env, {});
+  assert.equal(locked.status, 429);
+});
