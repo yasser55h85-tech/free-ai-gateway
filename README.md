@@ -1,7 +1,9 @@
-# Free AI Gateway v2.0 Enterprise — Yasser Abbas Haroon
+# Free AI Gateway v2.0 — Yasser Abbas Haroon
 
 > **© 2026 Yasser Abbas Haroon. All Rights Reserved.**  
 > منصة وبوابة الذكاء الاصطناعي الموحّدة متعددة المستخدمين على **Cloudflare Workers + D1 + R2 + Workers AI** بهوية **Emerald Precision** (الوضع الليلي والنهاري) وتثبيت مباشر على **Windows و Android و iPhone**.
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/yasser55h85-tech/free-ai-gateway)
 
 ![Free AI Gateway Architecture](docs/images/gateway_architecture.jpg)
 

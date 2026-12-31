@@ -13,12 +13,15 @@ binding = "AI"
 [[d1_databases]]
 binding = "DB"
 database_name = "free-ai-db"
-database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+database_id = "00000000-0000-0000-0000-000000000000"
 
 # R2 Object Storage Binding (Generated Images, Videos, Arabic TTS, Vision Uploads)
 [[r2_buckets]]
 binding = "MEDIA"
 bucket_name = "free-ai-media"
+
+[vars]
+ALLOW_PUBLIC_SIGNUP = "true"
 
 # Observability logs
 [observability]
