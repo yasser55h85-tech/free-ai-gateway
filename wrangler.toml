@@ -15,10 +15,11 @@ binding = "DB"
 database_name = "free-ai-db"
 database_id = "00000000-0000-0000-0000-000000000000"
 
-# R2 Object Storage Binding (Generated Images, Videos, Arabic TTS, Vision Uploads)
-[[r2_buckets]]
-binding = "MEDIA"
-bucket_name = "free-ai-media"
+# R2 Object Storage Binding (Optional — uncomment after enabling R2 in Cloudflare Dashboard;
+# the Worker automatically uses inline media fallback when MEDIA is not bound)
+# [[r2_buckets]]
+# binding = "MEDIA"
+# bucket_name = "free-ai-media"
 
 [vars]
 ALLOW_PUBLIC_SIGNUP = "true"
