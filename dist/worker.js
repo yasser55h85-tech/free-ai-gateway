@@ -3729,14 +3729,15 @@ ${prompt}` : prompt;
       env,
       db,
       taskType: "chat",
-      requestedModel: "auto",
-      maxTokens: 280,
-      temperature: 0.4,
+      requestedModel: "cf-llama-3.3-70b",
+      deepThinking: false,
+      maxTokens: 420,
+      temperature: 0.3,
       enableCache: false,
       messages: [
         {
           role: "system",
-          content: 'Convert user image requests (Arabic or English) into a strict JSON object with two keys: {"prompt_en": "vivid, detailed visual art direction prompt in English with NO embedded letters or words", "overlay_ar": "exact short Arabic brand/title text the user explicitly asked to write on the image, or null if none"}. If the user asks a follow-up like "where is the map image?", infer the exact subject from the previous conversation context. Output ONLY valid JSON.'
+          content: 'You are an expert English visual prompt translator for FLUX and Leonardo image models. Translate the user request (Arabic or English) into a strict JSON object with two keys: {"prompt_en": "accurate, vivid English visual description of the EXACT subject requested (e.g. geographic map of Iraq, logo, scene) with NO letters or text inside the image", "overlay_ar": "exact short Arabic brand/title text the user explicitly asked to write on the image, or null if none"}. Output ONLY valid JSON with no markdown.'
         },
         { role: "user", content: refineUserText }
       ]
@@ -3744,10 +3745,27 @@ ${prompt}` : prompt;
     const jsonMatch = refine.content.match(/\{[\s\S]*\}/);
     if (jsonMatch) {
       const parsed = JSON.parse(jsonMatch[0]);
-      if (parsed.prompt_en && typeof parsed.prompt_en === "string") enhancedPrompt = parsed.prompt_en.trim();
-      if (!overlayText && parsed.overlay_ar && typeof parsed.overlay_ar === "string") overlayText = parsed.overlay_ar.trim();
+      if (parsed.prompt_en && typeof parsed.prompt_en === "string" && !/[\u0600-\u06FF]/.test(parsed.prompt_en)) {
+        enhancedPrompt = parsed.prompt_en.trim();
+      }
+      if (!overlayText && parsed.overlay_ar && typeof parsed.overlay_ar === "string") {
+        overlayText = parsed.overlay_ar.trim();
+      }
     }
   } catch {
+  }
+  if (/[\u0600-\u06FF]/.test(enhancedPrompt)) {
+    const fallbackHints = [];
+    if (/خارطة|خريطة/i.test(enhancedPrompt)) fallbackHints.push("detailed modern geographic cartographic map illustration");
+    if (/العراق/i.test(enhancedPrompt)) fallbackHints.push("of Iraq showing borders, Tigris and Euphrates rivers");
+    if (/بغداد/i.test(enhancedPrompt)) fallbackHints.push("of Baghdad city");
+    if (/شعار|لوغو|لوجو/i.test(enhancedPrompt)) fallbackHints.push("minimalist luxury emblem logo design");
+    if (/قهوة|مقهى/i.test(enhancedPrompt)) fallbackHints.push("golden Arabian coffee cup");
+    if (/أسد|اسد/i.test(enhancedPrompt)) fallbackHints.push("majestic golden lion");
+    if (/صحراء/i.test(enhancedPrompt)) fallbackHints.push("Arabian desert landscape at golden sunset");
+    if (fallbackHints.length > 0) {
+      enhancedPrompt = `${fallbackHints.join(", ")}, ultra clean composition, no text, no letters`;
+    }
   }
   const stylePreset = IMAGE_STYLE_PRESETS[style] || IMAGE_STYLE_PRESETS.auto;
   const styledPrompt = `${enhancedPrompt}, ${stylePreset.suffix}`;
