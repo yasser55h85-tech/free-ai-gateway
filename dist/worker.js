@@ -911,7 +911,14 @@ __name(verifyMediaSignature, "verifyMediaSignature");
 
 // src/core/security.js
 var SESSION_COOKIE_NAME = "fag_session";
-var EPHEMERAL_FALLBACK_SECRET = randomToken(32, "ephem_");
+var ephemeralFallbackSecret = "";
+function getEphemeralFallbackSecret() {
+  if (!ephemeralFallbackSecret) {
+    ephemeralFallbackSecret = randomToken(32, "ephem_");
+  }
+  return ephemeralFallbackSecret;
+}
+__name(getEphemeralFallbackSecret, "getEphemeralFallbackSecret");
 var SECURITY_HEADERS = {
   "X-Content-Type-Options": "nosniff",
   "X-Frame-Options": "DENY",
@@ -1210,7 +1217,7 @@ function sanitizeErrorMessage(message, env = {}) {
 __name(sanitizeErrorMessage, "sanitizeErrorMessage");
 function getMasterSigningSecret(env) {
   const configured = String(env?.ENCRYPTION_KEY || env?.GATEWAY_KEY || "").trim();
-  return configured || EPHEMERAL_FALLBACK_SECRET;
+  return configured || getEphemeralFallbackSecret();
 }
 __name(getMasterSigningSecret, "getMasterSigningSecret");
 function jsonResponse(data, status = 200, extraHeaders = {}) {

@@ -8,7 +8,13 @@ import { base64ToUint8Array } from './wav.js';
 
 export const SESSION_COOKIE_NAME = 'fag_session';
 
-const EPHEMERAL_FALLBACK_SECRET = randomToken(32, 'ephem_');
+let ephemeralFallbackSecret = '';
+function getEphemeralFallbackSecret() {
+  if (!ephemeralFallbackSecret) {
+    ephemeralFallbackSecret = randomToken(32, 'ephem_');
+  }
+  return ephemeralFallbackSecret;
+}
 
 export const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
@@ -369,7 +375,7 @@ export function sanitizeErrorMessage(message, env = {}) {
 
 export function getMasterSigningSecret(env) {
   const configured = String(env?.ENCRYPTION_KEY || env?.GATEWAY_KEY || '').trim();
-  return configured || EPHEMERAL_FALLBACK_SECRET;
+  return configured || getEphemeralFallbackSecret();
 }
 
 export function jsonResponse(data, status = 200, extraHeaders = {}) {
