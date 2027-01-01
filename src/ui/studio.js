@@ -967,16 +967,20 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
     .holo-pill {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
+      gap: 5px;
       padding: 3px 9px;
       border-radius: 999px;
       background: rgba(7, 16, 14, 0.72);
       border: 1px solid rgba(16, 185, 129, 0.35);
       color: var(--accent-hover);
       font-weight: 700;
-      font-size: 10.5px;
+      font-size: 10px;
+      direction: ltr;
+      unicode-bidi: isolate;
+      white-space: nowrap;
       backdrop-filter: blur(8px);
     }
+    .quota-trigger { white-space: nowrap; flex-shrink: 0; }
     [data-theme="light"] .holo-pill {
       background: rgba(255, 255, 255, 0.85);
       color: var(--accent);
@@ -1052,6 +1056,9 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
       background: var(--bg-input);
       color: var(--text-muted);
       border: 1px solid var(--border-subtle);
+      direction: ltr;
+      unicode-bidi: isolate;
+      white-space: nowrap;
     }
     .deck-btn-title {
       font-size: 13.5px;
@@ -3478,7 +3485,7 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
 
       function renderMessages() {
         if (!state.messages.length) {
-          const onlineLabel = navigator.onLine === false ? 'OFFLINE SHIELD' : 'NEURAL CORE v5.0 · LIVE';
+          const onlineLabel = navigator.onLine === false ? 'OFFLINE SHIELD' : 'CORE v5.0 · LIVE';
           messagesContainer.innerHTML =
             '<div class="scifi-deck">' +
               '<div class="holo-stage" id="holoStage" title="اسحب بإصبعك أو بالماوس لتدوير النواة ثلاثية الأبعاد">' +
@@ -3500,9 +3507,9 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
 
               '<div class="deck-grid-3d">' +
                 '<button type="button" class="deck-btn-3d" data-open-modal="skills">' +
-                  '<div class="deck-btn-head"><span class="deck-icon-wrap"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></span><span class="deck-btn-badge">14 SKILL</span></div>' +
+                  '<div class="deck-btn-head"><span class="deck-icon-wrap"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></span><span class="deck-btn-badge">14 SKILLS</span></div>' +
                   '<span class="deck-btn-title">مركز المهارات</span>' +
-                  '<span class="deck-btn-desc">/SWOT · /PRICING · /PLAN · /ADCOPY · /SECURITY</span>' +
+                  '<span class="deck-btn-desc" dir="ltr">/SWOT · /PRICING · /PLAN · /SECURITY</span>' +
                 '</button>' +
 
                 '<button type="button" class="deck-btn-3d" data-jump-view="imageStudio">' +
