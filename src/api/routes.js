@@ -52,6 +52,7 @@ import {
   buildHtmlCsp,
   buildSecurityHeaders,
   buildSessionCookie,
+  cleanCredentialInput,
   errorResponse,
   getMasterSigningSecret,
   jsonResponse,
@@ -352,9 +353,10 @@ self.addEventListener('fetch', (e) => {
     const tsCheck = await verifyTurnstileIfConfigured(body?.turnstileToken, clientIp, env);
     if (!tsCheck.ok) return errorResponse(tsCheck.error, 400, 'turnstile_failed', corsHeaders);
 
-    const email = String(body?.email || '').trim().toLowerCase();
+    const email = cleanCredentialInput(body?.email).toLowerCase();
     const password = String(body?.password || '');
     const displayName = String(body?.displayName || '').trim();
+    const rememberMe = body?.rememberMe !== false;
 
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return errorResponse('يرجى إدخال بريد إلكتروني صحيح.', 400, 'invalid_email', corsHeaders);
@@ -366,17 +368,27 @@ self.addEventListener('fetch', (e) => {
     try {
       const passwordHash = await hashPassword(password);
       const user = await db.createUser({ email, displayName, passwordHash, role: 'user' });
-      const sess = await db.createSession(user.id, {
+      const ttlMs = rememberMe ? 30 * 24 * 60 * 60 * 1000 : 24 * 60 * 60 * 1000;
+      const sess = await db.createSession(user, {
         ip: clientIp,
         userAgent: request.headers.get('User-Agent') || '',
+        ttlMs,
       });
+      const todayUsage = await db.getUserUsageToday(user.id);
 
       return jsonResponse(
-        { authenticated: true, user, copyright: GATEWAY_CONFIG.copyright },
+        {
+          authenticated: true,
+          user,
+          todayUsage,
+          hasByok: false,
+          persistentDb: db.isPersistent,
+          copyright: GATEWAY_CONFIG.copyright,
+        },
         201,
         {
           ...corsHeaders,
-          'Set-Cookie': buildSessionCookie(sess.rawToken, request),
+          'Set-Cookie': buildSessionCookie(sess.rawToken, request, rememberMe ? 60 * 60 * 24 * 30 : 0),
         }
       );
     } catch (err) {
@@ -406,21 +418,29 @@ self.addEventListener('fetch', (e) => {
     const tsCheck = await verifyTurnstileIfConfigured(body?.turnstileToken, clientIp, env);
     if (!tsCheck.ok) return errorResponse(tsCheck.error, 400, 'turnstile_failed', corsHeaders);
 
+    const rememberMe = body?.rememberMe !== false;
+    const expectedMasterKey = cleanCredentialInput(env?.GATEWAY_KEY);
+    const cleanGatewayKey = cleanCredentialInput(body?.gatewayKey);
+    const cleanEmail = cleanCredentialInput(body?.email).toLowerCase();
+    const rawPassword = String(body?.password || '');
+    const cleanPasswordKey = cleanCredentialInput(rawPassword);
+
     let authedUser = null;
 
-    // Mode A: Owner Master GATEWAY_KEY login -> issues HttpOnly Admin Session Cookie
-    if (body?.gatewayKey) {
-      const expected = String(env?.GATEWAY_KEY || '').trim();
-      if (!expected) {
+    // Mode A: Owner Master GATEWAY_KEY login (accepted on Owner tab OR seamlessly in Login password field)
+    if (cleanGatewayKey) {
+      if (!expectedMasterKey) {
         return errorResponse('GATEWAY_KEY غير مضبوط في إعدادات Worker Secrets.', 503, 'config_error', corsHeaders);
       }
-      if (await timingSafeEqual(String(body.gatewayKey).trim(), expected)) {
-        authedUser = await db.ensureOwnerAdmin();
+      if (await timingSafeEqual(cleanGatewayKey, expectedMasterKey)) {
+        authedUser = await db.ensureOwnerAdmin(cleanEmail);
       }
-    } else if (body?.email && body?.password) {
+    } else if (cleanPasswordKey && expectedMasterKey && (await timingSafeEqual(cleanPasswordKey, expectedMasterKey))) {
+      authedUser = await db.ensureOwnerAdmin(cleanEmail);
+    } else if (cleanEmail && rawPassword) {
       // Mode B: Standard Multi-User Email + Password login (PBKDF2-SHA256)
-      const userRow = await db.findUserByEmail(body.email);
-      if (userRow && (await verifyPassword(body.password, userRow.password_hash))) {
+      const userRow = await db.findUserByEmail(cleanEmail);
+      if (userRow && (await verifyPassword(rawPassword, userRow.password_hash))) {
         if (userRow.status !== 'active') {
           await db.logRequest({ userId: userRow.id, endpoint: path, taskType: 'security_suspended_login', status: 403 });
           return errorResponse('هذا الحساب معلّق من قبل الإدارة.', 403, 'account_suspended', corsHeaders);
@@ -432,22 +452,38 @@ self.addEventListener('fetch', (e) => {
     if (!authedUser) {
       recordAuthFailure(clientIp);
       await db.logRequest({ endpoint: path, taskType: 'security_auth_failure', status: 401 });
-      return errorResponse('بيانات الدخول غير صحيحة.', 401, 'authentication_error', corsHeaders);
+      const hintMsg = cleanGatewayKey
+        ? 'مفتاح المالك غير مطابق. تأكد من نسخه كاملاً بدون أحرف ناقصة.'
+        : 'البريد الإلكتروني أو كلمة المرور غير صحيحة.';
+      return errorResponse(hintMsg, 401, 'authentication_error', corsHeaders);
     }
 
     clearAuthFailures(clientIp);
     await db.touchUserLogin(authedUser.id);
-    const sess = await db.createSession(authedUser.id, {
+    const ttlMs = rememberMe ? 30 * 24 * 60 * 60 * 1000 : 24 * 60 * 60 * 1000;
+    const sess = await db.createSession(authedUser, {
       ip: clientIp,
       userAgent: request.headers.get('User-Agent') || '',
+      ttlMs,
     });
+    const [todayUsage, eff] = await Promise.all([
+      db.getUserUsageToday(authedUser.id),
+      db.getEffectiveUserEnv(authedUser.id),
+    ]);
 
     return jsonResponse(
-      { authenticated: true, user: authedUser, copyright: GATEWAY_CONFIG.copyright },
+      {
+        authenticated: true,
+        user: authedUser,
+        todayUsage,
+        hasByok: Boolean(eff?.hasByok),
+        persistentDb: db.isPersistent,
+        copyright: GATEWAY_CONFIG.copyright,
+      },
       200,
       {
         ...corsHeaders,
-        'Set-Cookie': buildSessionCookie(sess.rawToken, request),
+        'Set-Cookie': buildSessionCookie(sess.rawToken, request, rememberMe ? 60 * 60 * 24 * 30 : 0),
       }
     );
   }

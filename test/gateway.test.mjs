@@ -740,3 +740,70 @@ test('10. v3.0 Pro Image Studio (FLUX steps fix + Leonardo fallback), Cloudflare
   assert.equal(arenaData.left.model, 'cf-gemma-4-26b');
   assert.equal(arenaData.right.model, 'cf-qwen-3.8-27b');
 });
+
+test('11. Owner Login Reliability: cross-isolate HMAC signed cookie, 30-day one-time login, email preservation & invisible-char cleanup', async () => {
+  const { resetMemoryStoreForTests } = await import(resolve(rootDir, 'src', 'core', 'db.js'));
+  const env = { GATEWAY_KEY: MASTER_KEY, ENCRYPTION_KEY: ENC_KEY };
+
+  // A) Owner login with invisible RTL/LTR marks & spaces + real email + rememberMe=true (30 days)
+  const dirtyKey = `\u200f  ${MASTER_KEY}\u200e\n`;
+  const ownerLogin = await worker.fetch(
+    makeReq('/api/auth/login', {
+      bearer: null,
+      method: 'POST',
+      body: { gatewayKey: dirtyKey, email: 'yasser55h85@gmail.com', rememberMe: true },
+    }),
+    env,
+    {}
+  );
+  assert.equal(ownerLogin.status, 200);
+  const setCookie = ownerLogin.headers.get('Set-Cookie') || '';
+  assert.ok(setCookie.includes('HttpOnly') && setCookie.includes('Secure'), 'Cookie must be HttpOnly + Secure');
+  assert.ok(setCookie.includes('Max-Age=2592000'), 'Remember-me must set 30-day Max-Age=2592000');
+  const ownerCookie = extractCookiePair(ownerLogin);
+  assert.ok(ownerCookie.includes('fag_s1.'), 'Cookie must be HMAC-signed fag_s1 token');
+
+  const loginBody = await ownerLogin.json();
+  assert.equal(loginBody.authenticated, true);
+  assert.equal(loginBody.user.role, 'admin');
+  assert.equal(loginBody.user.email, 'yasser55h85@gmail.com');
+
+  // B) Simulate Cloudflare routing next request to a BRAND NEW isolate (wipe in-memory store!)
+  resetMemoryStoreForTests();
+  const meAfterIsolateSwitch = await worker.fetch(
+    makeReq('/api/auth/me', { bearer: null, cookie: ownerCookie }),
+    env,
+    {}
+  );
+  assert.equal(meAfterIsolateSwitch.status, 200, 'Signed session cookie MUST survive Cloudflare isolate switches!');
+  const meData = await meAfterIsolateSwitch.json();
+  assert.equal(meData.user.role, 'admin');
+  assert.equal(meData.user.email, 'yasser55h85@gmail.com');
+
+  // C) Tampered signed cookie MUST be rejected with 401
+  const tamperedCookie = ownerCookie.slice(0, -4) + 'dead';
+  const tamperedRes = await worker.fetch(
+    makeReq('/api/auth/me', { bearer: null, cookie: tamperedCookie }),
+    env,
+    {}
+  );
+  assert.equal(tamperedRes.status, 401);
+
+  // D) Owner pasting GATEWAY_KEY into regular Login tab (email + password) logs in cleanly as Owner Admin!
+  const unifiedLogin = await worker.fetch(
+    makeReq('/api/auth/login', {
+      bearer: null,
+      method: 'POST',
+      body: { email: 'yasser55h85@gmail.com', password: MASTER_KEY, rememberMe: false },
+    }),
+    env,
+    {}
+  );
+  assert.equal(unifiedLogin.status, 200);
+  const sessOnlyCookie = unifiedLogin.headers.get('Set-Cookie') || '';
+  assert.equal(sessOnlyCookie.includes('Max-Age='), false, 'rememberMe=false must issue browser-session cookie');
+  const unifiedData = await unifiedLogin.json();
+  assert.equal(unifiedData.user.role, 'admin');
+  assert.equal(unifiedData.user.email, 'yasser55h85@gmail.com');
+});
+

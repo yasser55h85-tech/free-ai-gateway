@@ -197,6 +197,50 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
     }
     .field-input.ltr { direction: ltr; text-align: left; font-family: var(--font-mono); }
     .field-input:focus { outline: none; border-color: var(--accent); }
+    .field-pass-wrap { position: relative; display: flex; align-items: center; }
+    .field-pass-wrap .field-input { padding-right: 42px; }
+    .pass-eye-btn {
+      position: absolute;
+      right: 6px;
+      width: 32px;
+      height: 32px;
+      border-radius: 7px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-muted);
+      transition: background 0.15s, color 0.15s;
+    }
+    .pass-eye-btn:hover { background: var(--bg-elevated); color: var(--text-primary); }
+    .remember-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin: 6px 0 12px;
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      text-align: right;
+    }
+    .remember-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .remember-label input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+    .auth-hint {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      margin-top: 6px;
+      line-height: 1.5;
+    }
 
     .btn-primary {
       width: 100%;
@@ -838,38 +882,65 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
         <button type="button" class="auth-tab" data-auth-tab="owner">دخول المالك</button>
       </div>
 
-      <form id="authForm">
+      <form id="authForm" novalidate>
         <div id="authFieldsLogin">
           <div class="field-wrap">
             <label for="loginEmail">البريد الإلكتروني</label>
-            <input id="loginEmail" class="field-input ltr" type="email" placeholder="name@example.com" autocomplete="email" />
+            <input id="loginEmail" name="email" class="field-input ltr" type="email" placeholder="name@example.com" autocomplete="username email" />
           </div>
           <div class="field-wrap">
-            <label for="loginPassword">كلمة المرور</label>
-            <input id="loginPassword" class="field-input ltr" type="password" placeholder="••••••••" autocomplete="current-password" />
+            <label for="loginPassword">كلمة المرور أو مفتاح المالك</label>
+            <div class="field-pass-wrap">
+              <input id="loginPassword" name="password" class="field-input ltr" type="password" placeholder="••••••••" autocomplete="current-password" />
+              <button type="button" class="pass-eye-btn" data-toggle-vis="loginPassword" title="إظهار / إخفاء" aria-label="إظهار أو إخفاء كلمة المرور">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
+            </div>
           </div>
         </div>
 
         <div id="authFieldsRegister" style="display:none;">
           <div class="field-wrap">
             <label for="regName">الاسم الكامل</label>
-            <input id="regName" class="field-input" type="text" placeholder="مثال: أحمد علي" />
+            <input id="regName" name="name" class="field-input" type="text" placeholder="مثال: ياسر عباس هارون" autocomplete="name" />
           </div>
           <div class="field-wrap">
             <label for="regEmail">البريد الإلكتروني</label>
-            <input id="regEmail" class="field-input ltr" type="email" placeholder="name@example.com" autocomplete="email" />
+            <input id="regEmail" name="reg_email" class="field-input ltr" type="email" placeholder="name@example.com" autocomplete="email" />
           </div>
           <div class="field-wrap">
             <label for="regPassword">كلمة المرور (8 أحرف على الأقل)</label>
-            <input id="regPassword" class="field-input ltr" type="password" placeholder="••••••••" autocomplete="new-password" />
+            <div class="field-pass-wrap">
+              <input id="regPassword" name="new_password" class="field-input ltr" type="password" placeholder="••••••••" autocomplete="new-password" />
+              <button type="button" class="pass-eye-btn" data-toggle-vis="regPassword" title="إظهار / إخفاء" aria-label="إظهار أو إخفاء كلمة المرور">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
+            </div>
           </div>
         </div>
 
         <div id="authFieldsOwner" style="display:none;">
           <div class="field-wrap">
-            <label for="ownerGatewayKey">مفتاح المالك الرئيسي (GATEWAY_KEY)</label>
-            <input id="ownerGatewayKey" class="field-input ltr" type="password" placeholder="أدخل GATEWAY_KEY..." autocomplete="current-password" />
+            <label for="ownerEmail">البريد الإلكتروني للمالك (يُحفظ تلقائياً)</label>
+            <input id="ownerEmail" name="owner_email" class="field-input ltr" type="email" placeholder="yasser55h85@gmail.com" autocomplete="username email" />
           </div>
+          <div class="field-wrap">
+            <label for="ownerGatewayKey">مفتاح المالك الرئيسي (GATEWAY_KEY)</label>
+            <div class="field-pass-wrap">
+              <input id="ownerGatewayKey" name="owner_key" class="field-input ltr" type="password" placeholder="fag_owner_..." autocomplete="current-password" />
+              <button type="button" class="pass-eye-btn" data-toggle-vis="ownerGatewayKey" title="إظهار / إخفاء المفتاح" aria-label="إظهار أو إخفاء المفتاح">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
+            </div>
+            <div class="auth-hint">يُحفظ بريدك وتبقى جلستك فعّالة 30 يوماً بتسجيل دخول مرة واحدة عبر Cookie مشفّرة.</div>
+          </div>
+        </div>
+
+        <div class="remember-row">
+          <label class="remember-label">
+            <input id="rememberLoginCheck" type="checkbox" checked />
+            <span>حفظ البريد والبقاء متصلاً لمدة 30 يوماً (دخول مرة واحدة)</span>
+          </label>
         </div>
 
         <div id="turnstileBox" style="margin: 10px 0;"></div>
@@ -1389,8 +1460,7 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
       // ---------------- EMERALD PRECISION DARK / LIGHT THEME TOGGLE ----------------
       function readThemeCookie() {
         const m = document.cookie.match(/(?:^|; )fag_theme=(light|dark)/);
-        if (m) return m[1];
-        return window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+        return m ? m[1] : 'dark';
       }
       function applyTheme(theme) {
         const mode = theme === 'light' ? 'light' : 'dark';
@@ -1544,9 +1614,34 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
         return data;
       }
 
-      // ---------------- MULTI-TENANT AUTH UI ----------------
+      // ---------------- MULTI-TENANT AUTH UI & REMEMBERED EMAIL ----------------
       if (!ALLOW_PUBLIC_SIGNUP) {
         $('registerTabBtn').style.display = 'none';
+      }
+
+      const SAVED_EMAIL_KEY = 'fag_saved_email';
+      const SAVED_TAB_KEY = 'fag_saved_auth_tab';
+
+      function readPref(k) {
+        try { return window.localStorage.getItem(k) || ''; } catch { return ''; }
+      }
+      function writePref(k, v) {
+        try {
+          if (v) window.localStorage.setItem(k, v);
+          else window.localStorage.removeItem(k);
+        } catch {}
+      }
+
+      function hydrateSavedLoginPrefs() {
+        const savedEmail = readPref(SAVED_EMAIL_KEY);
+        if (savedEmail) {
+          if ($('loginEmail') && !$('loginEmail').value) $('loginEmail').value = savedEmail;
+          if ($('ownerEmail') && !$('ownerEmail').value) $('ownerEmail').value = savedEmail;
+        }
+        const savedTab = readPref(SAVED_TAB_KEY);
+        if (savedTab === 'owner' || savedTab === 'login') {
+          setAuthTab(savedTab);
+        }
       }
 
       function setAuthTab(tab) {
@@ -1566,34 +1661,92 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
         if (btn) setAuthTab(btn.getAttribute('data-auth-tab'));
       });
 
+      authForm.addEventListener('click', (e) => {
+        const toggleBtn = e.target.closest('[data-toggle-vis]');
+        if (!toggleBtn) return;
+        const targetId = toggleBtn.getAttribute('data-toggle-vis');
+        const input = $(targetId);
+        if (!input) return;
+        input.type = input.type === 'password' ? 'text' : 'password';
+      });
+
+      function cleanInputSecret(val) {
+        return String(val || '').replace(/[\\u200B-\\u200F\\u202A-\\u202E\\u2066-\\u2069\\uFEFF\\r\\n]/g, '').trim();
+      }
+
       authForm.addEventListener('submit', async (e) => {
         e.preventDefault();
         loginErr.textContent = '';
+        const rememberMe = Boolean($('rememberLoginCheck')?.checked);
+        let payload = {};
+        let endpoint = '/api/auth/login';
+        let emailToRemember = '';
+
+        if (state.authTab === 'register') {
+          endpoint = '/api/auth/register';
+          const regEmail = cleanInputSecret($('regEmail').value).toLowerCase();
+          const regPassword = $('regPassword').value || '';
+          if (!regEmail || !regEmail.includes('@')) {
+            loginErr.textContent = 'يرجى إدخال بريد إلكتروني صحيح.';
+            return;
+          }
+          if (regPassword.length < 8) {
+            loginErr.textContent = 'يجب أن تتكون كلمة المرور من 8 أحرف على الأقل.';
+            return;
+          }
+          emailToRemember = regEmail;
+          payload = {
+            displayName: $('regName').value.trim(),
+            email: regEmail,
+            password: regPassword,
+            rememberMe,
+            turnstileToken: state.turnstileToken || undefined,
+          };
+        } else if (state.authTab === 'owner') {
+          const ownerKey = cleanInputSecret($('ownerGatewayKey').value);
+          const ownerEmail = cleanInputSecret($('ownerEmail')?.value || '').toLowerCase();
+          if (!ownerKey) {
+            loginErr.textContent = 'يرجى إدخال مفتاح المالك الرئيسي (GATEWAY_KEY).';
+            return;
+          }
+          emailToRemember = ownerEmail;
+          payload = {
+            gatewayKey: ownerKey,
+            email: ownerEmail || undefined,
+            rememberMe,
+          };
+        } else {
+          const loginEmail = cleanInputSecret($('loginEmail').value).toLowerCase();
+          const loginPassword = $('loginPassword').value || '';
+          if (!loginPassword) {
+            loginErr.textContent = 'يرجى إدخال كلمة المرور أو مفتاح المالك.';
+            return;
+          }
+          if (!loginEmail && !cleanInputSecret(loginPassword).startsWith('fag_')) {
+            loginErr.textContent = 'يرجى إدخال البريد الإلكتروني.';
+            return;
+          }
+          emailToRemember = loginEmail;
+          payload = {
+            email: loginEmail,
+            password: loginPassword,
+            rememberMe,
+            turnstileToken: state.turnstileToken || undefined,
+          };
+        }
+
         authSubmitBtn.disabled = true;
         try {
-          let payload = {};
-          let endpoint = '/api/auth/login';
-          if (state.authTab === 'register') {
-            endpoint = '/api/auth/register';
-            payload = {
-              displayName: $('regName').value.trim(),
-              email: $('regEmail').value.trim(),
-              password: $('regPassword').value,
-              turnstileToken: state.turnstileToken || undefined,
-            };
-          } else if (state.authTab === 'owner') {
-            payload = { gatewayKey: $('ownerGatewayKey').value.trim() };
+          const authData = await apiFetch(endpoint, { method: 'POST', body: JSON.stringify(payload) });
+          if (rememberMe) {
+            if (emailToRemember) writePref(SAVED_EMAIL_KEY, emailToRemember);
+            else if (authData?.user?.email && !authData.user.email.endsWith('.local')) writePref(SAVED_EMAIL_KEY, authData.user.email);
+            writePref(SAVED_TAB_KEY, state.authTab === 'register' ? 'login' : state.authTab);
           } else {
-            payload = {
-              email: $('loginEmail').value.trim(),
-              password: $('loginPassword').value,
-              turnstileToken: state.turnstileToken || undefined,
-            };
+            writePref(SAVED_EMAIL_KEY, '');
           }
-
-          await apiFetch(endpoint, { method: 'POST', body: JSON.stringify(payload) });
+          await bootStudio(authData);
           loginOverlay.classList.add('hidden');
-          await bootStudio();
         } catch (err) {
           loginErr.textContent = err.message || 'تعذر تسجيل الدخول.';
           resetTurnstileWidget();
@@ -1609,10 +1762,42 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
         state.messages = [];
         state.activeProjectId = null;
         resetTurnstileWidget();
+        hydrateSavedLoginPrefs();
         loginOverlay.classList.remove('hidden');
       });
 
+      function localCacheKey() {
+        return 'fag_local_cache_v3:' + (state.user?.id || 'anon');
+      }
+      function saveLocalHistoryBackup() {
+        if (!state.user || state.status?.bindings?.db) return;
+        try {
+          const raw = window.localStorage.getItem(localCacheKey());
+          const store = raw ? JSON.parse(raw) : { projects: [], messagesByProject: {} };
+          if (state.projects.length) store.projects = state.projects.slice(0, 30);
+          if (state.activeProjectId && state.messages.length) {
+            store.messagesByProject[state.activeProjectId] = state.messages.slice(-60).map((m) => ({
+              ...m,
+              mediaMeta: m.mediaMeta?.imageDataUrl && m.mediaMeta.imageDataUrl.length > 180000
+                ? { ...m.mediaMeta, imageDataUrl: '' }
+                : m.mediaMeta,
+            }));
+          }
+          window.localStorage.setItem(localCacheKey(), JSON.stringify(store));
+        } catch {}
+      }
+      function readLocalHistoryBackup() {
+        if (!state.user) return { projects: [], messagesByProject: {} };
+        try {
+          const raw = window.localStorage.getItem(localCacheKey());
+          return raw ? JSON.parse(raw) : { projects: [], messagesByProject: {} };
+        } catch {
+          return { projects: [], messagesByProject: {} };
+        }
+      }
+
       async function init() {
+        hydrateSavedLoginPrefs();
         // Apply PWA shortcut mode (?mode=image|document|code|video|auto) or ?view=imageStudio|arena
         const qs = new URLSearchParams(window.location.search);
         const qsMode = qs.get('mode');
@@ -1625,23 +1810,22 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
         }
         try {
           const me = await apiFetch('/api/auth/me');
-          state.user = me.user;
-          state.todayUsage = me.todayUsage;
-          state.hasByok = Boolean(me.hasByok);
+          await bootStudio(me);
           loginOverlay.classList.add('hidden');
-          await bootStudio();
         } catch {
           loginOverlay.classList.remove('hidden');
         }
       }
 
-      async function bootStudio() {
-        const me = await apiFetch('/api/auth/me');
+      async function bootStudio(initialData = null) {
+        const me = initialData && initialData.user ? initialData : await apiFetch('/api/auth/me');
         state.user = me.user;
-        state.todayUsage = me.todayUsage;
+        state.todayUsage = me.todayUsage || state.todayUsage;
         state.hasByok = Boolean(me.hasByok);
 
-        $('sidebarUserName').textContent = state.user.displayName || state.user.email;
+        const userEmailText = state.user.email && !state.user.email.endsWith('.local') ? ' · ' + state.user.email : '';
+        $('sidebarUserName').textContent = (state.user.displayName || state.user.email) + userEmailText;
+        $('sidebarUserName').title = state.user.email || state.user.displayName || '';
         $('sidebarUserRole').textContent = state.user.role === 'admin' ? 'ADMIN' : state.hasByok ? 'BYOK ∞' : 'USER';
         const isAdmin = state.user.role === 'admin';
         $('openAdminBtn').style.display = isAdmin ? 'inline-flex' : 'none';
@@ -1665,9 +1849,19 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
       async function loadProjects() {
         try {
           const data = await apiFetch('/api/projects');
-          state.projects = data.projects || [];
+          const serverProjects = data.projects || [];
+          if (!state.status?.bindings?.db) {
+            const local = readLocalHistoryBackup();
+            const map = new Map();
+            for (const p of local.projects || []) map.set(p.id, p);
+            for (const p of serverProjects) map.set(p.id, p);
+            state.projects = Array.from(map.values()).sort((a, b) => (b.updated_at || 0) - (a.updated_at || 0));
+          } else {
+            state.projects = serverProjects;
+          }
           renderProjectsList();
           updateProjectToolbar();
+          saveLocalHistoryBackup();
         } catch (err) {
           console.error('Projects error:', err);
         }
@@ -1688,8 +1882,15 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
           const data = await apiFetch('/api/projects/' + encodeURIComponent(projectId) + '/messages');
           state.messages = data.messages || [];
           renderMessages();
+          saveLocalHistoryBackup();
         } catch (err) {
-          console.error('Messages error:', err);
+          const local = readLocalHistoryBackup();
+          if (local.messagesByProject && local.messagesByProject[projectId]) {
+            state.messages = local.messagesByProject[projectId];
+            renderMessages();
+          } else {
+            console.error('Messages error:', err);
+          }
         }
       }
 
@@ -2945,6 +3146,7 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
             }
             renderMessages();
             updateProjectToolbar();
+            saveLocalHistoryBackup();
             if (finalData.artifact) openArtifactDrawer(finalData.artifact);
             await Promise.all([loadProjects(), loadStatus()]);
           }

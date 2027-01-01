@@ -179,3 +179,71 @@ export async function verifyMediaSignature(mediaKey, url, masterSecret) {
   }
   return { ok: true, userId: uid };
 }
+
+// ---------------- HMAC-SHA256 SIGNED SESSION TOKENS (CROSS-ISOLATE) ----------------
+
+function toBase64Url(bytes) {
+  return uint8ArrayToBase64(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+function fromBase64Url(str) {
+  const padded = String(str || '').replace(/-/g, '+').replace(/_/g, '/');
+  const padLen = (4 - (padded.length % 4)) % 4;
+  return base64ToUint8Array(padded + '='.repeat(padLen));
+}
+
+async function importSessionHmacKey(masterSecret) {
+  const raw = await crypto.subtle.digest('SHA-256', enc.encode(`session-hmac-v3::${masterSecret}`));
+  return crypto.subtle.importKey('raw', raw, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
+}
+
+/**
+ * Signs a tamper-proof HttpOnly session token verified identically across all Cloudflare Worker isolates.
+ */
+export async function signSessionToken(user, masterSecret, ttlSec = 60 * 60 * 24 * 30) {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const claims = {
+    uid: String(user?.id || 'owner-admin'),
+    email: String(user?.email || 'owner@free-ai-gateway.local'),
+    name: String(user?.displayName || user?.display_name || 'User').slice(0, 80),
+    role: user?.role === 'admin' ? 'admin' : 'user',
+    dtl: Number(user?.dailyTextLimit ?? user?.daily_text_limit ?? 60),
+    dil: Number(user?.dailyImageLimit ?? user?.daily_image_limit ?? 5),
+    dvl: Number(user?.dailyVideoLimit ?? user?.daily_video_limit ?? 2),
+    iat: nowSec,
+    exp: nowSec + Math.max(300, Number(ttlSec) || 60 * 60 * 24 * 30),
+  };
+  const payloadB64 = toBase64Url(enc.encode(JSON.stringify(claims)));
+  const hmacKey = await importSessionHmacKey(masterSecret);
+  const sigBuf = await crypto.subtle.sign('HMAC', hmacKey, enc.encode(payloadB64));
+  const sigHex = toHex(new Uint8Array(sigBuf));
+  return `fag_s1.${payloadB64}.${sigHex}`;
+}
+
+export async function verifySessionToken(token, masterSecret) {
+  try {
+    const raw = String(token || '').trim();
+    if (!raw.startsWith('fag_s1.')) return { ok: false };
+    const parts = raw.split('.');
+    if (parts.length !== 3) return { ok: false };
+    const [, payloadB64, sigHex] = parts;
+    if (!payloadB64 || !sigHex) return { ok: false };
+
+    const hmacKey = await importSessionHmacKey(masterSecret);
+    const expectedBuf = await crypto.subtle.sign('HMAC', hmacKey, enc.encode(payloadB64));
+    const expected = new Uint8Array(expectedBuf);
+    const provided = fromHex(sigHex);
+    if (!constantTimeBytesEqual(expected, provided)) {
+      return { ok: false };
+    }
+
+    const claims = JSON.parse(dec.decode(fromBase64Url(payloadB64)));
+    if (!claims?.uid || !claims?.exp || claims.exp < Math.floor(Date.now() / 1000)) {
+      return { ok: false };
+    }
+    return { ok: true, claims };
+  } catch {
+    return { ok: false };
+  }
+}
+

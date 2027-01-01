@@ -7,7 +7,14 @@
  */
 
 import { GATEWAY_CONFIG } from '../config/models.js';
-import { decryptSecret, encryptSecret, maskSecretHint, randomToken, sha256Hex } from './crypto.js';
+import {
+  decryptSecret,
+  encryptSecret,
+  maskSecretHint,
+  randomToken,
+  sha256Hex,
+  signSessionToken,
+} from './crypto.js';
 import { getMasterSigningSecret } from './security.js';
 
 const OWNER_USER_ID = 'owner-admin';
@@ -213,11 +220,15 @@ export function createRepository(env) {
 
     // ---------------- USERS & MULTI-TENANT ACCOUNTS ----------------
 
-    async ensureOwnerAdmin() {
+    async ensureOwnerAdmin(emailOverride = '') {
       const now = Date.now();
+      const validOverride =
+        emailOverride && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(emailOverride).trim())
+          ? String(emailOverride).trim().toLowerCase()
+          : '';
       const ownerRecord = {
         id: OWNER_USER_ID,
-        email: 'owner@free-ai-gateway.local',
+        email: validOverride || 'owner@free-ai-gateway.local',
         display_name: GATEWAY_CONFIG.author,
         password_hash: 'master-key-auth',
         role: 'admin',
@@ -230,11 +241,21 @@ export function createRepository(env) {
       };
 
       if (!d1) {
-        if (!mem.users.has(OWNER_USER_ID)) mem.users.set(OWNER_USER_ID, ownerRecord);
+        if (!mem.users.has(OWNER_USER_ID)) {
+          mem.users.set(OWNER_USER_ID, ownerRecord);
+        } else if (validOverride) {
+          mem.users.get(OWNER_USER_ID).email = validOverride;
+        }
         return sanitizeUser(mem.users.get(OWNER_USER_ID));
       }
       const existing = await d1.prepare('SELECT * FROM users WHERE id = ?').bind(OWNER_USER_ID).first();
-      if (existing) return sanitizeUser(existing);
+      if (existing) {
+        if (validOverride && existing.email !== validOverride) {
+          await d1.prepare('UPDATE users SET email = ? WHERE id = ?').bind(validOverride, OWNER_USER_ID).run().catch(() => {});
+          existing.email = validOverride;
+        }
+        return sanitizeUser(existing);
+      }
       await d1
         .prepare(
           `INSERT OR IGNORE INTO users
@@ -244,6 +265,31 @@ export function createRepository(env) {
         .bind(ownerRecord.id, ownerRecord.email, ownerRecord.display_name, ownerRecord.password_hash, now, now)
         .run();
       return sanitizeUser(ownerRecord);
+    },
+
+    async hydrateSessionUser(claims) {
+      if (!claims?.uid) return null;
+      if (claims.uid === OWNER_USER_ID) {
+        return this.ensureOwnerAdmin(claims.email || '');
+      }
+      const now = Date.now();
+      const rec = {
+        id: String(claims.uid),
+        email: String(claims.email || 'user@free-ai-gateway.local'),
+        display_name: String(claims.name || 'مستخدم'),
+        password_hash: 'stateless-session',
+        role: claims.role === 'admin' ? 'admin' : 'user',
+        status: 'active',
+        daily_text_limit: Number(claims.dtl || 60),
+        daily_image_limit: Number(claims.dil || 5),
+        daily_video_limit: Number(claims.dvl || 2),
+        created_at: now,
+        last_login_at: now,
+      };
+      if (!d1 && !mem.users.has(rec.id)) {
+        mem.users.set(rec.id, rec);
+      }
+      return sanitizeUser(rec);
     },
 
     async createUser({ email, displayName, passwordHash, role = 'user' }) {
@@ -329,8 +375,14 @@ export function createRepository(env) {
 
     // ---------------- SESSIONS (HttpOnly Cookies) ----------------
 
-    async createSession(userId, { ip = '', userAgent = '', ttlMs = 14 * 24 * 60 * 60 * 1000 } = {}) {
-      const rawToken = randomToken(32, 'fag_sess_');
+    async createSession(userOrId, { ip = '', userAgent = '', ttlMs = 30 * 24 * 60 * 60 * 1000 } = {}) {
+      const userObj =
+        typeof userOrId === 'object' && userOrId !== null
+          ? userOrId
+          : (await this.findUserById(userOrId)) || { id: String(userOrId), role: 'user' };
+      const userId = userObj.id;
+      const ttlSec = Math.max(300, Math.floor(ttlMs / 1000));
+      const rawToken = await signSessionToken(userObj, masterSecret, ttlSec);
       const tokenHash = await sha256Hex(rawToken);
       const now = Date.now();
       const expiresAt = now + ttlMs;

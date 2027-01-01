@@ -3,10 +3,19 @@
  * Copyright (c) 2026 Yasser Abbas Haroon. All Rights Reserved.
  */
 
-import { sha256Hex, randomToken } from './crypto.js';
+import { sha256Hex, randomToken, verifySessionToken } from './crypto.js';
 import { base64ToUint8Array } from './wav.js';
 
 export const SESSION_COOKIE_NAME = 'fag_session';
+
+/**
+ * Strips whitespace and hidden Unicode directional/zero-width marks (common on mobile copy-paste).
+ */
+export function cleanCredentialInput(value) {
+  return String(value || '')
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF\r\n]/g, '')
+    .trim();
+}
 
 let ephemeralFallbackSecret = '';
 function getEphemeralFallbackSecret() {
@@ -180,15 +189,17 @@ export function parseCookies(request) {
   return map;
 }
 
-export function buildSessionCookie(token, request, maxAgeSec = 60 * 60 * 24 * 14) {
+export function buildSessionCookie(token, request, maxAgeSec = 60 * 60 * 24 * 30) {
   const isHttps = new URL(request.url).protocol === 'https:';
   const parts = [
     `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`,
     'Path=/',
     'HttpOnly',
     'SameSite=Lax',
-    `Max-Age=${maxAgeSec}`,
   ];
+  if (Number(maxAgeSec) > 0) {
+    parts.push(`Max-Age=${Math.floor(Number(maxAgeSec))}`);
+  }
   if (isHttps) parts.push('Secure');
   return parts.join('; ');
 }
@@ -209,22 +220,22 @@ export function buildClearSessionCookie(request) {
 export function extractBearerToken(request) {
   const auth = request.headers.get('Authorization') || '';
   if (auth.toLowerCase().startsWith('bearer ')) {
-    return auth.slice(7).trim();
+    return cleanCredentialInput(auth.slice(7));
   }
   const custom = request.headers.get('X-Gateway-Key');
-  if (custom) return custom.trim();
+  if (custom) return cleanCredentialInput(custom);
   return '';
 }
 
 /**
  * Multi-Tenant Request Authenticator:
  * Supports 3 direct authentication methods:
- *  1. HttpOnly Session Cookie (`fag_session`) -> standard multi-user web login
+ *  1. HttpOnly Session Cookie (`fag_session`) -> HMAC-signed cross-isolate + D1-backed session
  *  2. Personal OpenAI API Key (`Authorization: Bearer fag_sk_...`) -> per-user SDK access
  *  3. Master Owner `GATEWAY_KEY` (`Authorization: Bearer <GATEWAY_KEY>`) -> Owner Admin access
  */
 export async function authenticateRequest(request, env, db) {
-  const masterKey = String(env?.GATEWAY_KEY || '').trim();
+  const masterKey = cleanCredentialInput(env?.GATEWAY_KEY);
   const bearer = extractBearerToken(request);
 
   // Path A: Bearer Token (Master GATEWAY_KEY OR Personal User API Key `fag_sk_*`)
@@ -246,17 +257,37 @@ export async function authenticateRequest(request, env, db) {
     return { ok: false, status: 401, error: 'Invalid API key or GATEWAY_KEY.' };
   }
 
-  // Path B: HttpOnly Session Cookie
+  // Path B: HttpOnly Session Cookie (supports both HMAC-signed fag_s1.* and D1 lookup)
   const cookies = parseCookies(request);
-  const sessionToken = cookies[SESSION_COOKIE_NAME];
+  const sessionToken = cleanCredentialInput(cookies[SESSION_COOKIE_NAME]);
   if (sessionToken) {
     const tokenHash = await sha256Hex(sessionToken);
-    const user = await db.findUserBySessionHash(tokenHash);
-    if (user) {
-      if (user.status !== 'active') {
+
+    // 1) Look up active session in DB (or current isolate memory)
+    const dbUser = await db.findUserBySessionHash(tokenHash);
+    if (dbUser) {
+      if (dbUser.status !== 'active') {
         return { ok: false, status: 403, error: 'Account is suspended. Contact administrator.' };
       }
-      return { ok: true, user, authType: 'session' };
+      return { ok: true, user: dbUser, authType: 'session' };
+    }
+
+    // 2) Cross-isolate stateless HMAC-SHA256 verification when D1 is not bound
+    if (!db.isPersistent && sessionToken.startsWith('fag_s1.')) {
+      const verified = await verifySessionToken(sessionToken, getMasterSigningSecret(env));
+      if (verified.ok && verified.claims) {
+        const existing = await db.findUserById(verified.claims.uid);
+        if (existing) {
+          if (existing.status !== 'active') {
+            return { ok: false, status: 403, error: 'Account is suspended. Contact administrator.' };
+          }
+          return { ok: true, user: existing, authType: 'session' };
+        }
+        const hydrated = await db.hydrateSessionUser(verified.claims);
+        if (hydrated) {
+          return { ok: true, user: hydrated, authType: 'session' };
+        }
+      }
     }
     return { ok: false, status: 401, error: 'Session expired. Please sign in again.' };
   }

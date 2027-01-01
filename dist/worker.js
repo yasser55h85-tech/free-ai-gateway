@@ -908,9 +908,73 @@ async function verifyMediaSignature(mediaKey, url, masterSecret) {
   return { ok: true, userId: uid };
 }
 __name(verifyMediaSignature, "verifyMediaSignature");
+function toBase64Url(bytes) {
+  return uint8ArrayToBase64(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+__name(toBase64Url, "toBase64Url");
+function fromBase64Url(str) {
+  const padded = String(str || "").replace(/-/g, "+").replace(/_/g, "/");
+  const padLen = (4 - padded.length % 4) % 4;
+  return base64ToUint8Array(padded + "=".repeat(padLen));
+}
+__name(fromBase64Url, "fromBase64Url");
+async function importSessionHmacKey(masterSecret) {
+  const raw = await crypto.subtle.digest("SHA-256", enc.encode(`session-hmac-v3::${masterSecret}`));
+  return crypto.subtle.importKey("raw", raw, { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
+}
+__name(importSessionHmacKey, "importSessionHmacKey");
+async function signSessionToken(user, masterSecret, ttlSec = 60 * 60 * 24 * 30) {
+  const nowSec = Math.floor(Date.now() / 1e3);
+  const claims = {
+    uid: String(user?.id || "owner-admin"),
+    email: String(user?.email || "owner@free-ai-gateway.local"),
+    name: String(user?.displayName || user?.display_name || "User").slice(0, 80),
+    role: user?.role === "admin" ? "admin" : "user",
+    dtl: Number(user?.dailyTextLimit ?? user?.daily_text_limit ?? 60),
+    dil: Number(user?.dailyImageLimit ?? user?.daily_image_limit ?? 5),
+    dvl: Number(user?.dailyVideoLimit ?? user?.daily_video_limit ?? 2),
+    iat: nowSec,
+    exp: nowSec + Math.max(300, Number(ttlSec) || 60 * 60 * 24 * 30)
+  };
+  const payloadB64 = toBase64Url(enc.encode(JSON.stringify(claims)));
+  const hmacKey = await importSessionHmacKey(masterSecret);
+  const sigBuf = await crypto.subtle.sign("HMAC", hmacKey, enc.encode(payloadB64));
+  const sigHex = toHex(new Uint8Array(sigBuf));
+  return `fag_s1.${payloadB64}.${sigHex}`;
+}
+__name(signSessionToken, "signSessionToken");
+async function verifySessionToken(token, masterSecret) {
+  try {
+    const raw = String(token || "").trim();
+    if (!raw.startsWith("fag_s1.")) return { ok: false };
+    const parts = raw.split(".");
+    if (parts.length !== 3) return { ok: false };
+    const [, payloadB64, sigHex] = parts;
+    if (!payloadB64 || !sigHex) return { ok: false };
+    const hmacKey = await importSessionHmacKey(masterSecret);
+    const expectedBuf = await crypto.subtle.sign("HMAC", hmacKey, enc.encode(payloadB64));
+    const expected = new Uint8Array(expectedBuf);
+    const provided = fromHex(sigHex);
+    if (!constantTimeBytesEqual(expected, provided)) {
+      return { ok: false };
+    }
+    const claims = JSON.parse(dec.decode(fromBase64Url(payloadB64)));
+    if (!claims?.uid || !claims?.exp || claims.exp < Math.floor(Date.now() / 1e3)) {
+      return { ok: false };
+    }
+    return { ok: true, claims };
+  } catch {
+    return { ok: false };
+  }
+}
+__name(verifySessionToken, "verifySessionToken");
 
 // src/core/security.js
 var SESSION_COOKIE_NAME = "fag_session";
+function cleanCredentialInput(value) {
+  return String(value || "").replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF\r\n]/g, "").trim();
+}
+__name(cleanCredentialInput, "cleanCredentialInput");
 var ephemeralFallbackSecret = "";
 function getEphemeralFallbackSecret() {
   if (!ephemeralFallbackSecret) {
@@ -1055,15 +1119,17 @@ function parseCookies(request) {
   return map;
 }
 __name(parseCookies, "parseCookies");
-function buildSessionCookie(token, request, maxAgeSec = 60 * 60 * 24 * 14) {
+function buildSessionCookie(token, request, maxAgeSec = 60 * 60 * 24 * 30) {
   const isHttps = new URL(request.url).protocol === "https:";
   const parts = [
     `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`,
     "Path=/",
     "HttpOnly",
-    "SameSite=Lax",
-    `Max-Age=${maxAgeSec}`
+    "SameSite=Lax"
   ];
+  if (Number(maxAgeSec) > 0) {
+    parts.push(`Max-Age=${Math.floor(Number(maxAgeSec))}`);
+  }
   if (isHttps) parts.push("Secure");
   return parts.join("; ");
 }
@@ -1084,15 +1150,15 @@ __name(buildClearSessionCookie, "buildClearSessionCookie");
 function extractBearerToken(request) {
   const auth = request.headers.get("Authorization") || "";
   if (auth.toLowerCase().startsWith("bearer ")) {
-    return auth.slice(7).trim();
+    return cleanCredentialInput(auth.slice(7));
   }
   const custom = request.headers.get("X-Gateway-Key");
-  if (custom) return custom.trim();
+  if (custom) return cleanCredentialInput(custom);
   return "";
 }
 __name(extractBearerToken, "extractBearerToken");
 async function authenticateRequest(request, env, db) {
-  const masterKey = String(env?.GATEWAY_KEY || "").trim();
+  const masterKey = cleanCredentialInput(env?.GATEWAY_KEY);
   const bearer = extractBearerToken(request);
   if (bearer) {
     if (masterKey && await timingSafeEqual(bearer, masterKey)) {
@@ -1112,15 +1178,31 @@ async function authenticateRequest(request, env, db) {
     return { ok: false, status: 401, error: "Invalid API key or GATEWAY_KEY." };
   }
   const cookies = parseCookies(request);
-  const sessionToken = cookies[SESSION_COOKIE_NAME];
+  const sessionToken = cleanCredentialInput(cookies[SESSION_COOKIE_NAME]);
   if (sessionToken) {
     const tokenHash = await sha256Hex(sessionToken);
-    const user = await db.findUserBySessionHash(tokenHash);
-    if (user) {
-      if (user.status !== "active") {
+    const dbUser = await db.findUserBySessionHash(tokenHash);
+    if (dbUser) {
+      if (dbUser.status !== "active") {
         return { ok: false, status: 403, error: "Account is suspended. Contact administrator." };
       }
-      return { ok: true, user, authType: "session" };
+      return { ok: true, user: dbUser, authType: "session" };
+    }
+    if (!db.isPersistent && sessionToken.startsWith("fag_s1.")) {
+      const verified = await verifySessionToken(sessionToken, getMasterSigningSecret(env));
+      if (verified.ok && verified.claims) {
+        const existing = await db.findUserById(verified.claims.uid);
+        if (existing) {
+          if (existing.status !== "active") {
+            return { ok: false, status: 403, error: "Account is suspended. Contact administrator." };
+          }
+          return { ok: true, user: existing, authType: "session" };
+        }
+        const hydrated = await db.hydrateSessionUser(verified.claims);
+        if (hydrated) {
+          return { ok: true, user: hydrated, authType: "session" };
+        }
+      }
     }
     return { ok: false, status: 401, error: "Session expired. Please sign in again." };
   }
@@ -1433,11 +1515,12 @@ function createRepository(env) {
       if (d1) await ensureD1Schema(d1);
     },
     // ---------------- USERS & MULTI-TENANT ACCOUNTS ----------------
-    async ensureOwnerAdmin() {
+    async ensureOwnerAdmin(emailOverride = "") {
       const now = Date.now();
+      const validOverride = emailOverride && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(emailOverride).trim()) ? String(emailOverride).trim().toLowerCase() : "";
       const ownerRecord = {
         id: OWNER_USER_ID,
-        email: "owner@free-ai-gateway.local",
+        email: validOverride || "owner@free-ai-gateway.local",
         display_name: GATEWAY_CONFIG.author,
         password_hash: "master-key-auth",
         role: "admin",
@@ -1449,17 +1532,52 @@ function createRepository(env) {
         last_login_at: now
       };
       if (!d1) {
-        if (!mem.users.has(OWNER_USER_ID)) mem.users.set(OWNER_USER_ID, ownerRecord);
+        if (!mem.users.has(OWNER_USER_ID)) {
+          mem.users.set(OWNER_USER_ID, ownerRecord);
+        } else if (validOverride) {
+          mem.users.get(OWNER_USER_ID).email = validOverride;
+        }
         return sanitizeUser(mem.users.get(OWNER_USER_ID));
       }
       const existing = await d1.prepare("SELECT * FROM users WHERE id = ?").bind(OWNER_USER_ID).first();
-      if (existing) return sanitizeUser(existing);
+      if (existing) {
+        if (validOverride && existing.email !== validOverride) {
+          await d1.prepare("UPDATE users SET email = ? WHERE id = ?").bind(validOverride, OWNER_USER_ID).run().catch(() => {
+          });
+          existing.email = validOverride;
+        }
+        return sanitizeUser(existing);
+      }
       await d1.prepare(
         `INSERT OR IGNORE INTO users
             (id, email, display_name, password_hash, role, status, daily_text_limit, daily_image_limit, daily_video_limit, created_at, last_login_at)
            VALUES (?, ?, ?, ?, 'admin', 'active', 999999, 9999, 999, ?, ?)`
       ).bind(ownerRecord.id, ownerRecord.email, ownerRecord.display_name, ownerRecord.password_hash, now, now).run();
       return sanitizeUser(ownerRecord);
+    },
+    async hydrateSessionUser(claims) {
+      if (!claims?.uid) return null;
+      if (claims.uid === OWNER_USER_ID) {
+        return this.ensureOwnerAdmin(claims.email || "");
+      }
+      const now = Date.now();
+      const rec = {
+        id: String(claims.uid),
+        email: String(claims.email || "user@free-ai-gateway.local"),
+        display_name: String(claims.name || "مستخدم"),
+        password_hash: "stateless-session",
+        role: claims.role === "admin" ? "admin" : "user",
+        status: "active",
+        daily_text_limit: Number(claims.dtl || 60),
+        daily_image_limit: Number(claims.dil || 5),
+        daily_video_limit: Number(claims.dvl || 2),
+        created_at: now,
+        last_login_at: now
+      };
+      if (!d1 && !mem.users.has(rec.id)) {
+        mem.users.set(rec.id, rec);
+      }
+      return sanitizeUser(rec);
     },
     async createUser({ email, displayName, passwordHash, role = "user" }) {
       const cleanEmail = String(email || "").trim().toLowerCase();
@@ -1534,8 +1652,11 @@ function createRepository(env) {
       });
     },
     // ---------------- SESSIONS (HttpOnly Cookies) ----------------
-    async createSession(userId, { ip = "", userAgent = "", ttlMs = 14 * 24 * 60 * 60 * 1e3 } = {}) {
-      const rawToken = randomToken(32, "fag_sess_");
+    async createSession(userOrId, { ip = "", userAgent = "", ttlMs = 30 * 24 * 60 * 60 * 1e3 } = {}) {
+      const userObj = typeof userOrId === "object" && userOrId !== null ? userOrId : await this.findUserById(userOrId) || { id: String(userOrId), role: "user" };
+      const userId = userObj.id;
+      const ttlSec = Math.max(300, Math.floor(ttlMs / 1e3));
+      const rawToken = await signSessionToken(userObj, masterSecret, ttlSec);
       const tokenHash = await sha256Hex(rawToken);
       const now = Date.now();
       const expiresAt = now + ttlMs;
@@ -4140,6 +4261,50 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
     }
     .field-input.ltr { direction: ltr; text-align: left; font-family: var(--font-mono); }
     .field-input:focus { outline: none; border-color: var(--accent); }
+    .field-pass-wrap { position: relative; display: flex; align-items: center; }
+    .field-pass-wrap .field-input { padding-right: 42px; }
+    .pass-eye-btn {
+      position: absolute;
+      right: 6px;
+      width: 32px;
+      height: 32px;
+      border-radius: 7px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-muted);
+      transition: background 0.15s, color 0.15s;
+    }
+    .pass-eye-btn:hover { background: var(--bg-elevated); color: var(--text-primary); }
+    .remember-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin: 6px 0 12px;
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      text-align: right;
+    }
+    .remember-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .remember-label input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+    .auth-hint {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      margin-top: 6px;
+      line-height: 1.5;
+    }
 
     .btn-primary {
       width: 100%;
@@ -4781,38 +4946,65 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
         <button type="button" class="auth-tab" data-auth-tab="owner">دخول المالك</button>
       </div>
 
-      <form id="authForm">
+      <form id="authForm" novalidate>
         <div id="authFieldsLogin">
           <div class="field-wrap">
             <label for="loginEmail">البريد الإلكتروني</label>
-            <input id="loginEmail" class="field-input ltr" type="email" placeholder="name@example.com" autocomplete="email" />
+            <input id="loginEmail" name="email" class="field-input ltr" type="email" placeholder="name@example.com" autocomplete="username email" />
           </div>
           <div class="field-wrap">
-            <label for="loginPassword">كلمة المرور</label>
-            <input id="loginPassword" class="field-input ltr" type="password" placeholder="••••••••" autocomplete="current-password" />
+            <label for="loginPassword">كلمة المرور أو مفتاح المالك</label>
+            <div class="field-pass-wrap">
+              <input id="loginPassword" name="password" class="field-input ltr" type="password" placeholder="••••••••" autocomplete="current-password" />
+              <button type="button" class="pass-eye-btn" data-toggle-vis="loginPassword" title="إظهار / إخفاء" aria-label="إظهار أو إخفاء كلمة المرور">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
+            </div>
           </div>
         </div>
 
         <div id="authFieldsRegister" style="display:none;">
           <div class="field-wrap">
             <label for="regName">الاسم الكامل</label>
-            <input id="regName" class="field-input" type="text" placeholder="مثال: أحمد علي" />
+            <input id="regName" name="name" class="field-input" type="text" placeholder="مثال: ياسر عباس هارون" autocomplete="name" />
           </div>
           <div class="field-wrap">
             <label for="regEmail">البريد الإلكتروني</label>
-            <input id="regEmail" class="field-input ltr" type="email" placeholder="name@example.com" autocomplete="email" />
+            <input id="regEmail" name="reg_email" class="field-input ltr" type="email" placeholder="name@example.com" autocomplete="email" />
           </div>
           <div class="field-wrap">
             <label for="regPassword">كلمة المرور (8 أحرف على الأقل)</label>
-            <input id="regPassword" class="field-input ltr" type="password" placeholder="••••••••" autocomplete="new-password" />
+            <div class="field-pass-wrap">
+              <input id="regPassword" name="new_password" class="field-input ltr" type="password" placeholder="••••••••" autocomplete="new-password" />
+              <button type="button" class="pass-eye-btn" data-toggle-vis="regPassword" title="إظهار / إخفاء" aria-label="إظهار أو إخفاء كلمة المرور">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
+            </div>
           </div>
         </div>
 
         <div id="authFieldsOwner" style="display:none;">
           <div class="field-wrap">
-            <label for="ownerGatewayKey">مفتاح المالك الرئيسي (GATEWAY_KEY)</label>
-            <input id="ownerGatewayKey" class="field-input ltr" type="password" placeholder="أدخل GATEWAY_KEY..." autocomplete="current-password" />
+            <label for="ownerEmail">البريد الإلكتروني للمالك (يُحفظ تلقائياً)</label>
+            <input id="ownerEmail" name="owner_email" class="field-input ltr" type="email" placeholder="yasser55h85@gmail.com" autocomplete="username email" />
           </div>
+          <div class="field-wrap">
+            <label for="ownerGatewayKey">مفتاح المالك الرئيسي (GATEWAY_KEY)</label>
+            <div class="field-pass-wrap">
+              <input id="ownerGatewayKey" name="owner_key" class="field-input ltr" type="password" placeholder="fag_owner_..." autocomplete="current-password" />
+              <button type="button" class="pass-eye-btn" data-toggle-vis="ownerGatewayKey" title="إظهار / إخفاء المفتاح" aria-label="إظهار أو إخفاء المفتاح">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
+            </div>
+            <div class="auth-hint">يُحفظ بريدك وتبقى جلستك فعّالة 30 يوماً بتسجيل دخول مرة واحدة عبر Cookie مشفّرة.</div>
+          </div>
+        </div>
+
+        <div class="remember-row">
+          <label class="remember-label">
+            <input id="rememberLoginCheck" type="checkbox" checked />
+            <span>حفظ البريد والبقاء متصلاً لمدة 30 يوماً (دخول مرة واحدة)</span>
+          </label>
         </div>
 
         <div id="turnstileBox" style="margin: 10px 0;"></div>
@@ -5332,8 +5524,7 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
       // ---------------- EMERALD PRECISION DARK / LIGHT THEME TOGGLE ----------------
       function readThemeCookie() {
         const m = document.cookie.match(/(?:^|; )fag_theme=(light|dark)/);
-        if (m) return m[1];
-        return window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+        return m ? m[1] : 'dark';
       }
       function applyTheme(theme) {
         const mode = theme === 'light' ? 'light' : 'dark';
@@ -5487,9 +5678,34 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
         return data;
       }
 
-      // ---------------- MULTI-TENANT AUTH UI ----------------
+      // ---------------- MULTI-TENANT AUTH UI & REMEMBERED EMAIL ----------------
       if (!ALLOW_PUBLIC_SIGNUP) {
         $('registerTabBtn').style.display = 'none';
+      }
+
+      const SAVED_EMAIL_KEY = 'fag_saved_email';
+      const SAVED_TAB_KEY = 'fag_saved_auth_tab';
+
+      function readPref(k) {
+        try { return window.localStorage.getItem(k) || ''; } catch { return ''; }
+      }
+      function writePref(k, v) {
+        try {
+          if (v) window.localStorage.setItem(k, v);
+          else window.localStorage.removeItem(k);
+        } catch {}
+      }
+
+      function hydrateSavedLoginPrefs() {
+        const savedEmail = readPref(SAVED_EMAIL_KEY);
+        if (savedEmail) {
+          if ($('loginEmail') && !$('loginEmail').value) $('loginEmail').value = savedEmail;
+          if ($('ownerEmail') && !$('ownerEmail').value) $('ownerEmail').value = savedEmail;
+        }
+        const savedTab = readPref(SAVED_TAB_KEY);
+        if (savedTab === 'owner' || savedTab === 'login') {
+          setAuthTab(savedTab);
+        }
       }
 
       function setAuthTab(tab) {
@@ -5509,34 +5725,92 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
         if (btn) setAuthTab(btn.getAttribute('data-auth-tab'));
       });
 
+      authForm.addEventListener('click', (e) => {
+        const toggleBtn = e.target.closest('[data-toggle-vis]');
+        if (!toggleBtn) return;
+        const targetId = toggleBtn.getAttribute('data-toggle-vis');
+        const input = $(targetId);
+        if (!input) return;
+        input.type = input.type === 'password' ? 'text' : 'password';
+      });
+
+      function cleanInputSecret(val) {
+        return String(val || '').replace(/[\\u200B-\\u200F\\u202A-\\u202E\\u2066-\\u2069\\uFEFF\\r\\n]/g, '').trim();
+      }
+
       authForm.addEventListener('submit', async (e) => {
         e.preventDefault();
         loginErr.textContent = '';
+        const rememberMe = Boolean($('rememberLoginCheck')?.checked);
+        let payload = {};
+        let endpoint = '/api/auth/login';
+        let emailToRemember = '';
+
+        if (state.authTab === 'register') {
+          endpoint = '/api/auth/register';
+          const regEmail = cleanInputSecret($('regEmail').value).toLowerCase();
+          const regPassword = $('regPassword').value || '';
+          if (!regEmail || !regEmail.includes('@')) {
+            loginErr.textContent = 'يرجى إدخال بريد إلكتروني صحيح.';
+            return;
+          }
+          if (regPassword.length < 8) {
+            loginErr.textContent = 'يجب أن تتكون كلمة المرور من 8 أحرف على الأقل.';
+            return;
+          }
+          emailToRemember = regEmail;
+          payload = {
+            displayName: $('regName').value.trim(),
+            email: regEmail,
+            password: regPassword,
+            rememberMe,
+            turnstileToken: state.turnstileToken || undefined,
+          };
+        } else if (state.authTab === 'owner') {
+          const ownerKey = cleanInputSecret($('ownerGatewayKey').value);
+          const ownerEmail = cleanInputSecret($('ownerEmail')?.value || '').toLowerCase();
+          if (!ownerKey) {
+            loginErr.textContent = 'يرجى إدخال مفتاح المالك الرئيسي (GATEWAY_KEY).';
+            return;
+          }
+          emailToRemember = ownerEmail;
+          payload = {
+            gatewayKey: ownerKey,
+            email: ownerEmail || undefined,
+            rememberMe,
+          };
+        } else {
+          const loginEmail = cleanInputSecret($('loginEmail').value).toLowerCase();
+          const loginPassword = $('loginPassword').value || '';
+          if (!loginPassword) {
+            loginErr.textContent = 'يرجى إدخال كلمة المرور أو مفتاح المالك.';
+            return;
+          }
+          if (!loginEmail && !cleanInputSecret(loginPassword).startsWith('fag_')) {
+            loginErr.textContent = 'يرجى إدخال البريد الإلكتروني.';
+            return;
+          }
+          emailToRemember = loginEmail;
+          payload = {
+            email: loginEmail,
+            password: loginPassword,
+            rememberMe,
+            turnstileToken: state.turnstileToken || undefined,
+          };
+        }
+
         authSubmitBtn.disabled = true;
         try {
-          let payload = {};
-          let endpoint = '/api/auth/login';
-          if (state.authTab === 'register') {
-            endpoint = '/api/auth/register';
-            payload = {
-              displayName: $('regName').value.trim(),
-              email: $('regEmail').value.trim(),
-              password: $('regPassword').value,
-              turnstileToken: state.turnstileToken || undefined,
-            };
-          } else if (state.authTab === 'owner') {
-            payload = { gatewayKey: $('ownerGatewayKey').value.trim() };
+          const authData = await apiFetch(endpoint, { method: 'POST', body: JSON.stringify(payload) });
+          if (rememberMe) {
+            if (emailToRemember) writePref(SAVED_EMAIL_KEY, emailToRemember);
+            else if (authData?.user?.email && !authData.user.email.endsWith('.local')) writePref(SAVED_EMAIL_KEY, authData.user.email);
+            writePref(SAVED_TAB_KEY, state.authTab === 'register' ? 'login' : state.authTab);
           } else {
-            payload = {
-              email: $('loginEmail').value.trim(),
-              password: $('loginPassword').value,
-              turnstileToken: state.turnstileToken || undefined,
-            };
+            writePref(SAVED_EMAIL_KEY, '');
           }
-
-          await apiFetch(endpoint, { method: 'POST', body: JSON.stringify(payload) });
+          await bootStudio(authData);
           loginOverlay.classList.add('hidden');
-          await bootStudio();
         } catch (err) {
           loginErr.textContent = err.message || 'تعذر تسجيل الدخول.';
           resetTurnstileWidget();
@@ -5552,10 +5826,42 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
         state.messages = [];
         state.activeProjectId = null;
         resetTurnstileWidget();
+        hydrateSavedLoginPrefs();
         loginOverlay.classList.remove('hidden');
       });
 
+      function localCacheKey() {
+        return 'fag_local_cache_v3:' + (state.user?.id || 'anon');
+      }
+      function saveLocalHistoryBackup() {
+        if (!state.user || state.status?.bindings?.db) return;
+        try {
+          const raw = window.localStorage.getItem(localCacheKey());
+          const store = raw ? JSON.parse(raw) : { projects: [], messagesByProject: {} };
+          if (state.projects.length) store.projects = state.projects.slice(0, 30);
+          if (state.activeProjectId && state.messages.length) {
+            store.messagesByProject[state.activeProjectId] = state.messages.slice(-60).map((m) => ({
+              ...m,
+              mediaMeta: m.mediaMeta?.imageDataUrl && m.mediaMeta.imageDataUrl.length > 180000
+                ? { ...m.mediaMeta, imageDataUrl: '' }
+                : m.mediaMeta,
+            }));
+          }
+          window.localStorage.setItem(localCacheKey(), JSON.stringify(store));
+        } catch {}
+      }
+      function readLocalHistoryBackup() {
+        if (!state.user) return { projects: [], messagesByProject: {} };
+        try {
+          const raw = window.localStorage.getItem(localCacheKey());
+          return raw ? JSON.parse(raw) : { projects: [], messagesByProject: {} };
+        } catch {
+          return { projects: [], messagesByProject: {} };
+        }
+      }
+
       async function init() {
+        hydrateSavedLoginPrefs();
         // Apply PWA shortcut mode (?mode=image|document|code|video|auto) or ?view=imageStudio|arena
         const qs = new URLSearchParams(window.location.search);
         const qsMode = qs.get('mode');
@@ -5568,23 +5874,22 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
         }
         try {
           const me = await apiFetch('/api/auth/me');
-          state.user = me.user;
-          state.todayUsage = me.todayUsage;
-          state.hasByok = Boolean(me.hasByok);
+          await bootStudio(me);
           loginOverlay.classList.add('hidden');
-          await bootStudio();
         } catch {
           loginOverlay.classList.remove('hidden');
         }
       }
 
-      async function bootStudio() {
-        const me = await apiFetch('/api/auth/me');
+      async function bootStudio(initialData = null) {
+        const me = initialData && initialData.user ? initialData : await apiFetch('/api/auth/me');
         state.user = me.user;
-        state.todayUsage = me.todayUsage;
+        state.todayUsage = me.todayUsage || state.todayUsage;
         state.hasByok = Boolean(me.hasByok);
 
-        $('sidebarUserName').textContent = state.user.displayName || state.user.email;
+        const userEmailText = state.user.email && !state.user.email.endsWith('.local') ? ' · ' + state.user.email : '';
+        $('sidebarUserName').textContent = (state.user.displayName || state.user.email) + userEmailText;
+        $('sidebarUserName').title = state.user.email || state.user.displayName || '';
         $('sidebarUserRole').textContent = state.user.role === 'admin' ? 'ADMIN' : state.hasByok ? 'BYOK ∞' : 'USER';
         const isAdmin = state.user.role === 'admin';
         $('openAdminBtn').style.display = isAdmin ? 'inline-flex' : 'none';
@@ -5608,9 +5913,19 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
       async function loadProjects() {
         try {
           const data = await apiFetch('/api/projects');
-          state.projects = data.projects || [];
+          const serverProjects = data.projects || [];
+          if (!state.status?.bindings?.db) {
+            const local = readLocalHistoryBackup();
+            const map = new Map();
+            for (const p of local.projects || []) map.set(p.id, p);
+            for (const p of serverProjects) map.set(p.id, p);
+            state.projects = Array.from(map.values()).sort((a, b) => (b.updated_at || 0) - (a.updated_at || 0));
+          } else {
+            state.projects = serverProjects;
+          }
           renderProjectsList();
           updateProjectToolbar();
+          saveLocalHistoryBackup();
         } catch (err) {
           console.error('Projects error:', err);
         }
@@ -5631,8 +5946,15 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
           const data = await apiFetch('/api/projects/' + encodeURIComponent(projectId) + '/messages');
           state.messages = data.messages || [];
           renderMessages();
+          saveLocalHistoryBackup();
         } catch (err) {
-          console.error('Messages error:', err);
+          const local = readLocalHistoryBackup();
+          if (local.messagesByProject && local.messagesByProject[projectId]) {
+            state.messages = local.messagesByProject[projectId];
+            renderMessages();
+          } else {
+            console.error('Messages error:', err);
+          }
         }
       }
 
@@ -6888,6 +7210,7 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
             }
             renderMessages();
             updateProjectToolbar();
+            saveLocalHistoryBackup();
             if (finalData.artifact) openArtifactDrawer(finalData.artifact);
             await Promise.all([loadProjects(), loadStatus()]);
           }
@@ -7210,9 +7533,10 @@ self.addEventListener('fetch', (e) => {
     const body = await parseJsonBody(request);
     const tsCheck = await verifyTurnstileIfConfigured(body?.turnstileToken, clientIp, env);
     if (!tsCheck.ok) return errorResponse(tsCheck.error, 400, "turnstile_failed", corsHeaders);
-    const email = String(body?.email || "").trim().toLowerCase();
+    const email = cleanCredentialInput(body?.email).toLowerCase();
     const password = String(body?.password || "");
     const displayName = String(body?.displayName || "").trim();
+    const rememberMe = body?.rememberMe !== false;
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return errorResponse("يرجى إدخال بريد إلكتروني صحيح.", 400, "invalid_email", corsHeaders);
     }
@@ -7222,16 +7546,26 @@ self.addEventListener('fetch', (e) => {
     try {
       const passwordHash = await hashPassword(password);
       const user = await db.createUser({ email, displayName, passwordHash, role: "user" });
-      const sess = await db.createSession(user.id, {
+      const ttlMs = rememberMe ? 30 * 24 * 60 * 60 * 1e3 : 24 * 60 * 60 * 1e3;
+      const sess = await db.createSession(user, {
         ip: clientIp,
-        userAgent: request.headers.get("User-Agent") || ""
+        userAgent: request.headers.get("User-Agent") || "",
+        ttlMs
       });
+      const todayUsage = await db.getUserUsageToday(user.id);
       return jsonResponse(
-        { authenticated: true, user, copyright: GATEWAY_CONFIG.copyright },
+        {
+          authenticated: true,
+          user,
+          todayUsage,
+          hasByok: false,
+          persistentDb: db.isPersistent,
+          copyright: GATEWAY_CONFIG.copyright
+        },
         201,
         {
           ...corsHeaders,
-          "Set-Cookie": buildSessionCookie(sess.rawToken, request)
+          "Set-Cookie": buildSessionCookie(sess.rawToken, request, rememberMe ? 60 * 60 * 24 * 30 : 0)
         }
       );
     } catch (err) {
@@ -7258,18 +7592,25 @@ self.addEventListener('fetch', (e) => {
     const body = await parseJsonBody(request);
     const tsCheck = await verifyTurnstileIfConfigured(body?.turnstileToken, clientIp, env);
     if (!tsCheck.ok) return errorResponse(tsCheck.error, 400, "turnstile_failed", corsHeaders);
+    const rememberMe = body?.rememberMe !== false;
+    const expectedMasterKey = cleanCredentialInput(env?.GATEWAY_KEY);
+    const cleanGatewayKey = cleanCredentialInput(body?.gatewayKey);
+    const cleanEmail = cleanCredentialInput(body?.email).toLowerCase();
+    const rawPassword = String(body?.password || "");
+    const cleanPasswordKey = cleanCredentialInput(rawPassword);
     let authedUser = null;
-    if (body?.gatewayKey) {
-      const expected = String(env?.GATEWAY_KEY || "").trim();
-      if (!expected) {
+    if (cleanGatewayKey) {
+      if (!expectedMasterKey) {
         return errorResponse("GATEWAY_KEY غير مضبوط في إعدادات Worker Secrets.", 503, "config_error", corsHeaders);
       }
-      if (await timingSafeEqual(String(body.gatewayKey).trim(), expected)) {
-        authedUser = await db.ensureOwnerAdmin();
+      if (await timingSafeEqual(cleanGatewayKey, expectedMasterKey)) {
+        authedUser = await db.ensureOwnerAdmin(cleanEmail);
       }
-    } else if (body?.email && body?.password) {
-      const userRow = await db.findUserByEmail(body.email);
-      if (userRow && await verifyPassword(body.password, userRow.password_hash)) {
+    } else if (cleanPasswordKey && expectedMasterKey && await timingSafeEqual(cleanPasswordKey, expectedMasterKey)) {
+      authedUser = await db.ensureOwnerAdmin(cleanEmail);
+    } else if (cleanEmail && rawPassword) {
+      const userRow = await db.findUserByEmail(cleanEmail);
+      if (userRow && await verifyPassword(rawPassword, userRow.password_hash)) {
         if (userRow.status !== "active") {
           await db.logRequest({ userId: userRow.id, endpoint: path, taskType: "security_suspended_login", status: 403 });
           return errorResponse("هذا الحساب معلّق من قبل الإدارة.", 403, "account_suspended", corsHeaders);
@@ -7280,20 +7621,34 @@ self.addEventListener('fetch', (e) => {
     if (!authedUser) {
       recordAuthFailure(clientIp);
       await db.logRequest({ endpoint: path, taskType: "security_auth_failure", status: 401 });
-      return errorResponse("بيانات الدخول غير صحيحة.", 401, "authentication_error", corsHeaders);
+      const hintMsg = cleanGatewayKey ? "مفتاح المالك غير مطابق. تأكد من نسخه كاملاً بدون أحرف ناقصة." : "البريد الإلكتروني أو كلمة المرور غير صحيحة.";
+      return errorResponse(hintMsg, 401, "authentication_error", corsHeaders);
     }
     clearAuthFailures(clientIp);
     await db.touchUserLogin(authedUser.id);
-    const sess = await db.createSession(authedUser.id, {
+    const ttlMs = rememberMe ? 30 * 24 * 60 * 60 * 1e3 : 24 * 60 * 60 * 1e3;
+    const sess = await db.createSession(authedUser, {
       ip: clientIp,
-      userAgent: request.headers.get("User-Agent") || ""
+      userAgent: request.headers.get("User-Agent") || "",
+      ttlMs
     });
+    const [todayUsage, eff] = await Promise.all([
+      db.getUserUsageToday(authedUser.id),
+      db.getEffectiveUserEnv(authedUser.id)
+    ]);
     return jsonResponse(
-      { authenticated: true, user: authedUser, copyright: GATEWAY_CONFIG.copyright },
+      {
+        authenticated: true,
+        user: authedUser,
+        todayUsage,
+        hasByok: Boolean(eff?.hasByok),
+        persistentDb: db.isPersistent,
+        copyright: GATEWAY_CONFIG.copyright
+      },
       200,
       {
         ...corsHeaders,
-        "Set-Cookie": buildSessionCookie(sess.rawToken, request)
+        "Set-Cookie": buildSessionCookie(sess.rawToken, request, rememberMe ? 60 * 60 * 24 * 30 : 0)
       }
     );
   }
