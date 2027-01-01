@@ -11,35 +11,47 @@ import { TEXT_MODELS, getTextModelById } from '../config/models.js';
 import { isWithinRpmLimit } from './rpm.js';
 
 const VIDEO_PATTERNS = [
-  /(?:اعمل|اصنع|ول[ّ]?د|سوي|انشئ|أنشئ|اريد|أريد|بدي|ابغى)\s*(?:لي\s*)?(?:مقطع\s*)?فيديو/i,
+  /(?:اعمل|اصنع|ول[ّ]?د|سوي|سويلي|انشئ|أنشئ|اريد|أريد|بدي|ابغى|أبغى|اعطني|أعطني)\s*(?:لي\s*)?(?:مقطع\s*)?فيديو/i,
   /فيديو\s+(?:عن|لـ|ل|قصير|متحرك|مع\s*تعليق|بتعليق)/i,
   /\b(?:generate|create|make|render)\s+(?:a\s+)?(?:short\s+)?video\b/i,
   /\btext[- ]to[- ]video\b/i,
 ];
 
 const IMAGE_PATTERNS = [
-  /(?:ارسم|اصنع|ول[ّ]?د|صم[ّ]?م|اعمل|سوي|أنشئ|انشئ)\s*(?:لي\s*)?(?:صورة|لوغو|لوجو|شعار|بوستر|تصميم|رسمة|غلاف)/i,
-  /\b(?:generate|create|draw|design|render|paint)\s+(?:an?\s+)?(?:image|picture|photo|logo|illustration|poster|artwork)\b/i,
-  /\b(?:flux|text[- ]to[- ]image)\b/i,
+  /(?:ارسم|اصنع|ول[ّ]?د|صم[ّ]?م|اعمل|سوي|سويلي|سولي|أنشئ|انشئ|اعطني|أعطني|عطني|اريد|أريد|بدي|ابغى|أبغى|جهز|جهّز|طلع|أظهر|اظهر|وريني|أرني|ارني)\s*(?:لي\s*)?(?:صورة|صور|لوغو|لوجو|شعار|بوستر|تصميم|رسمة|رسم|غلاف|خارطة|خريطة|مخطط\s*بصري|انفوجرافيك|إنفوجرافيك|خلفية|أيقونة|ايقونة|لوحة|إعلان|اعلان|بوست|بطاقة)/i,
+  /(?:أين|اين|وين)\s*(?:هي\s*)?(?:صورة|الصورة|الخارطة|الخريطة|التصميم|الشعار|الرسمة)/i,
+  /^(?:صورة|خارطة|خريطة|شعار|بوستر|لوغو|لوجو)\s+(?:ل|لـ|عن|توضح|تظهر|احترافية|عالية)/i,
+  /\b(?:generate|create|draw|design|render|paint|make|show\s+me)\s+(?:an?\s+)?(?:image|picture|photo|logo|illustration|poster|artwork|map|infographic|wallpaper|icon|banner)\b/i,
+  /\b(?:where\s+is\s+the\s+(?:image|map|picture)|flux|text[- ]to[- ]image)\b/i,
+];
+
+const LIVE_WEB_PATTERNS = [
+  /(?:اليوم|الآن|الان|حالياً|حاليا|آخر\s*أخبار|اخر\s*اخبار|أحدث|احدث|سعر\s*(?:الذهب|الدولار|البيتكوين|النفط)|طقس|درجة\s*الحرارة|نتيجة\s*مباراة|ترتيب\s*الدوري|2026|2027)/i,
+  /(?:ابحث\s*(?:لي\s*)?(?:في|عن|على)\s*(?:الإنترنت|الانترنت|الويب|جوجل|غوغل))/i,
+  /\b(?:latest|today|current\s+price|breaking\s+news|weather\s+in|search\s+the\s+web|2026|2027)\b/i,
 ];
 
 const DOCUMENT_PATTERNS = [
   /(?:سيرة\s*ذاتية|السيرة\s*الذاتية|سي\s*في|cv\b|resume\b)/i,
-  /(?:تقرير\s*(?:رسمي|علمي|احترافي|pdf)|خطاب\s*رسمي|عقد\s*عمل|عرض\s*سعر|فاتورة|خطة\s*عمل)/i,
+  /(?:تقرير\s*(?:رسمي|علمي|احترافي|pdf)|خطاب\s*رسمي|عقد\s*عمل|عرض\s*سعر|فاتورة|خطة\s*عمل\s*pdf)/i,
   /\b(?:export\s+pdf|printable\s+report|formal\s+letter|invoice\s+template)\b/i,
 ];
 
 const CODE_PATTERNS = [
-  /(?:اكتب|اعمل|برمج|طو[ّ]?ر|ابني|أنشئ|انشئ|صل[ّ]?ح|صح[ّ]?ح).*(?:كود|صفحة\s*html|تطبيق|موقع|آلة\s*حاسبة|الة\s*حاسبة|لعبة|دالة|سكريبت|سكربت|واجهة|برنامج|api|sql|python|javascript|typescript|react|css|html|node|rust|go)/i,
+  /(?:اكتب|اعمل|برمج|طو[ّ]?ر|ابني|أنشئ|انشئ|صل[ّ]?ح|صح[ّ]?ح|صم[ّ]?م).*(?:كود|صفحة\s*html|تطبيق|موقع|آلة\s*حاسبة|الة\s*حاسبة|لعبة|دالة|سكريبت|سكربت|واجهة|برنامج|لوحة\s*تحكم|خارطة\s*تفاعلية|خريطة\s*تفاعلية|رسم\s*بياني\s*تفاعلي|api|sql|python|javascript|typescript|react|css|html|node|rust|go)/i,
   /```/,
   /\b(?:function|class|const|let|var|import|export|SELECT|CREATE TABLE|def |async def|<!DOCTYPE|<html|<script)\b/i,
-  /\b(?:html|css|javascript|typescript|python|react|nextjs|vue|sql|algorithm|debug|refactor|refactor|calculator|landing page|dashboard|regex|docker|kubernetes)\b/i,
+  /\b(?:html|css|javascript|typescript|python|react|nextjs|vue|sql|algorithm|debug|refactor|calculator|landing page|dashboard|regex|docker|kubernetes)\b/i,
 ];
 
 const VOICEOVER_PATTERNS = [
   /(?:تعليق\s*صوتي|بتعليق\s*صوتي|مع\s*صوت|بصوت\s*عربي|سرد\s*صوتي|نطق|اقرأ|معلق\s*صوتي)/i,
   /\b(?:voiceover|voice\s*over|narration|narrated|with\s+audio|arabic\s+voice|tts)\b/i,
 ];
+
+export function needsLiveWebSearch(promptText = '') {
+  return LIVE_WEB_PATTERNS.some((rx) => rx.test(String(promptText || '')));
+}
 
 /**
  * Classifies user intent from prompt text (unless explicitly overridden by UI mode).
@@ -53,6 +65,7 @@ export function classifyIntent(promptText = '', forcedMode = 'auto') {
       intent: 'image',
       overlayText: extractArabicOverlayText(text),
       wantsVoiceover: false,
+      autoWebSearch: false,
     };
   }
   if (mode === 'video') {
@@ -60,40 +73,43 @@ export function classifyIntent(promptText = '', forcedMode = 'auto') {
       intent: 'video',
       overlayText: null,
       wantsVoiceover: detectVoiceoverRequest(text),
+      autoWebSearch: false,
     };
   }
   if (mode === 'code') {
-    return { intent: 'code', overlayText: null, wantsVoiceover: false };
+    return { intent: 'code', overlayText: null, wantsVoiceover: false, autoWebSearch: false };
   }
   if (mode === 'document') {
-    return { intent: 'document', overlayText: null, wantsVoiceover: false };
+    return { intent: 'document', overlayText: null, wantsVoiceover: false, autoWebSearch: false };
   }
   if (mode === 'chat') {
-    return { intent: 'chat', overlayText: null, wantsVoiceover: false };
+    return { intent: 'chat', overlayText: null, wantsVoiceover: false, autoWebSearch: needsLiveWebSearch(text) };
   }
 
-  // Auto-detection order: video -> image -> document -> code -> chat
+  // Auto-detection order: video -> interactive code -> image -> document -> chat
   if (VIDEO_PATTERNS.some((rx) => rx.test(text))) {
     return {
       intent: 'video',
       overlayText: null,
       wantsVoiceover: detectVoiceoverRequest(text),
+      autoWebSearch: false,
     };
   }
-  if (IMAGE_PATTERNS.some((rx) => rx.test(text))) {
+  if (IMAGE_PATTERNS.some((rx) => rx.test(text)) && !/(?:تفاعلية|html|كود|برمج|موقع)/i.test(text)) {
     return {
       intent: 'image',
       overlayText: extractArabicOverlayText(text),
       wantsVoiceover: false,
+      autoWebSearch: false,
     };
   }
   if (DOCUMENT_PATTERNS.some((rx) => rx.test(text))) {
-    return { intent: 'document', overlayText: null, wantsVoiceover: false };
+    return { intent: 'document', overlayText: null, wantsVoiceover: false, autoWebSearch: false };
   }
   if (CODE_PATTERNS.some((rx) => rx.test(text))) {
-    return { intent: 'code', overlayText: null, wantsVoiceover: false };
+    return { intent: 'code', overlayText: null, wantsVoiceover: false, autoWebSearch: false };
   }
-  return { intent: 'chat', overlayText: null, wantsVoiceover: false };
+  return { intent: 'chat', overlayText: null, wantsVoiceover: false, autoWebSearch: needsLiveWebSearch(text) };
 }
 
 export function detectVoiceoverRequest(text) {

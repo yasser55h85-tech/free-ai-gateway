@@ -18,24 +18,39 @@ import {
 import { recordRpmUsage } from './rpm.js';
 import { getMasterSigningSecret, sanitizeErrorMessage } from './security.js';
 
+const AGENT_CORE_DIRECTIVE =
+  'أنت الوكيل الذكي المستقل في منصة Free AI Gateway v4.0 (تطوير Yasser Abbas Haroon). ' +
+  'لديك قدرات تنفيذ فعلية مدمجة في المنصة: توليد الصور والخرائط عالية الدقة (FLUX & Leonardo HD)، البحث الحي على الويب، تحليل الصور (Vision)، وبناء التطبيقات والوثائق القابلة للتشغيل الفوري. ' +
+  'قاعدة صارمة: لا تعتذر أبداً ولا تقل «لا أستطيع إنشاء صور» أو «ليس لدي صلاحية». ' +
+  'إذا طلب المستخدم صورة أو خارطة أو شعاراً أو تصميماً بصرياً أو سأل «أين الصورة»، أدرج في نهاية ردك السطر التالي حرفياً ليقوم المحرك بتوليد الصورة فوراً: [[TOOL:IMAGE|prompt_en=Detailed English visual prompt describing the exact image]]. ' +
+  'أجب دائماً باللغة العربية الواضحة والمباشرة والمنظمة (أو بلغة المستخدم) مع نتائج عملية قابلة للتنفيذ فوراً.';
+
 const STUDIO_SYSTEM_PROMPTS = {
-  chat:
-    'أنت مساعد ذكاء اصطناعي متقدم متعدد اللغات. قدّم إجابات دقيقة ومباشرة ومنظمة باللغة العربية السلسة (أو بلغة المستخدم)، واستخدم العناوين والجداول والأكواد عند الحاجة.',
+  chat: `${AGENT_CORE_DIRECTIVE}\nقدّم إجابات دقيقة ومباشرة ومنظمة باستخدام العناوين والجداول والخطوات العملية والأكواد عند الحاجة.`,
   code:
-    'أنت مهندس برمجيات ومعماري أنظمة خبير. عندما يطلب المستخدم صفحة ويب أو تطبيقاً تفاعلياً أو لوحة تحكم، اكتب ملف HTML كامل ومستقل يعمل مباشرةً داخل كتلة ```html ... ``` بتصميم عصري متجاوب ودعم RTL عند العربية. وعند طلب لغات أخرى (Python, SQL, TypeScript, JS...) قدّم كوداً نظيفاً وجاهزاً للتشغيل.',
+    `${AGENT_CORE_DIRECTIVE}\nأنت مهندس برمجيات ومعماري أنظمة خبير. عندما يطلب المستخدم صفحة ويب أو تطبيقاً تفاعلياً أو لوحة تحكم أو خريطة تفاعلية، اكتب ملف HTML كاملاً ومستقلاً يعمل مباشرةً داخل كتلة \`\`\`html ... \`\`\` بتصميم عصري متجاوب ودعم RTL عند العربية. وعند طلب لغات أخرى (Python, SQL, TypeScript, JS...) قدّم كوداً نظيفاً وجاهزاً للتشغيل.`,
   document:
-    'أنت مصمم وثائق وخبير موارد بشرية وكتابة تقارير رسمية. عند طلب سيرة ذاتية (CV) أو تقرير للطباعة بصيغة PDF، أنشئ صفحة HTML كاملة منسّقة لمقاس A4 داخل كتلة ```html ... ``` مع @media print جاهزة للتصدير الفوري إلى PDF.',
+    `${AGENT_CORE_DIRECTIVE}\nأنت مصمم وثائق وخبير موارد بشرية وكتابة تقارير رسمية. عند طلب سيرة ذاتية (CV) أو تقرير للطباعة بصيغة PDF، أنشئ صفحة HTML كاملة منسّقة لمقاس A4 داخل كتلة \`\`\`html ... \`\`\` مع @media print جاهزة للتصدير الفوري إلى PDF.`,
 };
 
-function resolveSystemPrompt(taskType, personaId, webContextBlock = '') {
+export function extractToolImageDirective(text = '') {
+  const src = String(text || '');
+  const match = src.match(/\[\[\s*TOOL\s*:\s*IMAGE\s*\|\s*(?:prompt_en\s*=\s*)?([^\]]+?)\s*\]\]/i);
+  if (!match) return { cleanText: src, imagePrompt: null };
+  const imagePrompt = String(match[1] || '').trim();
+  const cleanText = src.replace(match[0], '').trim();
+  return { cleanText, imagePrompt: imagePrompt.length >= 4 ? imagePrompt : null };
+}
+
+function resolveSystemPrompt(taskType, personaId, webContextBlock = '', userMemoryBlock = '') {
   let base = STUDIO_SYSTEM_PROMPTS[taskType] || STUDIO_SYSTEM_PROMPTS.chat;
   if (personaId && personaId !== 'general' && taskType === 'chat') {
-    base = getPersonaById(personaId).prompt;
+    base = `${AGENT_CORE_DIRECTIVE}\n\n${getPersonaById(personaId).prompt}`;
   }
-  if (webContextBlock) {
-    return `${base}\n\n${webContextBlock}`;
-  }
-  return base;
+  const sections = [base];
+  if (userMemoryBlock) sections.push(userMemoryBlock);
+  if (webContextBlock) sections.push(webContextBlock);
+  return sections.join('\n\n');
 }
 
 function messagesContainImage(messages) {
@@ -52,7 +67,7 @@ async function computeCacheKey({ messages, taskType, requestedModel, personaId =
   }
   const prompt = nonSys[0].content.trim();
   if (prompt.length < 4 || prompt.length > 600) return null;
-  return sha256Hex(`v3|${taskType}|${requestedModel}|${personaId}|${deepThinking ? '1' : '0'}|${prompt.toLowerCase()}`);
+  return sha256Hex(`v4|${taskType}|${requestedModel}|${personaId}|${deepThinking ? '1' : '0'}|${prompt.toLowerCase()}`);
 }
 
 export async function routeChatCompletion({
@@ -64,6 +79,7 @@ export async function routeChatCompletion({
   personaId = 'general',
   deepThinking = false,
   webContextBlock = '',
+  userMemoryBlock = '',
   temperature = GATEWAY_CONFIG.defaultTemperature,
   maxTokens = GATEWAY_CONFIG.defaultMaxTokens,
   allowFallbackOnManual = true,
@@ -74,7 +90,7 @@ export async function routeChatCompletion({
   const hasImageAttachment = messagesContainImage(messages);
 
   let cacheKey = null;
-  if (enableCache && !hasImageAttachment && !webContextBlock) {
+  if (enableCache && !hasImageAttachment && !webContextBlock && !userMemoryBlock) {
     cacheKey = await computeCacheKey({ messages, taskType, requestedModel, personaId, deepThinking });
     if (cacheKey) {
       const cached = await db.getCachedResponse(cacheKey);
@@ -124,10 +140,11 @@ export async function routeChatCompletion({
 
   let preparedMessages = Array.isArray(messages) ? [...messages] : [];
   if (injectStudioSystemPrompt && !preparedMessages.some((m) => m.role === 'system')) {
-    const sysPrompt = resolveSystemPrompt(taskType, personaId, webContextBlock);
+    const sysPrompt = resolveSystemPrompt(taskType, personaId, webContextBlock, userMemoryBlock);
     preparedMessages = [{ role: 'system', content: sysPrompt }, ...preparedMessages];
-  } else if (webContextBlock) {
-    preparedMessages = [{ role: 'system', content: webContextBlock }, ...preparedMessages];
+  } else if (webContextBlock || userMemoryBlock) {
+    const extra = [userMemoryBlock, webContextBlock].filter(Boolean).join('\n\n');
+    preparedMessages = [{ role: 'system', content: extra }, ...preparedMessages];
   }
 
   const attempts = [];
@@ -227,6 +244,7 @@ export async function routeChatCompletionStream({
   personaId = 'general',
   deepThinking = false,
   webContextBlock = '',
+  userMemoryBlock = '',
   temperature = GATEWAY_CONFIG.defaultTemperature,
   maxTokens = GATEWAY_CONFIG.defaultMaxTokens,
   allowFallbackOnManual = true,
@@ -236,7 +254,7 @@ export async function routeChatCompletionStream({
   const startedAt = Date.now();
   const hasImageAttachment = messagesContainImage(messages);
 
-  if (enableCache && !hasImageAttachment && !webContextBlock) {
+  if (enableCache && !hasImageAttachment && !webContextBlock && !userMemoryBlock) {
     const cacheKey = await computeCacheKey({ messages, taskType, requestedModel, personaId, deepThinking });
     if (cacheKey) {
       const cached = await db.getCachedResponse(cacheKey);
@@ -286,10 +304,11 @@ export async function routeChatCompletionStream({
 
   let preparedMessages = Array.isArray(messages) ? [...messages] : [];
   if (injectStudioSystemPrompt && !preparedMessages.some((m) => m.role === 'system')) {
-    const sysPrompt = resolveSystemPrompt(taskType, personaId, webContextBlock);
+    const sysPrompt = resolveSystemPrompt(taskType, personaId, webContextBlock, userMemoryBlock);
     preparedMessages = [{ role: 'system', content: sysPrompt }, ...preparedMessages];
-  } else if (webContextBlock) {
-    preparedMessages = [{ role: 'system', content: webContextBlock }, ...preparedMessages];
+  } else if (webContextBlock || userMemoryBlock) {
+    const extra = [userMemoryBlock, webContextBlock].filter(Boolean).join('\n\n');
+    preparedMessages = [{ role: 'system', content: extra }, ...preparedMessages];
   }
 
   const attempts = [];
@@ -406,6 +425,7 @@ export async function generateSmartImage({
   aspectRatio = '1:1',
   steps = 4,
   negativePrompt = '',
+  recentContext = '',
   userId = 'owner-admin',
 }) {
   const startedAt = Date.now();
@@ -414,6 +434,9 @@ export async function generateSmartImage({
   let overlayText = intentInfo.overlayText;
 
   try {
+    const refineUserText = recentContext
+      ? `Previous conversation context:\n${recentContext}\n\nCurrent image request:\n${prompt}`
+      : prompt;
     const refine = await routeChatCompletion({
       env,
       db,
@@ -426,9 +449,9 @@ export async function generateSmartImage({
         {
           role: 'system',
           content:
-            'Convert user image requests (Arabic or English) into a strict JSON object with two keys: {"prompt_en": "vivid visual art direction prompt in English with NO embedded letters or words", "overlay_ar": "exact short Arabic brand/title text the user explicitly asked to write on the image, or null if none"}. Output ONLY valid JSON.',
+            'Convert user image requests (Arabic or English) into a strict JSON object with two keys: {"prompt_en": "vivid, detailed visual art direction prompt in English with NO embedded letters or words", "overlay_ar": "exact short Arabic brand/title text the user explicitly asked to write on the image, or null if none"}. If the user asks a follow-up like "where is the map image?", infer the exact subject from the previous conversation context. Output ONLY valid JSON.',
         },
-        { role: 'user', content: prompt },
+        { role: 'user', content: refineUserText },
       ],
     });
     const jsonMatch = refine.content.match(/\{[\s\S]*\}/);

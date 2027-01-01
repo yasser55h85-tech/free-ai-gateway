@@ -12,7 +12,7 @@ var GATEWAY_CONFIG = {
   brandSubtitle: "منصة الذكاء الاصطناعي المتقدمة · v3.0",
   author: "Yasser Abbas Haroon",
   copyright: "© 2026 Yasser Abbas Haroon — جميع الحقوق محفوظة",
-  version: "3.0.0",
+  version: "4.0.0",
   defaultTimeoutMs: 28e3,
   maxContextMessages: 24,
   maxContextChars: 56e3,
@@ -525,31 +525,42 @@ __name(clearAuthFailures, "clearAuthFailures");
 
 // src/core/classifier.js
 var VIDEO_PATTERNS = [
-  /(?:اعمل|اصنع|ول[ّ]?د|سوي|انشئ|أنشئ|اريد|أريد|بدي|ابغى)\s*(?:لي\s*)?(?:مقطع\s*)?فيديو/i,
+  /(?:اعمل|اصنع|ول[ّ]?د|سوي|سويلي|انشئ|أنشئ|اريد|أريد|بدي|ابغى|أبغى|اعطني|أعطني)\s*(?:لي\s*)?(?:مقطع\s*)?فيديو/i,
   /فيديو\s+(?:عن|لـ|ل|قصير|متحرك|مع\s*تعليق|بتعليق)/i,
   /\b(?:generate|create|make|render)\s+(?:a\s+)?(?:short\s+)?video\b/i,
   /\btext[- ]to[- ]video\b/i
 ];
 var IMAGE_PATTERNS = [
-  /(?:ارسم|اصنع|ول[ّ]?د|صم[ّ]?م|اعمل|سوي|أنشئ|انشئ)\s*(?:لي\s*)?(?:صورة|لوغو|لوجو|شعار|بوستر|تصميم|رسمة|غلاف)/i,
-  /\b(?:generate|create|draw|design|render|paint)\s+(?:an?\s+)?(?:image|picture|photo|logo|illustration|poster|artwork)\b/i,
-  /\b(?:flux|text[- ]to[- ]image)\b/i
+  /(?:ارسم|اصنع|ول[ّ]?د|صم[ّ]?م|اعمل|سوي|سويلي|سولي|أنشئ|انشئ|اعطني|أعطني|عطني|اريد|أريد|بدي|ابغى|أبغى|جهز|جهّز|طلع|أظهر|اظهر|وريني|أرني|ارني)\s*(?:لي\s*)?(?:صورة|صور|لوغو|لوجو|شعار|بوستر|تصميم|رسمة|رسم|غلاف|خارطة|خريطة|مخطط\s*بصري|انفوجرافيك|إنفوجرافيك|خلفية|أيقونة|ايقونة|لوحة|إعلان|اعلان|بوست|بطاقة)/i,
+  /(?:أين|اين|وين)\s*(?:هي\s*)?(?:صورة|الصورة|الخارطة|الخريطة|التصميم|الشعار|الرسمة)/i,
+  /^(?:صورة|خارطة|خريطة|شعار|بوستر|لوغو|لوجو)\s+(?:ل|لـ|عن|توضح|تظهر|احترافية|عالية)/i,
+  /\b(?:generate|create|draw|design|render|paint|make|show\s+me)\s+(?:an?\s+)?(?:image|picture|photo|logo|illustration|poster|artwork|map|infographic|wallpaper|icon|banner)\b/i,
+  /\b(?:where\s+is\s+the\s+(?:image|map|picture)|flux|text[- ]to[- ]image)\b/i
+];
+var LIVE_WEB_PATTERNS = [
+  /(?:اليوم|الآن|الان|حالياً|حاليا|آخر\s*أخبار|اخر\s*اخبار|أحدث|احدث|سعر\s*(?:الذهب|الدولار|البيتكوين|النفط)|طقس|درجة\s*الحرارة|نتيجة\s*مباراة|ترتيب\s*الدوري|2026|2027)/i,
+  /(?:ابحث\s*(?:لي\s*)?(?:في|عن|على)\s*(?:الإنترنت|الانترنت|الويب|جوجل|غوغل))/i,
+  /\b(?:latest|today|current\s+price|breaking\s+news|weather\s+in|search\s+the\s+web|2026|2027)\b/i
 ];
 var DOCUMENT_PATTERNS = [
   /(?:سيرة\s*ذاتية|السيرة\s*الذاتية|سي\s*في|cv\b|resume\b)/i,
-  /(?:تقرير\s*(?:رسمي|علمي|احترافي|pdf)|خطاب\s*رسمي|عقد\s*عمل|عرض\s*سعر|فاتورة|خطة\s*عمل)/i,
+  /(?:تقرير\s*(?:رسمي|علمي|احترافي|pdf)|خطاب\s*رسمي|عقد\s*عمل|عرض\s*سعر|فاتورة|خطة\s*عمل\s*pdf)/i,
   /\b(?:export\s+pdf|printable\s+report|formal\s+letter|invoice\s+template)\b/i
 ];
 var CODE_PATTERNS = [
-  /(?:اكتب|اعمل|برمج|طو[ّ]?ر|ابني|أنشئ|انشئ|صل[ّ]?ح|صح[ّ]?ح).*(?:كود|صفحة\s*html|تطبيق|موقع|آلة\s*حاسبة|الة\s*حاسبة|لعبة|دالة|سكريبت|سكربت|واجهة|برنامج|api|sql|python|javascript|typescript|react|css|html|node|rust|go)/i,
+  /(?:اكتب|اعمل|برمج|طو[ّ]?ر|ابني|أنشئ|انشئ|صل[ّ]?ح|صح[ّ]?ح|صم[ّ]?م).*(?:كود|صفحة\s*html|تطبيق|موقع|آلة\s*حاسبة|الة\s*حاسبة|لعبة|دالة|سكريبت|سكربت|واجهة|برنامج|لوحة\s*تحكم|خارطة\s*تفاعلية|خريطة\s*تفاعلية|رسم\s*بياني\s*تفاعلي|api|sql|python|javascript|typescript|react|css|html|node|rust|go)/i,
   /```/,
   /\b(?:function|class|const|let|var|import|export|SELECT|CREATE TABLE|def |async def|<!DOCTYPE|<html|<script)\b/i,
-  /\b(?:html|css|javascript|typescript|python|react|nextjs|vue|sql|algorithm|debug|refactor|refactor|calculator|landing page|dashboard|regex|docker|kubernetes)\b/i
+  /\b(?:html|css|javascript|typescript|python|react|nextjs|vue|sql|algorithm|debug|refactor|calculator|landing page|dashboard|regex|docker|kubernetes)\b/i
 ];
 var VOICEOVER_PATTERNS = [
   /(?:تعليق\s*صوتي|بتعليق\s*صوتي|مع\s*صوت|بصوت\s*عربي|سرد\s*صوتي|نطق|اقرأ|معلق\s*صوتي)/i,
   /\b(?:voiceover|voice\s*over|narration|narrated|with\s+audio|arabic\s+voice|tts)\b/i
 ];
+function needsLiveWebSearch(promptText = "") {
+  return LIVE_WEB_PATTERNS.some((rx) => rx.test(String(promptText || "")));
+}
+__name(needsLiveWebSearch, "needsLiveWebSearch");
 function classifyIntent(promptText = "", forcedMode = "auto") {
   const text = String(promptText || "").trim();
   const mode = String(forcedMode || "auto").toLowerCase();
@@ -557,46 +568,50 @@ function classifyIntent(promptText = "", forcedMode = "auto") {
     return {
       intent: "image",
       overlayText: extractArabicOverlayText(text),
-      wantsVoiceover: false
+      wantsVoiceover: false,
+      autoWebSearch: false
     };
   }
   if (mode === "video") {
     return {
       intent: "video",
       overlayText: null,
-      wantsVoiceover: detectVoiceoverRequest(text)
+      wantsVoiceover: detectVoiceoverRequest(text),
+      autoWebSearch: false
     };
   }
   if (mode === "code") {
-    return { intent: "code", overlayText: null, wantsVoiceover: false };
+    return { intent: "code", overlayText: null, wantsVoiceover: false, autoWebSearch: false };
   }
   if (mode === "document") {
-    return { intent: "document", overlayText: null, wantsVoiceover: false };
+    return { intent: "document", overlayText: null, wantsVoiceover: false, autoWebSearch: false };
   }
   if (mode === "chat") {
-    return { intent: "chat", overlayText: null, wantsVoiceover: false };
+    return { intent: "chat", overlayText: null, wantsVoiceover: false, autoWebSearch: needsLiveWebSearch(text) };
   }
   if (VIDEO_PATTERNS.some((rx) => rx.test(text))) {
     return {
       intent: "video",
       overlayText: null,
-      wantsVoiceover: detectVoiceoverRequest(text)
+      wantsVoiceover: detectVoiceoverRequest(text),
+      autoWebSearch: false
     };
   }
-  if (IMAGE_PATTERNS.some((rx) => rx.test(text))) {
+  if (IMAGE_PATTERNS.some((rx) => rx.test(text)) && !/(?:تفاعلية|html|كود|برمج|موقع)/i.test(text)) {
     return {
       intent: "image",
       overlayText: extractArabicOverlayText(text),
-      wantsVoiceover: false
+      wantsVoiceover: false,
+      autoWebSearch: false
     };
   }
   if (DOCUMENT_PATTERNS.some((rx) => rx.test(text))) {
-    return { intent: "document", overlayText: null, wantsVoiceover: false };
+    return { intent: "document", overlayText: null, wantsVoiceover: false, autoWebSearch: false };
   }
   if (CODE_PATTERNS.some((rx) => rx.test(text))) {
-    return { intent: "code", overlayText: null, wantsVoiceover: false };
+    return { intent: "code", overlayText: null, wantsVoiceover: false, autoWebSearch: false };
   }
-  return { intent: "chat", overlayText: null, wantsVoiceover: false };
+  return { intent: "chat", overlayText: null, wantsVoiceover: false, autoWebSearch: needsLiveWebSearch(text) };
 }
 __name(classifyIntent, "classifyIntent");
 function detectVoiceoverRequest(text) {
@@ -3337,22 +3352,35 @@ function estimateTokens(messages) {
 __name(estimateTokens, "estimateTokens");
 
 // src/core/router.js
+var AGENT_CORE_DIRECTIVE = "أنت الوكيل الذكي المستقل في منصة Free AI Gateway v4.0 (تطوير Yasser Abbas Haroon). لديك قدرات تنفيذ فعلية مدمجة في المنصة: توليد الصور والخرائط عالية الدقة (FLUX & Leonardo HD)، البحث الحي على الويب، تحليل الصور (Vision)، وبناء التطبيقات والوثائق القابلة للتشغيل الفوري. قاعدة صارمة: لا تعتذر أبداً ولا تقل «لا أستطيع إنشاء صور» أو «ليس لدي صلاحية». إذا طلب المستخدم صورة أو خارطة أو شعاراً أو تصميماً بصرياً أو سأل «أين الصورة»، أدرج في نهاية ردك السطر التالي حرفياً ليقوم المحرك بتوليد الصورة فوراً: [[TOOL:IMAGE|prompt_en=Detailed English visual prompt describing the exact image]]. أجب دائماً باللغة العربية الواضحة والمباشرة والمنظمة (أو بلغة المستخدم) مع نتائج عملية قابلة للتنفيذ فوراً.";
 var STUDIO_SYSTEM_PROMPTS = {
-  chat: "أنت مساعد ذكاء اصطناعي متقدم متعدد اللغات. قدّم إجابات دقيقة ومباشرة ومنظمة باللغة العربية السلسة (أو بلغة المستخدم)، واستخدم العناوين والجداول والأكواد عند الحاجة.",
-  code: "أنت مهندس برمجيات ومعماري أنظمة خبير. عندما يطلب المستخدم صفحة ويب أو تطبيقاً تفاعلياً أو لوحة تحكم، اكتب ملف HTML كامل ومستقل يعمل مباشرةً داخل كتلة ```html ... ``` بتصميم عصري متجاوب ودعم RTL عند العربية. وعند طلب لغات أخرى (Python, SQL, TypeScript, JS...) قدّم كوداً نظيفاً وجاهزاً للتشغيل.",
-  document: "أنت مصمم وثائق وخبير موارد بشرية وكتابة تقارير رسمية. عند طلب سيرة ذاتية (CV) أو تقرير للطباعة بصيغة PDF، أنشئ صفحة HTML كاملة منسّقة لمقاس A4 داخل كتلة ```html ... ``` مع @media print جاهزة للتصدير الفوري إلى PDF."
+  chat: `${AGENT_CORE_DIRECTIVE}
+قدّم إجابات دقيقة ومباشرة ومنظمة باستخدام العناوين والجداول والخطوات العملية والأكواد عند الحاجة.`,
+  code: `${AGENT_CORE_DIRECTIVE}
+أنت مهندس برمجيات ومعماري أنظمة خبير. عندما يطلب المستخدم صفحة ويب أو تطبيقاً تفاعلياً أو لوحة تحكم أو خريطة تفاعلية، اكتب ملف HTML كاملاً ومستقلاً يعمل مباشرةً داخل كتلة \`\`\`html ... \`\`\` بتصميم عصري متجاوب ودعم RTL عند العربية. وعند طلب لغات أخرى (Python, SQL, TypeScript, JS...) قدّم كوداً نظيفاً وجاهزاً للتشغيل.`,
+  document: `${AGENT_CORE_DIRECTIVE}
+أنت مصمم وثائق وخبير موارد بشرية وكتابة تقارير رسمية. عند طلب سيرة ذاتية (CV) أو تقرير للطباعة بصيغة PDF، أنشئ صفحة HTML كاملة منسّقة لمقاس A4 داخل كتلة \`\`\`html ... \`\`\` مع @media print جاهزة للتصدير الفوري إلى PDF.`
 };
-function resolveSystemPrompt(taskType, personaId, webContextBlock = "") {
+function extractToolImageDirective(text = "") {
+  const src = String(text || "");
+  const match = src.match(/\[\[\s*TOOL\s*:\s*IMAGE\s*\|\s*(?:prompt_en\s*=\s*)?([^\]]+?)\s*\]\]/i);
+  if (!match) return { cleanText: src, imagePrompt: null };
+  const imagePrompt = String(match[1] || "").trim();
+  const cleanText = src.replace(match[0], "").trim();
+  return { cleanText, imagePrompt: imagePrompt.length >= 4 ? imagePrompt : null };
+}
+__name(extractToolImageDirective, "extractToolImageDirective");
+function resolveSystemPrompt(taskType, personaId, webContextBlock = "", userMemoryBlock = "") {
   let base = STUDIO_SYSTEM_PROMPTS[taskType] || STUDIO_SYSTEM_PROMPTS.chat;
   if (personaId && personaId !== "general" && taskType === "chat") {
-    base = getPersonaById(personaId).prompt;
-  }
-  if (webContextBlock) {
-    return `${base}
+    base = `${AGENT_CORE_DIRECTIVE}
 
-${webContextBlock}`;
+${getPersonaById(personaId).prompt}`;
   }
-  return base;
+  const sections = [base];
+  if (userMemoryBlock) sections.push(userMemoryBlock);
+  if (webContextBlock) sections.push(webContextBlock);
+  return sections.join("\n\n");
 }
 __name(resolveSystemPrompt, "resolveSystemPrompt");
 function messagesContainImage(messages) {
@@ -3369,7 +3397,7 @@ async function computeCacheKey({ messages, taskType, requestedModel, personaId =
   }
   const prompt = nonSys[0].content.trim();
   if (prompt.length < 4 || prompt.length > 600) return null;
-  return sha256Hex(`v3|${taskType}|${requestedModel}|${personaId}|${deepThinking ? "1" : "0"}|${prompt.toLowerCase()}`);
+  return sha256Hex(`v4|${taskType}|${requestedModel}|${personaId}|${deepThinking ? "1" : "0"}|${prompt.toLowerCase()}`);
 }
 __name(computeCacheKey, "computeCacheKey");
 async function routeChatCompletion({
@@ -3381,6 +3409,7 @@ async function routeChatCompletion({
   personaId = "general",
   deepThinking = false,
   webContextBlock = "",
+  userMemoryBlock = "",
   temperature = GATEWAY_CONFIG.defaultTemperature,
   maxTokens = GATEWAY_CONFIG.defaultMaxTokens,
   allowFallbackOnManual = true,
@@ -3390,7 +3419,7 @@ async function routeChatCompletion({
   const startedAt = Date.now();
   const hasImageAttachment = messagesContainImage(messages);
   let cacheKey = null;
-  if (enableCache && !hasImageAttachment && !webContextBlock) {
+  if (enableCache && !hasImageAttachment && !webContextBlock && !userMemoryBlock) {
     cacheKey = await computeCacheKey({ messages, taskType, requestedModel, personaId, deepThinking });
     if (cacheKey) {
       const cached = await db.getCachedResponse(cacheKey);
@@ -3436,10 +3465,11 @@ async function routeChatCompletion({
   }
   let preparedMessages = Array.isArray(messages) ? [...messages] : [];
   if (injectStudioSystemPrompt && !preparedMessages.some((m) => m.role === "system")) {
-    const sysPrompt = resolveSystemPrompt(taskType, personaId, webContextBlock);
+    const sysPrompt = resolveSystemPrompt(taskType, personaId, webContextBlock, userMemoryBlock);
     preparedMessages = [{ role: "system", content: sysPrompt }, ...preparedMessages];
-  } else if (webContextBlock) {
-    preparedMessages = [{ role: "system", content: webContextBlock }, ...preparedMessages];
+  } else if (webContextBlock || userMemoryBlock) {
+    const extra = [userMemoryBlock, webContextBlock].filter(Boolean).join("\n\n");
+    preparedMessages = [{ role: "system", content: extra }, ...preparedMessages];
   }
   const attempts = [];
   for (const model of candidates) {
@@ -3523,6 +3553,7 @@ async function routeChatCompletionStream({
   personaId = "general",
   deepThinking = false,
   webContextBlock = "",
+  userMemoryBlock = "",
   temperature = GATEWAY_CONFIG.defaultTemperature,
   maxTokens = GATEWAY_CONFIG.defaultMaxTokens,
   allowFallbackOnManual = true,
@@ -3531,7 +3562,7 @@ async function routeChatCompletionStream({
 }) {
   const startedAt = Date.now();
   const hasImageAttachment = messagesContainImage(messages);
-  if (enableCache && !hasImageAttachment && !webContextBlock) {
+  if (enableCache && !hasImageAttachment && !webContextBlock && !userMemoryBlock) {
     const cacheKey = await computeCacheKey({ messages, taskType, requestedModel, personaId, deepThinking });
     if (cacheKey) {
       const cached = await db.getCachedResponse(cacheKey);
@@ -3577,10 +3608,11 @@ async function routeChatCompletionStream({
   }
   let preparedMessages = Array.isArray(messages) ? [...messages] : [];
   if (injectStudioSystemPrompt && !preparedMessages.some((m) => m.role === "system")) {
-    const sysPrompt = resolveSystemPrompt(taskType, personaId, webContextBlock);
+    const sysPrompt = resolveSystemPrompt(taskType, personaId, webContextBlock, userMemoryBlock);
     preparedMessages = [{ role: "system", content: sysPrompt }, ...preparedMessages];
-  } else if (webContextBlock) {
-    preparedMessages = [{ role: "system", content: webContextBlock }, ...preparedMessages];
+  } else if (webContextBlock || userMemoryBlock) {
+    const extra = [userMemoryBlock, webContextBlock].filter(Boolean).join("\n\n");
+    preparedMessages = [{ role: "system", content: extra }, ...preparedMessages];
   }
   const attempts = [];
   const promptTokens = estimateTokens(preparedMessages);
@@ -3680,6 +3712,7 @@ async function generateSmartImage({
   aspectRatio = "1:1",
   steps = 4,
   negativePrompt = "",
+  recentContext = "",
   userId = "owner-admin"
 }) {
   const startedAt = Date.now();
@@ -3687,6 +3720,11 @@ async function generateSmartImage({
   let enhancedPrompt = String(prompt || "").trim();
   let overlayText = intentInfo.overlayText;
   try {
+    const refineUserText = recentContext ? `Previous conversation context:
+${recentContext}
+
+Current image request:
+${prompt}` : prompt;
     const refine = await routeChatCompletion({
       env,
       db,
@@ -3698,9 +3736,9 @@ async function generateSmartImage({
       messages: [
         {
           role: "system",
-          content: 'Convert user image requests (Arabic or English) into a strict JSON object with two keys: {"prompt_en": "vivid visual art direction prompt in English with NO embedded letters or words", "overlay_ar": "exact short Arabic brand/title text the user explicitly asked to write on the image, or null if none"}. Output ONLY valid JSON.'
+          content: 'Convert user image requests (Arabic or English) into a strict JSON object with two keys: {"prompt_en": "vivid, detailed visual art direction prompt in English with NO embedded letters or words", "overlay_ar": "exact short Arabic brand/title text the user explicitly asked to write on the image, or null if none"}. If the user asks a follow-up like "where is the map image?", infer the exact subject from the previous conversation context. Output ONLY valid JSON.'
         },
-        { role: "user", content: prompt }
+        { role: "user", content: refineUserText }
       ]
     });
     const jsonMatch = refine.content.match(/\{[\s\S]*\}/);
@@ -3901,6 +3939,85 @@ async function generateArabicVoiceover({ env, db, media, text, voiceName, userId
   };
 }
 __name(generateArabicVoiceover, "generateArabicVoiceover");
+
+// src/core/offline-pack.js
+var OFFLINE_KNOWLEDGE_PACK = {
+  version: "4.0.0",
+  author: "Yasser Abbas Haroon",
+  updatedAt: "2027-01-01",
+  entries: [
+    {
+      id: "ai-agent-architecture",
+      category: "الذكاء الاصطناعي والخوارزميات",
+      title: "معمارية الوكيل الذكي المستقل (Autonomous ReAct & Tool-Calling Agent)",
+      tags: ["ai", "agent", "react", "rag", "خوارزميات", "ذكاء اصطناعي", "وكيل", "تطوير ذاتي"],
+      content: "الوكيل الذكي الحقيقي لا يكتفي بتوليد النص، بل يعمل بدورة تنفيذ من 4 مراحل:\n1. التخطيط (Planner): تفكيك الطلب إلى مهام فرعية (بحث ويب، توليد صورة، برمجة، تحليل بيانات).\n2. استدعاء الأدوات (Tool Calling): تنفيذ محركات الصور والويب والحساب والكود فعلياً بدلاً من الاعتذار.\n3. الذاكرة والتعلّم المستمر (Continual RAG Memory): حفظ تفضيلات المستخدم وتصحيحاته واسترجاعها في كل جلسة.\n4. التقييم الذاتي (Self-Reflection): فحص المخرجات وتحسينها تلقائياً قبل العرض."
+    },
+    {
+      id: "self-improving-ml",
+      category: "الذكاء الاصطناعي والخوارزميات",
+      title: "آليات التحديث والتدريب المستمر للنماذج المفتوحة (LoRA / DPO / RAG)",
+      tags: ["training", "lora", "dpo", "fine-tuning", "تدريب", "تحديث ذاتي", "مفتوح المصدر"],
+      content: "يتحقق التطور الذاتي المستمر للنماذج مفتوحة المصدر عبر 3 مسارات عملية:\n- التعلّم السياقي الفوري (Online RAG + Memory): تحديث المعرفة يومياً بدون إعادة تدريب الأوزان.\n- جمع تفضيلات المستخدمين (👍/👎 DPO Pairs): تخزين الأزواج المفضلة لإعادة الضبط الدوري.\n- الضبط الدقيق الفعّال (QLoRA / Unsloth): تدريب محولات خفيفة على خوادم GPU (vLLM / Ollama) بجزء بسيط من التكلفة."
+    },
+    {
+      id: "cloudflare-workers-edge",
+      category: "هندسة البرمجيات والسحابة",
+      title: "معمارية Cloudflare Workers + D1 + R2 + Workers AI",
+      tags: ["cloudflare", "workers", "d1", "r2", "edge", "سحابة", "خوادم", "أداء"],
+      content: "تعمل تطبيقات الحافة (Edge) بزمن استجابة منخفض عالمياً:\n- Workers: تنفيذ كود JavaScript/WebAssembly على أكثر من 300 نقطة عالمية.\n- D1: قاعدة بيانات SQLite موزعة لحفظ المستخدمين والمشاريع.\n- R2: تخزين ملفات وصور بدون رسوم خروج (Zero Egress).\n- Workers AI: تشغيل نماذج مفتوحة (Gemma 4, Qwen 3.8, Llama 4, FLUX, Leonardo) مباشرةً."
+    },
+    {
+      id: "web-security-checklist",
+      category: "الأمن السيبراني",
+      title: "أساسيات حماية تطبيقات الويب والـ APIs (OWASP)",
+      tags: ["security", "owasp", "csrf", "xss", "hsts", "أمن سيبراني", "حماية", "ثغرات"],
+      content: "قواعد الحماية الإلزامية قبل أي إطلاق:\n1. التحقق من الصلاحيات وملكية الموارد على الخادم في كل طلب (منع IDOR).\n2. تشفير كلمات المرور بـ Argon2id أو PBKDF2-SHA256 مع Salt عشوائي، وتشفير الأسرار بـ AES-256-GCM.\n3. جلسات HttpOnly + Secure + SameSite=Lax مع حماية CSRF عبر التحقق من Origin.\n4. استعلامات SQL ذات معاملات (Parameterized Queries) ومنع حقن HTML/XSS وترويسات HSTS و CSP."
+    },
+    {
+      id: "marketing-launch-framework",
+      category: "التسويق والنمو",
+      title: "خطة التسويق والنمو لمنتجات الذكاء الاصطناعي (GTM Strategy)",
+      tags: ["marketing", "gtm", "growth", "pricing", "تسويق", "نمو", "تسعير", "مبيعات"],
+      content: "أركان خطة الإطلاق التجاري الناجحة:\n1. عرض قيمة واضح: حل مشكلة حقيقية (توحيد النماذج + الصور + العربية + أوفلاين) بدلاً من الشعارات.\n2. قمع اكتساب طبيعي: تجربة مجانية فورية (Freemium) + خيار BYOK للمستخدمين المحترفين + مشاركة نتائج الصور والمقارنات.\n3. اقتصاديات الوحدة (Unit Economics): ضبط سقوف الاستهلاك اليومي وتخزين الردود المتكررة (Cache) لضمان هامش ربح إيجابي.\n4. قنوات الانتشار: عروض فيديو قصيرة (Reels/Shorts) لمقارنة النتائج عملياً + مجتمعات المطورين والمصممين."
+    },
+    {
+      id: "swot-business-analysis",
+      category: "الأعمال والاستراتيجية",
+      title: "منهجية تحليل SWOT ومصفوفة TOWS لاتخاذ القرارات",
+      tags: ["swot", "tows", "strategy", "business", "خطة عمل", "استراتيجية", "تحليل"],
+      content: "لبناء خطة استراتيجية عملية:\n- نقاط القوة (Strengths): المزايا الداخلية القابلة للقياس.\n- نقاط الضعف (Weaknesses): الفجوات التقنية أو التشغيلية المطلوب سدّها.\n- الفرص (Opportunities): اتجاهات السوق غير المخدومة (مثل الأدوات العربية متعددة الوسائط).\n- التهديدات (Threats): المنافسون وتغيّر أسعار المزوّدين، وتُقابل بتعدد المزوّدين والنماذج المفتوحة."
+    },
+    {
+      id: "python-js-sql-cheatsheet",
+      category: "البرمجة",
+      title: "مرجع سريع للبرمجة (JavaScript / Python / SQL)",
+      tags: ["code", "python", "javascript", "sql", "برمجة", "كود", "قواعد بيانات"],
+      content: "قواعد كتابة كود نظيف وقابل للصيانة:\n- JavaScript/TS: استخدم async/await مع معالجة أخطاء صريحة (try/catch) وفصل طبقة البيانات عن الواجهة.\n- Python: اعتمد type hints والبيئات الافتراضية و FastAPI لبناء خدمات خلفية سريعة.\n- SQL: أنشئ فهارس (INDEX) على أعمدة التصفية والترتيب، وتجنب استعلامات N+1 باستخدام JOIN أو الاستعلام الدفعي."
+    },
+    {
+      id: "arabic-cv-guide",
+      category: "الكتابة المهنية والوثائق",
+      title: "قالب وبنية السيرة الذاتية الاحترافية (ATS & A4 PDF)",
+      tags: ["cv", "resume", "pdf", "سيرة ذاتية", "توظيف", "وثائق"],
+      content: "عناصر السيرة الذاتية الناجحة:\n1. الترويسة: الاسم، المسمى الوظيفي، المدينة، البريد، رقم الهاتف، وروابط الأعمال.\n2. الملخص المهني: 3 أسطر مركّزة توضّح الخبرة وأبرز الإنجازات بالأرقام.\n3. الخبرات العملية: مرتبة من الأحدث للأقدم بصيغة (الفعل + النتيجة الرقمية).\n4. المهارات التقنية والشهادات والتعليم بوضوح وتصميم A4 نظيف قابل للطباعة."
+    },
+    {
+      id: "iraq-geography-quickref",
+      category: "المعرفة العامة والجغرافيا",
+      title: "جغرافية العراق ومحافظاته الرئيسية",
+      tags: ["iraq", "baghdad", "map", "العراق", "بغداد", "خارطة", "خريطة", "محافظات", "جغرافيا"],
+      content: "يقع العراق في غرب آسيا ويضم 18 محافظة رئيسية أبرزها: بغداد (العاصمة)، البصرة (المنفذ البحري على الخليج العربي)، نينوى (الموصل)، أربيل، السليمانية، دهوك، كركوك، الأنبار، بابل، كربلاء، النجف، ذي قار، ميسان، واسط، ديالى، صلاح الدين، القادسية، والمثنى. يمر به نهرا دجلة والفرات ويلتقيان في شط العرب. (لإنشاء خارطة مصوّرة عالية الدقة، اتصل بالإنترنت واضغط «توليد صورة» أو اكتب «ارسم خارطة العراق»)."
+    },
+    {
+      id: "math-physics-formulas",
+      category: "العلوم والرياضيات",
+      title: "القوانين الأساسية في الرياضيات والفيزياء والمالية",
+      tags: ["math", "physics", "finance", "رياضيات", "فيزياء", "معادلات", "قوانين", "حساب"],
+      content: "- قانون أوم: V = I × R | القدرة الكهربائية: P = V × I.\n- قانون نيوتن الثاني: F = m × a | الطاقة الحركية: KE = 0.5 × m × v².\n- الفائدة المركبة: A = P × (1 + r/n)^(n×t).\n- هامش الربح: (الإيراد − التكلفة) ÷ الإيراد × 100.\nملاحظة: يمكنك كتابة أي عملية حسابية مباشرةً مثل (250 * 1.15) وسيحسبها المحرك المحلي فوراً حتى بدون إنترنت."
+    }
+  ]
+};
 
 // src/core/websearch.js
 async function fetchJsonSafe(url, timeoutMs = 4500) {
@@ -4915,19 +5032,95 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
     }
 
     .sidebar-scrim { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 45; }
+    .net-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .net-badge.offline { border-color: rgba(245, 158, 11, 0.5); color: var(--warn); background: rgba(245, 158, 11, 0.12); }
+    .net-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--success); }
+    .net-badge.offline .net-dot { background: var(--warn); }
+    .mobile-only { display: none; }
+
+    .composer-toolbar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 8px;
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      scrollbar-width: none;
+      -webkit-overflow-scrolling: touch;
+      padding-bottom: 2px;
+    }
+    .composer-toolbar::-webkit-scrollbar { display: none; }
+    .composer-toolbar .mode-chips,
+    .composer-toolbar .composer-toggles {
+      display: inline-flex;
+      flex-wrap: nowrap;
+      flex-shrink: 0;
+      gap: 5px;
+    }
+    .composer-toolbar .mode-chip,
+    .composer-toolbar .toggle-pill {
+      white-space: nowrap;
+      flex-shrink: 0;
+      padding: 5px 10px;
+      font-size: 11.5px;
+    }
+    .persona-bar {
+      scrollbar-width: none;
+      -webkit-overflow-scrolling: touch;
+    }
+    .persona-bar::-webkit-scrollbar { display: none; }
 
     @media (max-width: 960px) {
       .sidebar { position: fixed; top: 0; right: 0; bottom: 0; transform: translateX(100%); }
       .sidebar.open { transform: translateX(0); }
       .sidebar-scrim.open { display: block; }
       .mobile-menu-btn { display: inline-flex; }
-      .starter-grid { grid-template-columns: 1fr; }
+      .desktop-only { display: none !important; }
+      .mobile-only { display: inline-flex; }
+      .topbar {
+        padding: 0 10px;
+        height: 52px;
+        min-height: 52px;
+        flex-wrap: nowrap;
+        gap: 6px;
+      }
+      .topbar-right { gap: 6px; min-width: 0; }
+      .topbar-left { gap: 5px; flex-shrink: 0; }
+      .view-switcher { padding: 2px; gap: 2px; }
+      .view-tab { padding: 6px 10px; }
+      .view-tab span { display: none; }
+      .persona-bar { padding: 6px 10px; gap: 5px; }
+      .persona-chip { padding: 4px 10px; font-size: 11.5px; }
+      .messages-scroll { padding: 12px 10px 8px; }
+      .welcome-box { padding: 14px 4px; }
+      .welcome-box h2 { font-size: 19px; }
+      .welcome-box p { font-size: 12.5px; margin-bottom: 14px; }
+      .starter-grid { grid-template-columns: 1fr; gap: 8px; }
+      .starter-card { padding: 11px 12px; }
+      .composer-wrap { padding: 6px 10px 10px; }
+      .composer-box { padding: 6px 8px; border-radius: 16px; }
+      .composer-box textarea { font-size: 14px; max-height: 110px; }
+      .composer-footer { display: none; }
       .analytics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .artifact-drawer.open { position: fixed; inset: 0; width: 100%; min-width: 0; z-index: 200; }
+      .studio-scroll { padding: 12px; }
       .studio-grid { grid-template-columns: 1fr; }
+      .studio-stage { min-height: 280px; }
+      .studio-canvas-wrap { min-height: 240px; }
       .arena-controls, .arena-columns { grid-template-columns: 1fr; }
-      .topbar { padding: 0 10px; height: auto; min-height: 56px; flex-wrap: wrap; padding-top: 6px; padding-bottom: 6px; }
-      .view-tab span { display: none; }
     }
   </style>
 </head>
@@ -4938,7 +5131,7 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
     <div class="login-card">
       <div class="brand-mark">{I}</div>
       <h1>Free AI Gateway</h1>
-      <p class="lead">منصة الذكاء الاصطناعي المتقدمة · v3.0 · Vision · FLUX · Web Search · Arena</p>
+      <p class="lead">الوكيل الذكي المستقل · v4.0 · Vision · FLUX HD · بحث حي · أوفلاين</p>
 
       <div class="auth-tabs" id="authTabs">
         <button type="button" class="auth-tab active" data-auth-tab="login">دخول حساب</button>
@@ -5073,6 +5266,7 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
       <div class="sidebar-footer">
         <span id="utcDayLabel" style="font-family:var(--font-mono);">----</span>
         <div class="footer-actions">
+          <button id="sidebarBrainBtn" class="btn-ghost-sm" type="button" title="الذاكرة الذاتية وحزمة الأوفلاين">أوفلاين</button>
           <button id="openVaultBtn" class="btn-ghost-sm accent" type="button" title="مفاتيحي و BYOK">مفاتيحي</button>
           <button id="openAdminBtn" class="btn-ghost-sm" type="button" style="display:none;" title="لوحة المدير">المدير</button>
           <button id="logoutBtn" class="btn-ghost-sm" type="button">خروج</button>
@@ -5099,17 +5293,22 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
               <span>ساحة المقارنة</span>
             </button>
           </div>
-          <button id="openQuotaModalBtn" class="quota-trigger" type="button">
+          <button id="openQuotaModalBtn" class="quota-trigger desktop-only" type="button">
             <span class="status-dot"></span>
             <span id="activeRoutingLabel">Auto · جاري التحميل...</span>
             <span id="topRemainingChip" class="quota-total-chip">--</span>
           </button>
         </div>
         <div class="topbar-left">
-          <button id="projectSysPromptBtn" class="btn-ghost-sm" type="button" style="display:none;">شخصية المشروع</button>
-          <button id="exportProjectMdBtn" class="btn-ghost-sm" type="button" style="display:none;">تصدير MD</button>
-          <button id="topVaultBtn" class="btn-ghost-sm" type="button">مفاتيحي و BYOK</button>
-          <button id="topApiBtn" class="btn-ghost-sm" type="button">API</button>
+          <button id="openBrainBtn" class="net-badge" type="button" title="الذاكرة الذاتية وحزمة الأوفلاين">
+            <span class="net-dot"></span>
+            <span id="netStatusText">متصل · ذاكرة</span>
+          </button>
+          <button id="mobileNewChatBtn" class="btn-ghost-sm accent mobile-only" type="button" title="محادثة جديدة">+</button>
+          <button id="projectSysPromptBtn" class="btn-ghost-sm desktop-only" type="button" style="display:none;">شخصية المشروع</button>
+          <button id="exportProjectMdBtn" class="btn-ghost-sm desktop-only" type="button" style="display:none;">تصدير MD</button>
+          <button id="topVaultBtn" class="btn-ghost-sm desktop-only" type="button">مفاتيحي و BYOK</button>
+          <button id="topApiBtn" class="btn-ghost-sm desktop-only" type="button">API</button>
           <button id="themeToggleBtn" class="btn-ghost-sm" type="button" title="تبديل الوضع الليلي / النهاري">☀️</button>
         </div>
       </header>
@@ -5141,20 +5340,20 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
               <div class="composer-inner">
                 <div class="composer-toolbar">
                   <div class="mode-chips" id="taskModeChips" style="margin-bottom:0;">
-                    <button type="button" class="mode-chip active" data-mode="auto">تلقائي ذكي</button>
-                    <button type="button" class="mode-chip" data-mode="code">برمجة وتطبيقات</button>
-                    <button type="button" class="mode-chip" data-mode="document">سيرة ذاتية / PDF</button>
-                    <button type="button" class="mode-chip" data-mode="image">توليد صورة</button>
-                    <button type="button" class="mode-chip" data-mode="video">فيديو + صوت</button>
+                    <button type="button" class="mode-chip active" data-mode="auto">تلقائي</button>
+                    <button type="button" class="mode-chip" data-mode="image">صورة HD</button>
+                    <button type="button" class="mode-chip" data-mode="code">برمجة</button>
+                    <button type="button" class="mode-chip" data-mode="document">PDF</button>
+                    <button type="button" class="mode-chip" data-mode="video">فيديو</button>
                   </div>
                   <div class="composer-toggles">
                     <button type="button" id="webSearchToggle" class="toggle-pill" title="بحث حي على الإنترنت مع استشهاد بالمصادر">
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
-                      <span>بحث الويب</span>
+                      <span>ويب حي</span>
                     </button>
                     <button type="button" id="deepThinkingToggle" class="toggle-pill" title="تفعيل التحليل والاستدلال العميق (Deep Thinking)">
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.44 2.5 2.5 0 0 1-2.96-3.08 3 3 0 0 1-.34-5.58 2.5 2.5 0 0 1 1.32-4.24 2.5 2.5 0 0 1 4.44-1.54z"/><path d="M14.5 2A2.5 2.5 0 0 0 12 4.5v15a2.5 2.5 0 0 0 4.96.44 2.5 2.5 0 0 0 2.96-3.08 3 3 0 0 0 .34-5.58 2.5 2.5 0 0 0-1.32-4.24 2.5 2.5 0 0 0-4.44-1.54z"/></svg>
-                      <span>تفكير عميق</span>
+                      <span>تفكير</span>
                     </button>
                   </div>
                 </div>
@@ -5204,7 +5403,7 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
                   <button id="attachDocBtn" class="btn-tool" type="button" title="إرفاق ملف كود أو نص أو CSV أو PDF">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
                   </button>
-                  <textarea id="promptInput" rows="1" placeholder="اكتب سؤالك، أرفق أو الصق صورة (Ctrl+V)، فعّل بحث الويب، أو اطلب تطبيقاً أو صورة عالية الدقة..."></textarea>
+                  <textarea id="promptInput" rows="1" placeholder="اكتب طلبك، أو أرفق صورة للتحليل، أو اطلب رسم خارطة/شعار..."></textarea>
                   <button id="micBtn" class="btn-tool" type="button" title="إملاء صوتي بالمايك">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
                   </button>
@@ -5424,6 +5623,17 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
         <button id="closeApiModalBtn" class="btn-ghost-sm" type="button">إغلاق</button>
       </div>
       <div id="apiModalBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- SELF-LEARNING MEMORY & OFFLINE KNOWLEDGE HUB MODAL -->
+  <div id="brainModal" class="modal-backdrop">
+    <div class="modal-card" style="max-width:720px;">
+      <div class="modal-head">
+        <h3>الذاكرة الذاتية وحزمة العمل أوفلاين (v4.0)</h3>
+        <button id="closeBrainModalBtn" class="btn-ghost-sm" type="button">إغلاق</button>
+      </div>
+      <div id="brainModalBody" class="modal-body"></div>
     </div>
   </div>
 
@@ -6728,6 +6938,278 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
 
       $('topApiBtn').addEventListener('click', openApiModal);
       $('closeApiModalBtn').addEventListener('click', () => $('apiModal').classList.remove('open'));
+      $('mobileNewChatBtn')?.addEventListener('click', () => {
+        switchWorkspace('chat');
+        $('newProjectBtn').click();
+      });
+
+      // ---------------- v4.0 SELF-LEARNING MEMORY & OFFLINE KNOWLEDGE ENGINE ----------------
+      const MEMORY_STORAGE_KEY = 'fag_self_memory_v4';
+      const OFFLINE_PACK_KEY = 'fag_offline_pack_v4';
+      const FEEDBACK_STATS_KEY = 'fag_feedback_stats_v4';
+
+      function getUserMemoryList() {
+        try {
+          const arr = JSON.parse(window.localStorage.getItem(MEMORY_STORAGE_KEY) || '[]');
+          return Array.isArray(arr) ? arr.filter((x) => typeof x === 'string' && x.trim()) : [];
+        } catch {
+          return [];
+        }
+      }
+      function saveUserMemoryList(list) {
+        try {
+          window.localStorage.setItem(MEMORY_STORAGE_KEY, JSON.stringify(list.slice(0, 20)));
+        } catch {}
+      }
+      function addUserMemoryRule(rule) {
+        const clean = String(rule || '').trim().slice(0, 200);
+        if (!clean) return;
+        const cur = getUserMemoryList();
+        if (!cur.includes(clean)) {
+          cur.unshift(clean);
+          saveUserMemoryList(cur);
+        }
+      }
+      function getFeedbackStats() {
+        try {
+          return JSON.parse(window.localStorage.getItem(FEEDBACK_STATS_KEY) || '{"up":0,"down":0}');
+        } catch {
+          return { up: 0, down: 0 };
+        }
+      }
+      function recordFeedbackStat(kind) {
+        const st = getFeedbackStats();
+        if (kind === 'up') st.up = (st.up || 0) + 1;
+        else st.down = (st.down || 0) + 1;
+        try { window.localStorage.setItem(FEEDBACK_STATS_KEY, JSON.stringify(st)); } catch {}
+      }
+
+      function getStoredOfflinePack() {
+        try {
+          const raw = window.localStorage.getItem(OFFLINE_PACK_KEY);
+          return raw ? JSON.parse(raw) : null;
+        } catch {
+          return null;
+        }
+      }
+      async function syncOfflinePack(silent = false) {
+        try {
+          const res = await fetch('/api/offline-pack', { credentials: 'same-origin' });
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          const pack = await res.json();
+          window.localStorage.setItem(OFFLINE_PACK_KEY, JSON.stringify({ ...pack, cachedAt: Date.now() }));
+          if (!silent) renderBrainModal();
+          return pack;
+        } catch (err) {
+          if (!silent) alert('تعذر تحديث حزمة الأوفلاين حالياً (تحقق من الاتصال بالإنترنت).');
+          return getStoredOfflinePack();
+        }
+      }
+
+      function updateNetworkBadge() {
+        const badge = $('openBrainBtn');
+        const txt = $('netStatusText');
+        if (!badge || !txt) return;
+        const online = navigator.onLine !== false;
+        badge.classList.toggle('offline', !online);
+        const memCount = getUserMemoryList().length;
+        txt.textContent = online ? (memCount ? 'متصل · ' + memCount : 'متصل · ذاكرة') : 'أوفلاين · محلي';
+      }
+      window.addEventListener('online', () => { updateNetworkBadge(); syncOfflinePack(true); });
+      window.addEventListener('offline', updateNetworkBadge);
+      updateNetworkBadge();
+
+      // Safe recursive-descent arithmetic parser for Offline Mode (zero eval!)
+      function tryOfflineMath(input) {
+        const clean = String(input || '')
+          .replace(/[×x]/gi, '*')
+          .replace(/[÷]/g, '/')
+          .replace(/[^0-9+\\-*/().%\\s]/g, ' ')
+          .trim();
+        if (!clean || !/[0-9]/.test(clean) || !/[+\\-*/%]/.test(clean)) return null;
+        const expr = clean.replace(/\\s+/g, '');
+        if (!/^[0-9+\\-*/().%]+$/.test(expr) || expr.length > 80) return null;
+        let pos = 0;
+        const parseExpr = () => {
+          let val = parseTerm();
+          while (pos < expr.length && (expr[pos] === '+' || expr[pos] === '-')) {
+            const op = expr[pos++];
+            const right = parseTerm();
+            val = op === '+' ? val + right : val - right;
+          }
+          return val;
+        };
+        const parseTerm = () => {
+          let val = parseFactor();
+          while (pos < expr.length && (expr[pos] === '*' || expr[pos] === '/' || expr[pos] === '%')) {
+            const op = expr[pos++];
+            const right = parseFactor();
+            val = op === '*' ? val * right : op === '/' ? val / right : val % right;
+          }
+          return val;
+        };
+        const parseFactor = () => {
+          if (expr[pos] === '+') { pos++; return parseFactor(); }
+          if (expr[pos] === '-') { pos++; return -parseFactor(); }
+          if (expr[pos] === '(') {
+            pos++;
+            const val = parseExpr();
+            if (expr[pos] === ')') pos++;
+            return val;
+          }
+          const start = pos;
+          while (pos < expr.length && /[0-9.]/.test(expr[pos])) pos++;
+          const num = Number(expr.slice(start, pos));
+          if (!Number.isFinite(num)) throw new Error('NaN');
+          return num;
+        };
+        try {
+          const result = parseExpr();
+          if (pos !== expr.length || !Number.isFinite(result)) return null;
+          return { expr, result: Number(result.toFixed(6)) };
+        } catch {
+          return null;
+        }
+      }
+
+      function normalizeSearchTokens(text) {
+        return String(text || '')
+          .toLowerCase()
+          .replace(/[أإآ]/g, 'ا')
+          .replace(/ة/g, 'ه')
+          .replace(/ى/g, 'ي')
+          .replace(/[^a-z0-9\\u0600-\\u06FF\\s]/g, ' ')
+          .split(/\\s+/)
+          .filter((t) => t.length >= 2);
+      }
+
+      function answerOfflineLocally(query) {
+        const mathHit = tryOfflineMath(query);
+        if (mathHit) {
+          return '### نتيجة الحساب المحلي (وضع الأوفلاين)\\n\\n**المعادلة:** \`' + mathHit.expr + '\`\\n\\n**الناتج الدقيق:** \`' + mathHit.result + '\`';
+        }
+        const qTokens = normalizeSearchTokens(query);
+        const pack = getStoredOfflinePack();
+        const entries = (pack && Array.isArray(pack.entries)) ? pack.entries : [];
+        const localBackup = readLocalHistoryBackup();
+        const scored = [];
+
+        for (const e of entries) {
+          const hay = normalizeSearchTokens(e.title + ' ' + (e.tags || []).join(' ') + ' ' + e.content);
+          let score = 0;
+          for (const t of qTokens) {
+            if (hay.includes(t)) score += 3;
+            else if (hay.some((h) => h.startsWith(t) || t.startsWith(h))) score += 1;
+          }
+          if (score > 0) scored.push({ score, title: e.title, category: e.category, content: e.content });
+        }
+
+        // Also search user's locally saved past conversations
+        const byProj = localBackup.messagesByProject || {};
+        Object.keys(byProj).forEach((pid) => {
+          const msgs = byProj[pid] || [];
+          for (let i = 0; i < msgs.length; i++) {
+            if (msgs[i].role === 'assistant' && msgs[i].content) {
+              const prevQ = msgs[i - 1]?.content || '';
+              const hay = normalizeSearchTokens(prevQ + ' ' + msgs[i].content);
+              let score = 0;
+              for (const t of qTokens) { if (hay.includes(t)) score += 2; }
+              if (score >= 4) {
+                scored.push({ score, title: 'من محادثاتك المحفوظة: ' + prevQ.slice(0, 50), category: 'الذاكرة المحلية', content: String(msgs[i].content).slice(0, 700) });
+              }
+            }
+          }
+        });
+
+        scored.sort((a, b) => b.score - a.score);
+        const top = scored.slice(0, 2);
+        if (top.length > 0) {
+          return '### إجابة المحرك المحلي (بدون إنترنت)\\n\\n' + top.map((item) =>
+            '#### ' + item.title + ' (' + item.category + ')\\n' + item.content
+          ).join('\\n\\n---\\n\\n');
+        }
+
+        return '### أنت حالياً في وضع الأوفلاين (بدون اتصال بالإنترنت)\\n\\n' +
+          '- يمكنك الاستفادة فوراً من **الحاسبة الرياضية الدقيقة**، والبحث داخل **حزمة المعرفة المحمّلة** (' + entries.length + ' مراجع)، والرجوع لجميع محادثاتك المحفوظة.\\n' +
+          '- عند عودة الإنترنت ستتصل المنصة تلقائياً بـ **Gemma 4 Vision · Qwen 3.8 · GPT-OSS 120B · FLUX & Leonardo HD** لتوليد الصور والبحث الحي.';
+      }
+
+      function renderBrainModal() {
+        const memList = getUserMemoryList();
+        const pack = getStoredOfflinePack();
+        const fb = getFeedbackStats();
+        const online = navigator.onLine !== false;
+        const packCount = pack?.entries?.length || 0;
+        const cachedDate = pack?.cachedAt ? new Date(pack.cachedAt).toLocaleString('ar-IQ') : 'لم تُحمّل بعد';
+
+        const memHtml = memList.length
+          ? memList.map((rule, idx) =>
+              '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 10px; border-radius:9px; background:var(--bg-input); border:1px solid var(--border-subtle); font-size:12.5px;">' +
+                '<span>' + escapeHtml(rule) + '</span>' +
+                '<button type="button" class="btn-ghost-sm" style="color:var(--danger);" data-del-mem="' + idx + '">حذف</button>' +
+              '</div>'
+            ).join('')
+          : '<div style="font-size:12.5px; color:var(--text-muted);">لا توجد قواعد محفوظة بعد. أضف تفضيلك (مثلاً: «اجعل الردود مختصرة مع أمثلة عملية» أو «اكتب الكود بـ TypeScript»).</div>';
+
+        $('brainModalBody').innerHTML =
+          '<div class="quota-card">' +
+            '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">' +
+              '<div><strong>1) حزمة العمل أوفلاين (Offline Knowledge Pack)</strong><div style="font-size:12px; color:var(--text-secondary);">حالة الاتصال: ' + (online ? 'متصل بالإنترنت ✓' : 'أوفلاين (يعمل المحرك المحلي)') + ' · المراجع المخزّنة: ' + packCount + ' · آخر تحديث: ' + escapeHtml(cachedDate) + '</div></div>' +
+              '<button type="button" id="downloadOfflinePackBtn" class="btn-open-artifact">تحميل / تحديث الحزمة أوفلاين</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="quota-card">' +
+            '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">' +
+              '<strong>2) الذاكرة الذاتية والتطوير المستمر (' + memList.length + ' قاعدة)</strong>' +
+              '<span class="meta-pill byok">👍 ' + (fb.up || 0) + ' · 👎 ' + (fb.down || 0) + '</span>' +
+            '</div>' +
+            '<p style="font-size:12.5px; color:var(--text-secondary);">تُحقن هذه القواعد والتصحيحات تلقائياً في كل محادثة جديدة ليتكيّف النظام مع أسلوبك ويتطور باستمرار.</p>' +
+            '<div style="display:flex; gap:6px;">' +
+              '<input id="newMemoryInput" class="field-input" style="height:36px; font-size:13px;" placeholder="أضف قاعدة يتعلمها المساعد دائماً..." />' +
+              '<button type="button" id="addMemoryRuleBtn" class="btn-open-artifact">حفظ</button>' +
+            '</div>' +
+            '<div style="display:flex; flex-direction:column; gap:6px; margin-top:4px;">' + memHtml + '</div>' +
+          '</div>';
+      }
+
+      function openBrainModal() {
+        renderBrainModal();
+        $('brainModal').classList.add('open');
+      }
+      $('openBrainBtn')?.addEventListener('click', openBrainModal);
+      $('sidebarBrainBtn')?.addEventListener('click', () => { closeMobileSidebar(); openBrainModal(); });
+      $('closeBrainModalBtn')?.addEventListener('click', () => $('brainModal').classList.remove('open'));
+      $('brainModalBody')?.addEventListener('click', async (e) => {
+        if (e.target.id === 'downloadOfflinePackBtn') {
+          e.target.disabled = true;
+          e.target.textContent = 'جاري التحميل...';
+          await syncOfflinePack(false);
+          updateNetworkBadge();
+          return;
+        }
+        if (e.target.id === 'addMemoryRuleBtn') {
+          const val = ($('newMemoryInput')?.value || '').trim();
+          if (val) {
+            addUserMemoryRule(val);
+            updateNetworkBadge();
+            renderBrainModal();
+          }
+          return;
+        }
+        const delIdx = e.target.closest('[data-del-mem]')?.getAttribute('data-del-mem');
+        if (delIdx !== null && delIdx !== undefined) {
+          const cur = getUserMemoryList();
+          cur.splice(Number(delIdx), 1);
+          saveUserMemoryList(cur);
+          updateNetworkBadge();
+          renderBrainModal();
+        }
+      });
+
+      // Silently warm offline knowledge pack on load when online
+      if (navigator.onLine !== false && !getStoredOfflinePack()) {
+        syncOfflinePack(true);
+      }
 
       document.addEventListener('click', (e) => {
         const copyBtn = e.target.closest('[data-copy-text]');
@@ -6755,15 +7237,15 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
           messagesContainer.innerHTML =
             '<div class="welcome-box">' +
               '<div class="brand-mark" style="margin-bottom:14px;">{I}</div>' +
-              '<h2>بوابة الذكاء الاصطناعي v3.0 · رؤية وتفكير وتوليد فوري</h2>' +
-              '<p>نماذج الجيل الجديد (Gemma 4 26B Vision · Qwen 3.8 27B · GPT-OSS 120B · Llama 4 Scout) مع بحث ويب حي بالمصادر، تحليل الصور بالسحب أو اللصق، استوديو صور FLUX و Leonardo HD، وساحة المقارنة الحية.</p>' +
+              '<h2>الوكيل الذكي المستقل v4.0 · تنفيذ فوري بدون أعذار</h2>' +
+              '<p>توليد صور وخرائط عالية الدقة (FLUX &amp; Leonardo HD)، رؤية بصرية للصور، بحث ويب حي بالمصادر، ذاكرة ذاتية تتعلّم من تصحيحاتك، ومحرك أوفلاين يعمل حتى عند انقطاع الإنترنت.</p>' +
               '<div class="starter-grid">' +
-                '<button type="button" class="starter-card" data-jump-view="imageStudio"><span class="starter-tag">استوديو الصور HD</span><span class="starter-text">افتح محركات FLUX.1 Schnell و Leonardo Lucid و Phoenix بأبعاد وأنماط فنية</span></button>' +
-                '<button type="button" class="starter-card" data-jump-view="arena"><span class="starter-tag">ساحة المقارنة الحية</span><span class="starter-text">اختبر نموذجين عالميين معاً على نفس السؤال وقارن الدقة والسرعة</span></button>' +
+                '<button type="button" class="starter-card" data-starter-mode="image" data-starter="ارسم خارطة العراق الجغرافية بتصميم حديث وألوان زمردية وذهبية عالية الدقة"><span class="starter-tag">توليد خارطة / صورة HD</span><span class="starter-text">ارسم خارطة العراق عالية الدقة فوراً</span></button>' +
+                '<button type="button" class="starter-card" data-jump-view="imageStudio"><span class="starter-tag">استوديو الصور الاحترافي</span><span class="starter-text">محركات FLUX.1 و Leonardo Lucid و Phoenix بأبعاد وأنماط فنية</span></button>' +
                 '<button type="button" class="starter-card" data-starter-mode="code" data-starter="اكتب لي لوحة متابعة مالية تفاعلية بملف HTML كامل تتضمن رسوماً بيانية وتبديل الوضع الليلي والنهاري"><span class="starter-tag">تطبيق حي ومعاينة فورية</span><span class="starter-text">لوحة متابعة مالية تفاعلية جاهزة للتشغيل الفوري</span></button>' +
-                '<button type="button" class="starter-card" data-starter-web="1" data-starter-mode="auto" data-starter="ما أبرز مستجدات الذكاء الاصطناعي والنماذج المفتوحة حالياً؟ اذكر المصادر"><span class="starter-tag">بحث ويب حي بالمصادر</span><span class="starter-text">تقرير محدث من الإنترنت مع روابط المصادر الموثقة</span></button>' +
+                '<button type="button" class="starter-card" data-starter-web="1" data-starter-mode="auto" data-starter="ما أبرز مستجدات الذكاء الاصطناعي والنماذج المفتوحة في 2027؟ اذكر المصادر"><span class="starter-tag">بحث ويب حي بالمصادر</span><span class="starter-text">تقرير محدث من الإنترنت مع روابط المصادر الموثقة</span></button>' +
+                '<button type="button" class="starter-card" data-jump-view="arena"><span class="starter-tag">ساحة المقارنة الحية</span><span class="starter-text">اختبر نموذجين عالميين معاً على نفس السؤال وقارن الدقة والسرعة</span></button>' +
                 '<button type="button" class="starter-card" data-starter-mode="document" data-starter="اعمل لي سيرة ذاتية احترافية لمهندس برمجيات أول بخبرة 6 سنوات جاهزة للطباعة A4 والتصدير PDF"><span class="starter-tag">مستند A4 جاهز PDF</span><span class="starter-text">سيرة ذاتية عصرية منسقة للطباعة المباشرة</span></button>' +
-                '<button type="button" class="starter-card" data-starter-mode="image" data-starter="ارسم شعار مقهى عربي فاخر مع كوب قهوة ذهبي بإضاءة سينمائية واكتب عليه باسم &quot;نجمة&quot;"><span class="starter-tag">توليد صورة داخل الدردشة</span><span class="starter-text">شعار مقهى عربي باسم "نجمة" بخط عربي نقي</span></button>' +
               '</div>' +
             '</div>';
           return;
@@ -6833,8 +7315,10 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
             (latencyLabel ? '<span class="meta-pill">' + latencyLabel + '</span>' : '') +
             (skipped > 0 ? '<button type="button" class="meta-pill failover" data-toggle-trace="trace-' + idx + '">تخطّى ' + skipped + ' ▾</button>' : '') +
             '<button type="button" class="meta-action-btn" data-copy-text="' + escapeAttr(m.content) + '">نسخ</button>' +
+            '<button type="button" class="meta-action-btn" data-fb-up="' + idx + '" title="إجابة ممتازة">👍</button>' +
+            '<button type="button" class="meta-action-btn" data-fb-improve="' + idx + '" title="علّم المساعد تحسين الرد">👎 حسّن</button>' +
             (m.mediaType !== 'video' ? '<button type="button" class="meta-action-btn" data-tts-msg="' + idx + '">استماع</button>' : '') +
-            (isLastAssistant && state.activeProjectId ? '<button type="button" class="meta-action-btn" data-regenerate="1">↻ إعادة التوليد</button>' : '') +
+            (isLastAssistant && state.activeProjectId ? '<button type="button" class="meta-action-btn" data-regenerate="1">↻ إعادة</button>' : '') +
           '</div>' +
           (skipped > 0 ? '<div id="trace-' + idx + '" class="failover-trace">' + escapeHtml(traceText) + '</div>' : '');
 
@@ -6842,6 +7326,24 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
       }
 
       messagesContainer.addEventListener('click', async (e) => {
+        const fbUpBtn = e.target.closest('[data-fb-up]');
+        if (fbUpBtn) {
+          recordFeedbackStat('up');
+          fbUpBtn.textContent = '✓ تم الحفظ';
+          fbUpBtn.disabled = true;
+          return;
+        }
+        const fbImproveBtn = e.target.closest('[data-fb-improve]');
+        if (fbImproveBtn) {
+          recordFeedbackStat('down');
+          const rule = prompt('كيف تريد أن يحسّن المساعد إجاباته القادمة؟ (سيحفظها في الذاكرة الذاتية دائماً):', 'قدّم إجابات عملية مختصرة ومنظمة بخطوات واضحة بدون مقدمات طويلة');
+          if (rule && rule.trim()) {
+            addUserMemoryRule(rule.trim());
+            updateNetworkBadge();
+            if (state.activeProjectId) await sendMessage({ regenerate: true });
+          }
+          return;
+        }
         const jumpView = e.target.closest('[data-jump-view]')?.getAttribute('data-jump-view');
         if (jumpView) {
           switchWorkspace(jumpView);
@@ -7121,6 +7623,20 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
         scrollToBottom();
 
         try {
+          if (navigator.onLine === false && text) {
+            $('liveStreamMsg')?.remove();
+            const offlineAnswer = answerOfflineLocally(text);
+            state.messages.push({
+              role: 'assistant',
+              content: offlineAnswer,
+              model: 'offline-local',
+              failover: { modelLabel: 'محرك أوفلاين محلي' },
+            });
+            renderMessages();
+            saveLocalHistoryBackup();
+            return;
+          }
+
           const payload = {
             projectId: state.activeProjectId,
             message: text,
@@ -7132,6 +7648,7 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
             personaId: state.personaId,
             webSearch: state.webSearch,
             deepThinking: state.deepThinking,
+            userMemory: getUserMemoryList(),
             imageEngine: $('chatImgEngine')?.value || 'auto',
             imageStyle: $('chatImgStyle')?.value || 'auto',
             imageAspect: $('chatImgRatio')?.value || '1:1',
@@ -7182,11 +7699,10 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
                   streamedReasoning += evData.delta || '';
                   let thinkPre = $('liveStreamThink');
                   if (!thinkPre) {
-                    $('liveStreamThinkWrap').innerHTML = '<details class="think-box" open><summary>جاري التفكير العميق...</summary><pre id="liveStreamThink"></pre></details>';
+                    $('liveStreamThinkWrap').innerHTML = '<details class="think-box"><summary>جاري التحليل والاستدلال الداخلي... (اضغط للعرض)</summary><pre id="liveStreamThink"></pre></details>';
                     thinkPre = $('liveStreamThink');
                   }
                   thinkPre.textContent = streamedReasoning;
-                  scrollToBottom();
                 } else if (currentEvent === 'token') {
                   streamedText += evData.delta || '';
                   $('liveStreamContent').innerHTML = renderMarkdown(streamedText) + '<span class="stream-cursor"></span>';
@@ -7216,8 +7732,18 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
           }
         } catch (err) {
           $('liveStreamMsg')?.remove();
-          state.messages.push({ role: 'assistant', content: 'تعذر إتمام الطلب: ' + (err.message || 'خطأ غير متوقع'), model: 'gateway' });
+          if (text && (navigator.onLine === false || /Failed to fetch|NetworkError|load failed/i.test(String(err?.message || '')))) {
+            state.messages.push({
+              role: 'assistant',
+              content: answerOfflineLocally(text),
+              model: 'offline-local',
+              failover: { modelLabel: 'محرك أوفلاين محلي' },
+            });
+          } else {
+            state.messages.push({ role: 'assistant', content: 'تعذر إتمام الطلب: ' + (err.message || 'خطأ غير متوقع'), model: 'gateway' });
+          }
           renderMessages();
+          saveLocalHistoryBackup();
         } finally {
           state.sending = false;
           sendBtn.disabled = false;
@@ -7414,10 +7940,16 @@ async function handleRequest(request, env, ctx) {
       }
     });
   }
+  if (method === "GET" && path === "/api/offline-pack") {
+    return jsonResponse(OFFLINE_KNOWLEDGE_PACK, 200, {
+      ...corsHeaders,
+      "Cache-Control": "public, max-age=3600"
+    });
+  }
   if (method === "GET" && path === "/sw.js") {
     const swCode = `
-const CACHE_NAME = 'fag-shell-v2.1';
-const SHELL_URLS = ['/', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png', '/favicon.ico'];
+const CACHE_NAME = 'fag-shell-v4.0';
+const SHELL_URLS = ['/', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png', '/favicon.ico', '/api/offline-pack'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(SHELL_URLS)).catch(() => {}));
   self.skipWaiting();
@@ -7428,8 +7960,13 @@ self.addEventListener('activate', (e) => {
 });
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
-  if (e.request.method !== 'GET' || url.pathname.startsWith('/api/') || url.pathname.startsWith('/v1/') || url.pathname.startsWith('/install/')) return;
-  e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
+  if (e.request.method !== 'GET') return;
+  if (url.pathname === '/api/offline-pack') {
+    e.respondWith(fetch(e.request).then((res) => { const clone = res.clone(); caches.open(CACHE_NAME).then((c) => c.put(e.request, clone)); return res; }).catch(() => caches.match(e.request)));
+    return;
+  }
+  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/v1/') || url.pathname.startsWith('/install/')) return;
+  e.respondWith(fetch(e.request).then((res) => { if (res.ok && url.origin === self.location.origin) { const clone = res.clone(); caches.open(CACHE_NAME).then((c) => c.put(e.request, clone)); } return res; }).catch(() => caches.match(e.request).then((m) => m || caches.match('/'))));
 });`;
     return new Response(swCode.trim(), {
       status: 200,
@@ -8268,6 +8805,8 @@ ${fileAttachment.content}
       if (intentInfo.intent === "image") {
         const quota2 = await db.checkUserQuota(currentUser, "image", false);
         if (!quota2.allowed) return errorResponse(quota2.message, 429, "quota_exceeded", corsHeaders);
+        const prevMsgs = await db.getContextMessages(project.id, currentUser.id);
+        const recentContext = prevMsgs.slice(-5, -1).map((m) => `${m.role}: ${typeof m.content === "string" ? m.content.slice(0, 260) : ""}`).join("\n");
         const imgResult = await generateSmartImage({
           env: effectiveEnv,
           db,
@@ -8278,6 +8817,7 @@ ${fileAttachment.content}
           aspectRatio: body?.imageAspect || "1:1",
           steps: body?.steps || 4,
           negativePrompt: body?.negativePrompt || "",
+          recentContext,
           userId: currentUser.id
         });
         await db.incrementUserUsage(currentUser.id, "image", 0);
@@ -8346,7 +8886,10 @@ ${fileAttachment.content}
       if (!quota.allowed) return errorResponse(quota.message, 429, "quota_exceeded", corsHeaders);
       const personaId = String(body?.personaId || "general");
       const deepThinking = Boolean(body?.deepThinking);
-      const wantWebSearch = Boolean(body?.webSearch) && !storedVision;
+      const wantWebSearch = (Boolean(body?.webSearch) || Boolean(intentInfo.autoWebSearch)) && !storedVision;
+      const memItems = Array.isArray(body?.userMemory) ? body.userMemory.map((x) => String(x || "").trim().slice(0, 200)).filter(Boolean).slice(0, 15) : [];
+      const userMemoryBlock = memItems.length ? `الذاكرة الذاتية والتفضيلات المكتسبة للمستخدم (التزم بها بدقة في ردك):
+${memItems.map((m, i) => `${i + 1}. ${m}`).join("\n")}` : "";
       let webSources = [];
       let webContextBlock = "";
       if (wantWebSearch && messageText) {
@@ -8380,6 +8923,7 @@ ${fileAttachment.content}
           personaId,
           deepThinking,
           webContextBlock,
+          userMemoryBlock,
           temperature: body?.temperature,
           maxTokens: body?.maxTokens,
           allowFallbackOnManual: body?.allowFallback !== false,
@@ -8433,16 +8977,53 @@ data: ${JSON.stringify({ delta: tok.delta })}
               }
               const latencyMs = Date.now() - streamMeta.startedAt;
               const parsed = splitReasoningTags(rawText, rawReasoning || null);
-              const artifact = extractInteractiveArtifact(parsed.content, intentInfo.intent);
-              const totalTokens = streamMeta.promptTokens + Math.max(1, Math.ceil(parsed.content.length / 4));
+              const toolImg2 = extractToolImageDirective(parsed.content);
+              let finalContent = toolImg2.cleanText;
+              let autoMediaType = null;
+              let autoMediaKey = null;
+              let autoMediaMeta = null;
+              if (toolImg2.imagePrompt) {
+                try {
+                  const imgRes = await generateSmartImage({
+                    env: effectiveEnv,
+                    db,
+                    media,
+                    prompt: toolImg2.imagePrompt,
+                    engine: body?.imageEngine || "auto",
+                    style: body?.imageStyle || "auto",
+                    aspectRatio: body?.imageAspect || "1:1",
+                    userId: currentUser.id
+                  });
+                  autoMediaType = "image";
+                  autoMediaKey = imgRes.mediaKey;
+                  autoMediaMeta = {
+                    imageUrl: imgRes.imageUrl,
+                    enhancedPrompt: imgRes.enhancedPrompt,
+                    overlayText: imgRes.overlayText,
+                    aspectRatio: imgRes.aspectRatio,
+                    style: imgRes.style,
+                    modelLabel: imgRes.modelLabel,
+                    storedInR2: imgRes.storedInR2
+                  };
+                  if (!finalContent) {
+                    finalContent = `تم توليد الصورة المطلوبة عبر **${imgRes.modelLabel}**.`;
+                  }
+                } catch {
+                }
+              }
+              const artifact = extractInteractiveArtifact(finalContent, intentInfo.intent);
+              const totalTokens = streamMeta.promptTokens + Math.max(1, Math.ceil(finalContent.length / 4));
               const assistantMessage2 = await db.addMessage({
                 projectId: project.id,
                 userId: currentUser.id,
                 role: "assistant",
-                content: parsed.content,
+                content: finalContent,
                 provider: streamMeta.provider,
                 model: streamMeta.model,
                 latencyMs,
+                mediaType: autoMediaType,
+                mediaKey: autoMediaKey,
+                mediaMeta: autoMediaMeta,
                 failover: {
                   modelLabel: streamMeta.modelLabel,
                   providerLabel: streamMeta.providerLabel,
@@ -8520,20 +9101,58 @@ data: ${JSON.stringify({
         personaId,
         deepThinking,
         webContextBlock,
+        userMemoryBlock,
         temperature: body?.temperature,
         maxTokens: body?.maxTokens,
         allowFallbackOnManual: body?.allowFallback !== false,
         injectStudioSystemPrompt: !project.system_prompt,
-        enableCache: !regenerate && !project.system_prompt && !wantWebSearch
+        enableCache: !regenerate && !project.system_prompt && !wantWebSearch && !userMemoryBlock
       });
+      const toolImg = extractToolImageDirective(completion.content);
+      let finalSyncContent = toolImg.cleanText;
+      let syncMediaType = null;
+      let syncMediaKey = null;
+      let syncMediaMeta = null;
+      if (toolImg.imagePrompt) {
+        try {
+          const imgRes = await generateSmartImage({
+            env: effectiveEnv,
+            db,
+            media,
+            prompt: toolImg.imagePrompt,
+            engine: body?.imageEngine || "auto",
+            style: body?.imageStyle || "auto",
+            aspectRatio: body?.imageAspect || "1:1",
+            userId: currentUser.id
+          });
+          syncMediaType = "image";
+          syncMediaKey = imgRes.mediaKey;
+          syncMediaMeta = {
+            imageUrl: imgRes.imageUrl,
+            enhancedPrompt: imgRes.enhancedPrompt,
+            overlayText: imgRes.overlayText,
+            aspectRatio: imgRes.aspectRatio,
+            style: imgRes.style,
+            modelLabel: imgRes.modelLabel,
+            storedInR2: imgRes.storedInR2
+          };
+          if (!finalSyncContent) {
+            finalSyncContent = `تم توليد الصورة المطلوبة عبر **${imgRes.modelLabel}**.`;
+          }
+        } catch {
+        }
+      }
       const assistantMessage = await db.addMessage({
         projectId: project.id,
         userId: currentUser.id,
         role: "assistant",
-        content: completion.content,
+        content: finalSyncContent,
         provider: completion.provider,
         model: completion.model,
         latencyMs: completion.latencyMs,
+        mediaType: syncMediaType,
+        mediaKey: syncMediaKey,
+        mediaMeta: syncMediaMeta,
         failover: {
           modelLabel: completion.modelLabel,
           providerLabel: completion.providerLabel,

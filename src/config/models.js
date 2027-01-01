@@ -6,7 +6,7 @@ export const GATEWAY_CONFIG = {
   brandSubtitle: 'منصة الذكاء الاصطناعي المتقدمة · v3.0',
   author: 'Yasser Abbas Haroon',
   copyright: '© 2026 Yasser Abbas Haroon — جميع الحقوق محفوظة',
-  version: '3.0.0',
+  version: '4.0.0',
   defaultTimeoutMs: 28000,
   maxContextMessages: 24,
   maxContextChars: 56000,

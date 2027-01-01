@@ -26,6 +26,7 @@ import { createMediaStore } from '../core/media.js';
 import { invokeFluxImage, invokeGeminiTts } from '../core/providers.js';
 import {
   extractInteractiveArtifact,
+  extractToolImageDirective,
   generateArabicVoiceover,
   generateSmartImage,
   generateSmartVideo,
@@ -34,6 +35,7 @@ import {
   runArenaComparison,
   splitReasoningTags,
 } from '../core/router.js';
+import { OFFLINE_KNOWLEDGE_PACK } from '../core/offline-pack.js';
 import { performLiveWebSearch } from '../core/websearch.js';
 import {
   checkAuthLockout,
@@ -215,10 +217,17 @@ export async function handleRequest(request, env, ctx) {
     });
   }
 
+  if (method === 'GET' && path === '/api/offline-pack') {
+    return jsonResponse(OFFLINE_KNOWLEDGE_PACK, 200, {
+      ...corsHeaders,
+      'Cache-Control': 'public, max-age=3600',
+    });
+  }
+
   if (method === 'GET' && path === '/sw.js') {
     const swCode = `
-const CACHE_NAME = 'fag-shell-v2.1';
-const SHELL_URLS = ['/', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png', '/favicon.ico'];
+const CACHE_NAME = 'fag-shell-v4.0';
+const SHELL_URLS = ['/', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png', '/favicon.ico', '/api/offline-pack'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(SHELL_URLS)).catch(() => {}));
   self.skipWaiting();
@@ -229,8 +238,13 @@ self.addEventListener('activate', (e) => {
 });
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
-  if (e.request.method !== 'GET' || url.pathname.startsWith('/api/') || url.pathname.startsWith('/v1/') || url.pathname.startsWith('/install/')) return;
-  e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
+  if (e.request.method !== 'GET') return;
+  if (url.pathname === '/api/offline-pack') {
+    e.respondWith(fetch(e.request).then((res) => { const clone = res.clone(); caches.open(CACHE_NAME).then((c) => c.put(e.request, clone)); return res; }).catch(() => caches.match(e.request)));
+    return;
+  }
+  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/v1/') || url.pathname.startsWith('/install/')) return;
+  e.respondWith(fetch(e.request).then((res) => { if (res.ok && url.origin === self.location.origin) { const clone = res.clone(); caches.open(CACHE_NAME).then((c) => c.put(e.request, clone)); } return res; }).catch(() => caches.match(e.request).then((m) => m || caches.match('/'))));
 });`;
     return new Response(swCode.trim(), {
       status: 200,
@@ -1181,6 +1195,12 @@ self.addEventListener('fetch', (e) => {
         const quota = await db.checkUserQuota(currentUser, 'image', false);
         if (!quota.allowed) return errorResponse(quota.message, 429, 'quota_exceeded', corsHeaders);
 
+        const prevMsgs = await db.getContextMessages(project.id, currentUser.id);
+        const recentContext = prevMsgs
+          .slice(-5, -1)
+          .map((m) => `${m.role}: ${typeof m.content === 'string' ? m.content.slice(0, 260) : ''}`)
+          .join('\n');
+
         const imgResult = await generateSmartImage({
           env: effectiveEnv,
           db,
@@ -1191,6 +1211,7 @@ self.addEventListener('fetch', (e) => {
           aspectRatio: body?.imageAspect || '1:1',
           steps: body?.steps || 4,
           negativePrompt: body?.negativePrompt || '',
+          recentContext,
           userId: currentUser.id,
         });
         await db.incrementUserUsage(currentUser.id, 'image', 0);
@@ -1267,13 +1288,24 @@ self.addEventListener('fetch', (e) => {
         return wantStream ? singleEventSseResponse(payload, corsHeaders) : jsonResponse(payload, 200, corsHeaders);
       }
 
-      // Branch C: Text / Vision / Code / Document / Live Web Search Completion
+      // Branch C: Autonomous Agent Text / Vision / Code / Document / Live Web Search Completion
       const quota = await db.checkUserQuota(currentUser, 'text', hasByok);
       if (!quota.allowed) return errorResponse(quota.message, 429, 'quota_exceeded', corsHeaders);
 
       const personaId = String(body?.personaId || 'general');
       const deepThinking = Boolean(body?.deepThinking);
-      const wantWebSearch = Boolean(body?.webSearch) && !storedVision;
+      const wantWebSearch = (Boolean(body?.webSearch) || Boolean(intentInfo.autoWebSearch)) && !storedVision;
+
+      // Self-Learning Personal Memory context (sanitized, bounded)
+      const memItems = Array.isArray(body?.userMemory)
+        ? body.userMemory
+            .map((x) => String(x || '').trim().slice(0, 200))
+            .filter(Boolean)
+            .slice(0, 15)
+        : [];
+      const userMemoryBlock = memItems.length
+        ? `الذاكرة الذاتية والتفضيلات المكتسبة للمستخدم (التزم بها بدقة في ردك):\n${memItems.map((m, i) => `${i + 1}. ${m}`).join('\n')}`
+        : '';
 
       let webSources = [];
       let webContextBlock = '';
@@ -1312,6 +1344,7 @@ self.addEventListener('fetch', (e) => {
           personaId,
           deepThinking,
           webContextBlock,
+          userMemoryBlock,
           temperature: body?.temperature,
           maxTokens: body?.maxTokens,
           allowFallbackOnManual: body?.allowFallback !== false,
@@ -1357,17 +1390,55 @@ self.addEventListener('fetch', (e) => {
 
               const latencyMs = Date.now() - streamMeta.startedAt;
               const parsed = splitReasoningTags(rawText, rawReasoning || null);
-              const artifact = extractInteractiveArtifact(parsed.content, intentInfo.intent);
-              const totalTokens = streamMeta.promptTokens + Math.max(1, Math.ceil(parsed.content.length / 4));
+              const toolImg = extractToolImageDirective(parsed.content);
+              let finalContent = toolImg.cleanText;
+              let autoMediaType = null;
+              let autoMediaKey = null;
+              let autoMediaMeta = null;
+
+              if (toolImg.imagePrompt) {
+                try {
+                  const imgRes = await generateSmartImage({
+                    env: effectiveEnv,
+                    db,
+                    media,
+                    prompt: toolImg.imagePrompt,
+                    engine: body?.imageEngine || 'auto',
+                    style: body?.imageStyle || 'auto',
+                    aspectRatio: body?.imageAspect || '1:1',
+                    userId: currentUser.id,
+                  });
+                  autoMediaType = 'image';
+                  autoMediaKey = imgRes.mediaKey;
+                  autoMediaMeta = {
+                    imageUrl: imgRes.imageUrl,
+                    enhancedPrompt: imgRes.enhancedPrompt,
+                    overlayText: imgRes.overlayText,
+                    aspectRatio: imgRes.aspectRatio,
+                    style: imgRes.style,
+                    modelLabel: imgRes.modelLabel,
+                    storedInR2: imgRes.storedInR2,
+                  };
+                  if (!finalContent) {
+                    finalContent = `تم توليد الصورة المطلوبة عبر **${imgRes.modelLabel}**.`;
+                  }
+                } catch {}
+              }
+
+              const artifact = extractInteractiveArtifact(finalContent, intentInfo.intent);
+              const totalTokens = streamMeta.promptTokens + Math.max(1, Math.ceil(finalContent.length / 4));
 
               const assistantMessage = await db.addMessage({
                 projectId: project.id,
                 userId: currentUser.id,
                 role: 'assistant',
-                content: parsed.content,
+                content: finalContent,
                 provider: streamMeta.provider,
                 model: streamMeta.model,
                 latencyMs,
+                mediaType: autoMediaType,
+                mediaKey: autoMediaKey,
+                mediaMeta: autoMediaMeta,
                 failover: {
                   modelLabel: streamMeta.modelLabel,
                   providerLabel: streamMeta.providerLabel,
@@ -1444,21 +1515,60 @@ self.addEventListener('fetch', (e) => {
         personaId,
         deepThinking,
         webContextBlock,
+        userMemoryBlock,
         temperature: body?.temperature,
         maxTokens: body?.maxTokens,
         allowFallbackOnManual: body?.allowFallback !== false,
         injectStudioSystemPrompt: !project.system_prompt,
-        enableCache: !regenerate && !project.system_prompt && !wantWebSearch,
+        enableCache: !regenerate && !project.system_prompt && !wantWebSearch && !userMemoryBlock,
       });
+
+      const toolImg = extractToolImageDirective(completion.content);
+      let finalSyncContent = toolImg.cleanText;
+      let syncMediaType = null;
+      let syncMediaKey = null;
+      let syncMediaMeta = null;
+
+      if (toolImg.imagePrompt) {
+        try {
+          const imgRes = await generateSmartImage({
+            env: effectiveEnv,
+            db,
+            media,
+            prompt: toolImg.imagePrompt,
+            engine: body?.imageEngine || 'auto',
+            style: body?.imageStyle || 'auto',
+            aspectRatio: body?.imageAspect || '1:1',
+            userId: currentUser.id,
+          });
+          syncMediaType = 'image';
+          syncMediaKey = imgRes.mediaKey;
+          syncMediaMeta = {
+            imageUrl: imgRes.imageUrl,
+            enhancedPrompt: imgRes.enhancedPrompt,
+            overlayText: imgRes.overlayText,
+            aspectRatio: imgRes.aspectRatio,
+            style: imgRes.style,
+            modelLabel: imgRes.modelLabel,
+            storedInR2: imgRes.storedInR2,
+          };
+          if (!finalSyncContent) {
+            finalSyncContent = `تم توليد الصورة المطلوبة عبر **${imgRes.modelLabel}**.`;
+          }
+        } catch {}
+      }
 
       const assistantMessage = await db.addMessage({
         projectId: project.id,
         userId: currentUser.id,
         role: 'assistant',
-        content: completion.content,
+        content: finalSyncContent,
         provider: completion.provider,
         model: completion.model,
         latencyMs: completion.latencyMs,
+        mediaType: syncMediaType,
+        mediaKey: syncMediaKey,
+        mediaMeta: syncMediaMeta,
         failover: {
           modelLabel: completion.modelLabel,
           providerLabel: completion.providerLabel,

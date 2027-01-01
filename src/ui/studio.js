@@ -851,19 +851,95 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
     }
 
     .sidebar-scrim { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 45; }
+    .net-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .net-badge.offline { border-color: rgba(245, 158, 11, 0.5); color: var(--warn); background: rgba(245, 158, 11, 0.12); }
+    .net-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--success); }
+    .net-badge.offline .net-dot { background: var(--warn); }
+    .mobile-only { display: none; }
+
+    .composer-toolbar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 8px;
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      scrollbar-width: none;
+      -webkit-overflow-scrolling: touch;
+      padding-bottom: 2px;
+    }
+    .composer-toolbar::-webkit-scrollbar { display: none; }
+    .composer-toolbar .mode-chips,
+    .composer-toolbar .composer-toggles {
+      display: inline-flex;
+      flex-wrap: nowrap;
+      flex-shrink: 0;
+      gap: 5px;
+    }
+    .composer-toolbar .mode-chip,
+    .composer-toolbar .toggle-pill {
+      white-space: nowrap;
+      flex-shrink: 0;
+      padding: 5px 10px;
+      font-size: 11.5px;
+    }
+    .persona-bar {
+      scrollbar-width: none;
+      -webkit-overflow-scrolling: touch;
+    }
+    .persona-bar::-webkit-scrollbar { display: none; }
 
     @media (max-width: 960px) {
       .sidebar { position: fixed; top: 0; right: 0; bottom: 0; transform: translateX(100%); }
       .sidebar.open { transform: translateX(0); }
       .sidebar-scrim.open { display: block; }
       .mobile-menu-btn { display: inline-flex; }
-      .starter-grid { grid-template-columns: 1fr; }
+      .desktop-only { display: none !important; }
+      .mobile-only { display: inline-flex; }
+      .topbar {
+        padding: 0 10px;
+        height: 52px;
+        min-height: 52px;
+        flex-wrap: nowrap;
+        gap: 6px;
+      }
+      .topbar-right { gap: 6px; min-width: 0; }
+      .topbar-left { gap: 5px; flex-shrink: 0; }
+      .view-switcher { padding: 2px; gap: 2px; }
+      .view-tab { padding: 6px 10px; }
+      .view-tab span { display: none; }
+      .persona-bar { padding: 6px 10px; gap: 5px; }
+      .persona-chip { padding: 4px 10px; font-size: 11.5px; }
+      .messages-scroll { padding: 12px 10px 8px; }
+      .welcome-box { padding: 14px 4px; }
+      .welcome-box h2 { font-size: 19px; }
+      .welcome-box p { font-size: 12.5px; margin-bottom: 14px; }
+      .starter-grid { grid-template-columns: 1fr; gap: 8px; }
+      .starter-card { padding: 11px 12px; }
+      .composer-wrap { padding: 6px 10px 10px; }
+      .composer-box { padding: 6px 8px; border-radius: 16px; }
+      .composer-box textarea { font-size: 14px; max-height: 110px; }
+      .composer-footer { display: none; }
       .analytics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .artifact-drawer.open { position: fixed; inset: 0; width: 100%; min-width: 0; z-index: 200; }
+      .studio-scroll { padding: 12px; }
       .studio-grid { grid-template-columns: 1fr; }
+      .studio-stage { min-height: 280px; }
+      .studio-canvas-wrap { min-height: 240px; }
       .arena-controls, .arena-columns { grid-template-columns: 1fr; }
-      .topbar { padding: 0 10px; height: auto; min-height: 56px; flex-wrap: wrap; padding-top: 6px; padding-bottom: 6px; }
-      .view-tab span { display: none; }
     }
   </style>
 </head>
@@ -874,7 +950,7 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
     <div class="login-card">
       <div class="brand-mark">{I}</div>
       <h1>Free AI Gateway</h1>
-      <p class="lead">منصة الذكاء الاصطناعي المتقدمة · v3.0 · Vision · FLUX · Web Search · Arena</p>
+      <p class="lead">الوكيل الذكي المستقل · v4.0 · Vision · FLUX HD · بحث حي · أوفلاين</p>
 
       <div class="auth-tabs" id="authTabs">
         <button type="button" class="auth-tab active" data-auth-tab="login">دخول حساب</button>
@@ -1009,6 +1085,7 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
       <div class="sidebar-footer">
         <span id="utcDayLabel" style="font-family:var(--font-mono);">----</span>
         <div class="footer-actions">
+          <button id="sidebarBrainBtn" class="btn-ghost-sm" type="button" title="الذاكرة الذاتية وحزمة الأوفلاين">أوفلاين</button>
           <button id="openVaultBtn" class="btn-ghost-sm accent" type="button" title="مفاتيحي و BYOK">مفاتيحي</button>
           <button id="openAdminBtn" class="btn-ghost-sm" type="button" style="display:none;" title="لوحة المدير">المدير</button>
           <button id="logoutBtn" class="btn-ghost-sm" type="button">خروج</button>
@@ -1035,17 +1112,22 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
               <span>ساحة المقارنة</span>
             </button>
           </div>
-          <button id="openQuotaModalBtn" class="quota-trigger" type="button">
+          <button id="openQuotaModalBtn" class="quota-trigger desktop-only" type="button">
             <span class="status-dot"></span>
             <span id="activeRoutingLabel">Auto · جاري التحميل...</span>
             <span id="topRemainingChip" class="quota-total-chip">--</span>
           </button>
         </div>
         <div class="topbar-left">
-          <button id="projectSysPromptBtn" class="btn-ghost-sm" type="button" style="display:none;">شخصية المشروع</button>
-          <button id="exportProjectMdBtn" class="btn-ghost-sm" type="button" style="display:none;">تصدير MD</button>
-          <button id="topVaultBtn" class="btn-ghost-sm" type="button">مفاتيحي و BYOK</button>
-          <button id="topApiBtn" class="btn-ghost-sm" type="button">API</button>
+          <button id="openBrainBtn" class="net-badge" type="button" title="الذاكرة الذاتية وحزمة الأوفلاين">
+            <span class="net-dot"></span>
+            <span id="netStatusText">متصل · ذاكرة</span>
+          </button>
+          <button id="mobileNewChatBtn" class="btn-ghost-sm accent mobile-only" type="button" title="محادثة جديدة">+</button>
+          <button id="projectSysPromptBtn" class="btn-ghost-sm desktop-only" type="button" style="display:none;">شخصية المشروع</button>
+          <button id="exportProjectMdBtn" class="btn-ghost-sm desktop-only" type="button" style="display:none;">تصدير MD</button>
+          <button id="topVaultBtn" class="btn-ghost-sm desktop-only" type="button">مفاتيحي و BYOK</button>
+          <button id="topApiBtn" class="btn-ghost-sm desktop-only" type="button">API</button>
           <button id="themeToggleBtn" class="btn-ghost-sm" type="button" title="تبديل الوضع الليلي / النهاري">☀️</button>
         </div>
       </header>
@@ -1077,20 +1159,20 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
               <div class="composer-inner">
                 <div class="composer-toolbar">
                   <div class="mode-chips" id="taskModeChips" style="margin-bottom:0;">
-                    <button type="button" class="mode-chip active" data-mode="auto">تلقائي ذكي</button>
-                    <button type="button" class="mode-chip" data-mode="code">برمجة وتطبيقات</button>
-                    <button type="button" class="mode-chip" data-mode="document">سيرة ذاتية / PDF</button>
-                    <button type="button" class="mode-chip" data-mode="image">توليد صورة</button>
-                    <button type="button" class="mode-chip" data-mode="video">فيديو + صوت</button>
+                    <button type="button" class="mode-chip active" data-mode="auto">تلقائي</button>
+                    <button type="button" class="mode-chip" data-mode="image">صورة HD</button>
+                    <button type="button" class="mode-chip" data-mode="code">برمجة</button>
+                    <button type="button" class="mode-chip" data-mode="document">PDF</button>
+                    <button type="button" class="mode-chip" data-mode="video">فيديو</button>
                   </div>
                   <div class="composer-toggles">
                     <button type="button" id="webSearchToggle" class="toggle-pill" title="بحث حي على الإنترنت مع استشهاد بالمصادر">
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
-                      <span>بحث الويب</span>
+                      <span>ويب حي</span>
                     </button>
                     <button type="button" id="deepThinkingToggle" class="toggle-pill" title="تفعيل التحليل والاستدلال العميق (Deep Thinking)">
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.44 2.5 2.5 0 0 1-2.96-3.08 3 3 0 0 1-.34-5.58 2.5 2.5 0 0 1 1.32-4.24 2.5 2.5 0 0 1 4.44-1.54z"/><path d="M14.5 2A2.5 2.5 0 0 0 12 4.5v15a2.5 2.5 0 0 0 4.96.44 2.5 2.5 0 0 0 2.96-3.08 3 3 0 0 0 .34-5.58 2.5 2.5 0 0 0-1.32-4.24 2.5 2.5 0 0 0-4.44-1.54z"/></svg>
-                      <span>تفكير عميق</span>
+                      <span>تفكير</span>
                     </button>
                   </div>
                 </div>
@@ -1140,7 +1222,7 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
                   <button id="attachDocBtn" class="btn-tool" type="button" title="إرفاق ملف كود أو نص أو CSV أو PDF">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
                   </button>
-                  <textarea id="promptInput" rows="1" placeholder="اكتب سؤالك، أرفق أو الصق صورة (Ctrl+V)، فعّل بحث الويب، أو اطلب تطبيقاً أو صورة عالية الدقة..."></textarea>
+                  <textarea id="promptInput" rows="1" placeholder="اكتب طلبك، أو أرفق صورة للتحليل، أو اطلب رسم خارطة/شعار..."></textarea>
                   <button id="micBtn" class="btn-tool" type="button" title="إملاء صوتي بالمايك">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
                   </button>
@@ -1360,6 +1442,17 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
         <button id="closeApiModalBtn" class="btn-ghost-sm" type="button">إغلاق</button>
       </div>
       <div id="apiModalBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- SELF-LEARNING MEMORY & OFFLINE KNOWLEDGE HUB MODAL -->
+  <div id="brainModal" class="modal-backdrop">
+    <div class="modal-card" style="max-width:720px;">
+      <div class="modal-head">
+        <h3>الذاكرة الذاتية وحزمة العمل أوفلاين (v4.0)</h3>
+        <button id="closeBrainModalBtn" class="btn-ghost-sm" type="button">إغلاق</button>
+      </div>
+      <div id="brainModalBody" class="modal-body"></div>
     </div>
   </div>
 
@@ -2664,6 +2757,278 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
 
       $('topApiBtn').addEventListener('click', openApiModal);
       $('closeApiModalBtn').addEventListener('click', () => $('apiModal').classList.remove('open'));
+      $('mobileNewChatBtn')?.addEventListener('click', () => {
+        switchWorkspace('chat');
+        $('newProjectBtn').click();
+      });
+
+      // ---------------- v4.0 SELF-LEARNING MEMORY & OFFLINE KNOWLEDGE ENGINE ----------------
+      const MEMORY_STORAGE_KEY = 'fag_self_memory_v4';
+      const OFFLINE_PACK_KEY = 'fag_offline_pack_v4';
+      const FEEDBACK_STATS_KEY = 'fag_feedback_stats_v4';
+
+      function getUserMemoryList() {
+        try {
+          const arr = JSON.parse(window.localStorage.getItem(MEMORY_STORAGE_KEY) || '[]');
+          return Array.isArray(arr) ? arr.filter((x) => typeof x === 'string' && x.trim()) : [];
+        } catch {
+          return [];
+        }
+      }
+      function saveUserMemoryList(list) {
+        try {
+          window.localStorage.setItem(MEMORY_STORAGE_KEY, JSON.stringify(list.slice(0, 20)));
+        } catch {}
+      }
+      function addUserMemoryRule(rule) {
+        const clean = String(rule || '').trim().slice(0, 200);
+        if (!clean) return;
+        const cur = getUserMemoryList();
+        if (!cur.includes(clean)) {
+          cur.unshift(clean);
+          saveUserMemoryList(cur);
+        }
+      }
+      function getFeedbackStats() {
+        try {
+          return JSON.parse(window.localStorage.getItem(FEEDBACK_STATS_KEY) || '{"up":0,"down":0}');
+        } catch {
+          return { up: 0, down: 0 };
+        }
+      }
+      function recordFeedbackStat(kind) {
+        const st = getFeedbackStats();
+        if (kind === 'up') st.up = (st.up || 0) + 1;
+        else st.down = (st.down || 0) + 1;
+        try { window.localStorage.setItem(FEEDBACK_STATS_KEY, JSON.stringify(st)); } catch {}
+      }
+
+      function getStoredOfflinePack() {
+        try {
+          const raw = window.localStorage.getItem(OFFLINE_PACK_KEY);
+          return raw ? JSON.parse(raw) : null;
+        } catch {
+          return null;
+        }
+      }
+      async function syncOfflinePack(silent = false) {
+        try {
+          const res = await fetch('/api/offline-pack', { credentials: 'same-origin' });
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          const pack = await res.json();
+          window.localStorage.setItem(OFFLINE_PACK_KEY, JSON.stringify({ ...pack, cachedAt: Date.now() }));
+          if (!silent) renderBrainModal();
+          return pack;
+        } catch (err) {
+          if (!silent) alert('تعذر تحديث حزمة الأوفلاين حالياً (تحقق من الاتصال بالإنترنت).');
+          return getStoredOfflinePack();
+        }
+      }
+
+      function updateNetworkBadge() {
+        const badge = $('openBrainBtn');
+        const txt = $('netStatusText');
+        if (!badge || !txt) return;
+        const online = navigator.onLine !== false;
+        badge.classList.toggle('offline', !online);
+        const memCount = getUserMemoryList().length;
+        txt.textContent = online ? (memCount ? 'متصل · ' + memCount : 'متصل · ذاكرة') : 'أوفلاين · محلي';
+      }
+      window.addEventListener('online', () => { updateNetworkBadge(); syncOfflinePack(true); });
+      window.addEventListener('offline', updateNetworkBadge);
+      updateNetworkBadge();
+
+      // Safe recursive-descent arithmetic parser for Offline Mode (zero eval!)
+      function tryOfflineMath(input) {
+        const clean = String(input || '')
+          .replace(/[×x]/gi, '*')
+          .replace(/[÷]/g, '/')
+          .replace(/[^0-9+\\-*/().%\\s]/g, ' ')
+          .trim();
+        if (!clean || !/[0-9]/.test(clean) || !/[+\\-*/%]/.test(clean)) return null;
+        const expr = clean.replace(/\\s+/g, '');
+        if (!/^[0-9+\\-*/().%]+$/.test(expr) || expr.length > 80) return null;
+        let pos = 0;
+        const parseExpr = () => {
+          let val = parseTerm();
+          while (pos < expr.length && (expr[pos] === '+' || expr[pos] === '-')) {
+            const op = expr[pos++];
+            const right = parseTerm();
+            val = op === '+' ? val + right : val - right;
+          }
+          return val;
+        };
+        const parseTerm = () => {
+          let val = parseFactor();
+          while (pos < expr.length && (expr[pos] === '*' || expr[pos] === '/' || expr[pos] === '%')) {
+            const op = expr[pos++];
+            const right = parseFactor();
+            val = op === '*' ? val * right : op === '/' ? val / right : val % right;
+          }
+          return val;
+        };
+        const parseFactor = () => {
+          if (expr[pos] === '+') { pos++; return parseFactor(); }
+          if (expr[pos] === '-') { pos++; return -parseFactor(); }
+          if (expr[pos] === '(') {
+            pos++;
+            const val = parseExpr();
+            if (expr[pos] === ')') pos++;
+            return val;
+          }
+          const start = pos;
+          while (pos < expr.length && /[0-9.]/.test(expr[pos])) pos++;
+          const num = Number(expr.slice(start, pos));
+          if (!Number.isFinite(num)) throw new Error('NaN');
+          return num;
+        };
+        try {
+          const result = parseExpr();
+          if (pos !== expr.length || !Number.isFinite(result)) return null;
+          return { expr, result: Number(result.toFixed(6)) };
+        } catch {
+          return null;
+        }
+      }
+
+      function normalizeSearchTokens(text) {
+        return String(text || '')
+          .toLowerCase()
+          .replace(/[أإآ]/g, 'ا')
+          .replace(/ة/g, 'ه')
+          .replace(/ى/g, 'ي')
+          .replace(/[^a-z0-9\\u0600-\\u06FF\\s]/g, ' ')
+          .split(/\\s+/)
+          .filter((t) => t.length >= 2);
+      }
+
+      function answerOfflineLocally(query) {
+        const mathHit = tryOfflineMath(query);
+        if (mathHit) {
+          return '### نتيجة الحساب المحلي (وضع الأوفلاين)\\n\\n**المعادلة:** \`' + mathHit.expr + '\`\\n\\n**الناتج الدقيق:** \`' + mathHit.result + '\`';
+        }
+        const qTokens = normalizeSearchTokens(query);
+        const pack = getStoredOfflinePack();
+        const entries = (pack && Array.isArray(pack.entries)) ? pack.entries : [];
+        const localBackup = readLocalHistoryBackup();
+        const scored = [];
+
+        for (const e of entries) {
+          const hay = normalizeSearchTokens(e.title + ' ' + (e.tags || []).join(' ') + ' ' + e.content);
+          let score = 0;
+          for (const t of qTokens) {
+            if (hay.includes(t)) score += 3;
+            else if (hay.some((h) => h.startsWith(t) || t.startsWith(h))) score += 1;
+          }
+          if (score > 0) scored.push({ score, title: e.title, category: e.category, content: e.content });
+        }
+
+        // Also search user's locally saved past conversations
+        const byProj = localBackup.messagesByProject || {};
+        Object.keys(byProj).forEach((pid) => {
+          const msgs = byProj[pid] || [];
+          for (let i = 0; i < msgs.length; i++) {
+            if (msgs[i].role === 'assistant' && msgs[i].content) {
+              const prevQ = msgs[i - 1]?.content || '';
+              const hay = normalizeSearchTokens(prevQ + ' ' + msgs[i].content);
+              let score = 0;
+              for (const t of qTokens) { if (hay.includes(t)) score += 2; }
+              if (score >= 4) {
+                scored.push({ score, title: 'من محادثاتك المحفوظة: ' + prevQ.slice(0, 50), category: 'الذاكرة المحلية', content: String(msgs[i].content).slice(0, 700) });
+              }
+            }
+          }
+        });
+
+        scored.sort((a, b) => b.score - a.score);
+        const top = scored.slice(0, 2);
+        if (top.length > 0) {
+          return '### إجابة المحرك المحلي (بدون إنترنت)\\n\\n' + top.map((item) =>
+            '#### ' + item.title + ' (' + item.category + ')\\n' + item.content
+          ).join('\\n\\n---\\n\\n');
+        }
+
+        return '### أنت حالياً في وضع الأوفلاين (بدون اتصال بالإنترنت)\\n\\n' +
+          '- يمكنك الاستفادة فوراً من **الحاسبة الرياضية الدقيقة**، والبحث داخل **حزمة المعرفة المحمّلة** (' + entries.length + ' مراجع)، والرجوع لجميع محادثاتك المحفوظة.\\n' +
+          '- عند عودة الإنترنت ستتصل المنصة تلقائياً بـ **Gemma 4 Vision · Qwen 3.8 · GPT-OSS 120B · FLUX & Leonardo HD** لتوليد الصور والبحث الحي.';
+      }
+
+      function renderBrainModal() {
+        const memList = getUserMemoryList();
+        const pack = getStoredOfflinePack();
+        const fb = getFeedbackStats();
+        const online = navigator.onLine !== false;
+        const packCount = pack?.entries?.length || 0;
+        const cachedDate = pack?.cachedAt ? new Date(pack.cachedAt).toLocaleString('ar-IQ') : 'لم تُحمّل بعد';
+
+        const memHtml = memList.length
+          ? memList.map((rule, idx) =>
+              '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 10px; border-radius:9px; background:var(--bg-input); border:1px solid var(--border-subtle); font-size:12.5px;">' +
+                '<span>' + escapeHtml(rule) + '</span>' +
+                '<button type="button" class="btn-ghost-sm" style="color:var(--danger);" data-del-mem="' + idx + '">حذف</button>' +
+              '</div>'
+            ).join('')
+          : '<div style="font-size:12.5px; color:var(--text-muted);">لا توجد قواعد محفوظة بعد. أضف تفضيلك (مثلاً: «اجعل الردود مختصرة مع أمثلة عملية» أو «اكتب الكود بـ TypeScript»).</div>';
+
+        $('brainModalBody').innerHTML =
+          '<div class="quota-card">' +
+            '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">' +
+              '<div><strong>1) حزمة العمل أوفلاين (Offline Knowledge Pack)</strong><div style="font-size:12px; color:var(--text-secondary);">حالة الاتصال: ' + (online ? 'متصل بالإنترنت ✓' : 'أوفلاين (يعمل المحرك المحلي)') + ' · المراجع المخزّنة: ' + packCount + ' · آخر تحديث: ' + escapeHtml(cachedDate) + '</div></div>' +
+              '<button type="button" id="downloadOfflinePackBtn" class="btn-open-artifact">تحميل / تحديث الحزمة أوفلاين</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="quota-card">' +
+            '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">' +
+              '<strong>2) الذاكرة الذاتية والتطوير المستمر (' + memList.length + ' قاعدة)</strong>' +
+              '<span class="meta-pill byok">👍 ' + (fb.up || 0) + ' · 👎 ' + (fb.down || 0) + '</span>' +
+            '</div>' +
+            '<p style="font-size:12.5px; color:var(--text-secondary);">تُحقن هذه القواعد والتصحيحات تلقائياً في كل محادثة جديدة ليتكيّف النظام مع أسلوبك ويتطور باستمرار.</p>' +
+            '<div style="display:flex; gap:6px;">' +
+              '<input id="newMemoryInput" class="field-input" style="height:36px; font-size:13px;" placeholder="أضف قاعدة يتعلمها المساعد دائماً..." />' +
+              '<button type="button" id="addMemoryRuleBtn" class="btn-open-artifact">حفظ</button>' +
+            '</div>' +
+            '<div style="display:flex; flex-direction:column; gap:6px; margin-top:4px;">' + memHtml + '</div>' +
+          '</div>';
+      }
+
+      function openBrainModal() {
+        renderBrainModal();
+        $('brainModal').classList.add('open');
+      }
+      $('openBrainBtn')?.addEventListener('click', openBrainModal);
+      $('sidebarBrainBtn')?.addEventListener('click', () => { closeMobileSidebar(); openBrainModal(); });
+      $('closeBrainModalBtn')?.addEventListener('click', () => $('brainModal').classList.remove('open'));
+      $('brainModalBody')?.addEventListener('click', async (e) => {
+        if (e.target.id === 'downloadOfflinePackBtn') {
+          e.target.disabled = true;
+          e.target.textContent = 'جاري التحميل...';
+          await syncOfflinePack(false);
+          updateNetworkBadge();
+          return;
+        }
+        if (e.target.id === 'addMemoryRuleBtn') {
+          const val = ($('newMemoryInput')?.value || '').trim();
+          if (val) {
+            addUserMemoryRule(val);
+            updateNetworkBadge();
+            renderBrainModal();
+          }
+          return;
+        }
+        const delIdx = e.target.closest('[data-del-mem]')?.getAttribute('data-del-mem');
+        if (delIdx !== null && delIdx !== undefined) {
+          const cur = getUserMemoryList();
+          cur.splice(Number(delIdx), 1);
+          saveUserMemoryList(cur);
+          updateNetworkBadge();
+          renderBrainModal();
+        }
+      });
+
+      // Silently warm offline knowledge pack on load when online
+      if (navigator.onLine !== false && !getStoredOfflinePack()) {
+        syncOfflinePack(true);
+      }
 
       document.addEventListener('click', (e) => {
         const copyBtn = e.target.closest('[data-copy-text]');
@@ -2691,15 +3056,15 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
           messagesContainer.innerHTML =
             '<div class="welcome-box">' +
               '<div class="brand-mark" style="margin-bottom:14px;">{I}</div>' +
-              '<h2>بوابة الذكاء الاصطناعي v3.0 · رؤية وتفكير وتوليد فوري</h2>' +
-              '<p>نماذج الجيل الجديد (Gemma 4 26B Vision · Qwen 3.8 27B · GPT-OSS 120B · Llama 4 Scout) مع بحث ويب حي بالمصادر، تحليل الصور بالسحب أو اللصق، استوديو صور FLUX و Leonardo HD، وساحة المقارنة الحية.</p>' +
+              '<h2>الوكيل الذكي المستقل v4.0 · تنفيذ فوري بدون أعذار</h2>' +
+              '<p>توليد صور وخرائط عالية الدقة (FLUX &amp; Leonardo HD)، رؤية بصرية للصور، بحث ويب حي بالمصادر، ذاكرة ذاتية تتعلّم من تصحيحاتك، ومحرك أوفلاين يعمل حتى عند انقطاع الإنترنت.</p>' +
               '<div class="starter-grid">' +
-                '<button type="button" class="starter-card" data-jump-view="imageStudio"><span class="starter-tag">استوديو الصور HD</span><span class="starter-text">افتح محركات FLUX.1 Schnell و Leonardo Lucid و Phoenix بأبعاد وأنماط فنية</span></button>' +
-                '<button type="button" class="starter-card" data-jump-view="arena"><span class="starter-tag">ساحة المقارنة الحية</span><span class="starter-text">اختبر نموذجين عالميين معاً على نفس السؤال وقارن الدقة والسرعة</span></button>' +
+                '<button type="button" class="starter-card" data-starter-mode="image" data-starter="ارسم خارطة العراق الجغرافية بتصميم حديث وألوان زمردية وذهبية عالية الدقة"><span class="starter-tag">توليد خارطة / صورة HD</span><span class="starter-text">ارسم خارطة العراق عالية الدقة فوراً</span></button>' +
+                '<button type="button" class="starter-card" data-jump-view="imageStudio"><span class="starter-tag">استوديو الصور الاحترافي</span><span class="starter-text">محركات FLUX.1 و Leonardo Lucid و Phoenix بأبعاد وأنماط فنية</span></button>' +
                 '<button type="button" class="starter-card" data-starter-mode="code" data-starter="اكتب لي لوحة متابعة مالية تفاعلية بملف HTML كامل تتضمن رسوماً بيانية وتبديل الوضع الليلي والنهاري"><span class="starter-tag">تطبيق حي ومعاينة فورية</span><span class="starter-text">لوحة متابعة مالية تفاعلية جاهزة للتشغيل الفوري</span></button>' +
-                '<button type="button" class="starter-card" data-starter-web="1" data-starter-mode="auto" data-starter="ما أبرز مستجدات الذكاء الاصطناعي والنماذج المفتوحة حالياً؟ اذكر المصادر"><span class="starter-tag">بحث ويب حي بالمصادر</span><span class="starter-text">تقرير محدث من الإنترنت مع روابط المصادر الموثقة</span></button>' +
+                '<button type="button" class="starter-card" data-starter-web="1" data-starter-mode="auto" data-starter="ما أبرز مستجدات الذكاء الاصطناعي والنماذج المفتوحة في 2027؟ اذكر المصادر"><span class="starter-tag">بحث ويب حي بالمصادر</span><span class="starter-text">تقرير محدث من الإنترنت مع روابط المصادر الموثقة</span></button>' +
+                '<button type="button" class="starter-card" data-jump-view="arena"><span class="starter-tag">ساحة المقارنة الحية</span><span class="starter-text">اختبر نموذجين عالميين معاً على نفس السؤال وقارن الدقة والسرعة</span></button>' +
                 '<button type="button" class="starter-card" data-starter-mode="document" data-starter="اعمل لي سيرة ذاتية احترافية لمهندس برمجيات أول بخبرة 6 سنوات جاهزة للطباعة A4 والتصدير PDF"><span class="starter-tag">مستند A4 جاهز PDF</span><span class="starter-text">سيرة ذاتية عصرية منسقة للطباعة المباشرة</span></button>' +
-                '<button type="button" class="starter-card" data-starter-mode="image" data-starter="ارسم شعار مقهى عربي فاخر مع كوب قهوة ذهبي بإضاءة سينمائية واكتب عليه باسم &quot;نجمة&quot;"><span class="starter-tag">توليد صورة داخل الدردشة</span><span class="starter-text">شعار مقهى عربي باسم "نجمة" بخط عربي نقي</span></button>' +
               '</div>' +
             '</div>';
           return;
@@ -2769,8 +3134,10 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
             (latencyLabel ? '<span class="meta-pill">' + latencyLabel + '</span>' : '') +
             (skipped > 0 ? '<button type="button" class="meta-pill failover" data-toggle-trace="trace-' + idx + '">تخطّى ' + skipped + ' ▾</button>' : '') +
             '<button type="button" class="meta-action-btn" data-copy-text="' + escapeAttr(m.content) + '">نسخ</button>' +
+            '<button type="button" class="meta-action-btn" data-fb-up="' + idx + '" title="إجابة ممتازة">👍</button>' +
+            '<button type="button" class="meta-action-btn" data-fb-improve="' + idx + '" title="علّم المساعد تحسين الرد">👎 حسّن</button>' +
             (m.mediaType !== 'video' ? '<button type="button" class="meta-action-btn" data-tts-msg="' + idx + '">استماع</button>' : '') +
-            (isLastAssistant && state.activeProjectId ? '<button type="button" class="meta-action-btn" data-regenerate="1">↻ إعادة التوليد</button>' : '') +
+            (isLastAssistant && state.activeProjectId ? '<button type="button" class="meta-action-btn" data-regenerate="1">↻ إعادة</button>' : '') +
           '</div>' +
           (skipped > 0 ? '<div id="trace-' + idx + '" class="failover-trace">' + escapeHtml(traceText) + '</div>' : '');
 
@@ -2778,6 +3145,24 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
       }
 
       messagesContainer.addEventListener('click', async (e) => {
+        const fbUpBtn = e.target.closest('[data-fb-up]');
+        if (fbUpBtn) {
+          recordFeedbackStat('up');
+          fbUpBtn.textContent = '✓ تم الحفظ';
+          fbUpBtn.disabled = true;
+          return;
+        }
+        const fbImproveBtn = e.target.closest('[data-fb-improve]');
+        if (fbImproveBtn) {
+          recordFeedbackStat('down');
+          const rule = prompt('كيف تريد أن يحسّن المساعد إجاباته القادمة؟ (سيحفظها في الذاكرة الذاتية دائماً):', 'قدّم إجابات عملية مختصرة ومنظمة بخطوات واضحة بدون مقدمات طويلة');
+          if (rule && rule.trim()) {
+            addUserMemoryRule(rule.trim());
+            updateNetworkBadge();
+            if (state.activeProjectId) await sendMessage({ regenerate: true });
+          }
+          return;
+        }
         const jumpView = e.target.closest('[data-jump-view]')?.getAttribute('data-jump-view');
         if (jumpView) {
           switchWorkspace(jumpView);
@@ -3057,6 +3442,20 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
         scrollToBottom();
 
         try {
+          if (navigator.onLine === false && text) {
+            $('liveStreamMsg')?.remove();
+            const offlineAnswer = answerOfflineLocally(text);
+            state.messages.push({
+              role: 'assistant',
+              content: offlineAnswer,
+              model: 'offline-local',
+              failover: { modelLabel: 'محرك أوفلاين محلي' },
+            });
+            renderMessages();
+            saveLocalHistoryBackup();
+            return;
+          }
+
           const payload = {
             projectId: state.activeProjectId,
             message: text,
@@ -3068,6 +3467,7 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
             personaId: state.personaId,
             webSearch: state.webSearch,
             deepThinking: state.deepThinking,
+            userMemory: getUserMemoryList(),
             imageEngine: $('chatImgEngine')?.value || 'auto',
             imageStyle: $('chatImgStyle')?.value || 'auto',
             imageAspect: $('chatImgRatio')?.value || '1:1',
@@ -3118,11 +3518,10 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
                   streamedReasoning += evData.delta || '';
                   let thinkPre = $('liveStreamThink');
                   if (!thinkPre) {
-                    $('liveStreamThinkWrap').innerHTML = '<details class="think-box" open><summary>جاري التفكير العميق...</summary><pre id="liveStreamThink"></pre></details>';
+                    $('liveStreamThinkWrap').innerHTML = '<details class="think-box"><summary>جاري التحليل والاستدلال الداخلي... (اضغط للعرض)</summary><pre id="liveStreamThink"></pre></details>';
                     thinkPre = $('liveStreamThink');
                   }
                   thinkPre.textContent = streamedReasoning;
-                  scrollToBottom();
                 } else if (currentEvent === 'token') {
                   streamedText += evData.delta || '';
                   $('liveStreamContent').innerHTML = renderMarkdown(streamedText) + '<span class="stream-cursor"></span>';
@@ -3152,8 +3551,18 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
           }
         } catch (err) {
           $('liveStreamMsg')?.remove();
-          state.messages.push({ role: 'assistant', content: 'تعذر إتمام الطلب: ' + (err.message || 'خطأ غير متوقع'), model: 'gateway' });
+          if (text && (navigator.onLine === false || /Failed to fetch|NetworkError|load failed/i.test(String(err?.message || '')))) {
+            state.messages.push({
+              role: 'assistant',
+              content: answerOfflineLocally(text),
+              model: 'offline-local',
+              failover: { modelLabel: 'محرك أوفلاين محلي' },
+            });
+          } else {
+            state.messages.push({ role: 'assistant', content: 'تعذر إتمام الطلب: ' + (err.message || 'خطأ غير متوقع'), model: 'gateway' });
+          }
           renderMessages();
+          saveLocalHistoryBackup();
         } finally {
           state.sending = false;
           sendBtn.disabled = false;

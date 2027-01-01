@@ -627,10 +627,10 @@ test('10. v3.0 Pro Image Studio (FLUX steps fix + Leonardo fallback), Cloudflare
   const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4, 5, 6, 7, 8]);
   const pngB64 = Buffer.from(pngBytes).toString('base64');
 
-  // Verify v3.0 UI markers & health version
+  // Verify v4.0 UI markers & health version
   const envBase = { GATEWAY_KEY: MASTER_KEY, ENCRYPTION_KEY: ENC_KEY };
   const health = await (await worker.fetch(makeReq('/api/health', { bearer: null }), envBase, {})).json();
-  assert.equal(health.version, '3.0.0');
+  assert.equal(health.version, '4.0.0');
 
   const html = await (await worker.fetch(makeReq('/', { bearer: null }), envBase, {})).text();
   for (const marker of ['workspaceSwitcher', 'viewImageStudio', 'viewArena', 'webSearchToggle', 'deepThinkingToggle', 'accept="image/*"']) {
@@ -806,4 +806,68 @@ test('11. Owner Login Reliability: cross-isolate HMAC signed cookie, 30-day one-
   assert.equal(unifiedData.user.role, 'admin');
   assert.equal(unifiedData.user.email, 'yasser55h85@gmail.com');
 });
+
+test('12. v4.0 Autonomous Agent: map/follow-up image classification, [[TOOL:IMAGE]] auto-execution, userMemory & /api/offline-pack', async () => {
+  const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4, 5, 6, 7, 8]);
+  const pngB64 = Buffer.from(pngBytes).toString('base64');
+
+  // A) Arabic map & follow-up requests MUST classify as image (never excuses!)
+  assert.equal(classifyIntent('ارسم خارطة العراق الجغرافية').intent, 'image');
+  assert.equal(classifyIntent('أين صورة الخارطة؟').intent, 'image');
+  assert.equal(classifyIntent('سويلي تصميم شعار احترافي').intent, 'image');
+  assert.equal(classifyIntent('ما هي آخر أخبار الذكاء الاصطناعي في 2027؟').autoWebSearch, true);
+
+  // B) /api/offline-pack returns curated knowledge pack for offline PWA
+  const envBase = { GATEWAY_KEY: MASTER_KEY, ENCRYPTION_KEY: ENC_KEY };
+  const packRes = await worker.fetch(makeReq('/api/offline-pack', { bearer: null }), envBase, {});
+  assert.equal(packRes.status, 200);
+  const pack = await packRes.json();
+  assert.equal(pack.version, '4.0.0');
+  assert.ok(Array.isArray(pack.entries) && pack.entries.length >= 8);
+
+  // C) Autonomous [[TOOL:IMAGE|prompt_en=...]] emitted by a text model triggers real image generation + userMemory injection
+  let seenSystemPrompt = '';
+  const env = {
+    GATEWAY_KEY: MASTER_KEY,
+    ENCRYPTION_KEY: ENC_KEY,
+    AI: {
+      async run(model, input) {
+        if (model.includes('flux-1-schnell') || model.includes('leonardo')) {
+          return { image: pngB64 };
+        }
+        const sys = (input?.messages || []).find((m) => m.role === 'system');
+        if (sys && !seenSystemPrompt) seenSystemPrompt = sys.content;
+        return {
+          choices: [
+            {
+              message: {
+                role: 'assistant',
+                content: 'إليك الخارطة الجغرافية المطلوبة.\n[[TOOL:IMAGE|prompt_en=Detailed emerald and gold geographic map of Iraq]]',
+              },
+            },
+          ],
+        };
+      },
+    },
+  };
+
+  const toolRes = await worker.fetch(
+    makeReq('/api/chat', {
+      method: 'POST',
+      body: {
+        message: 'أشرح لي جغرافية بلاد الرافدين مع توضيح بصري',
+        userMemory: ['اجعل الشرح موجزاً ومنظماً بالعربية الفصحى'],
+      },
+    }),
+    env,
+    {}
+  );
+  assert.equal(toolRes.status, 200);
+  const toolData = await toolRes.json();
+  assert.ok(seenSystemPrompt.includes('اجعل الشرح موجزاً ومنظماً بالعربية الفصحى'), 'Self-learning userMemory must be injected');
+  assert.equal(toolData.assistantMessage.mediaType, 'image', '[[TOOL:IMAGE]] directive must auto-generate and attach a real image');
+  assert.ok(toolData.assistantMessage.mediaMeta?.imageUrl?.startsWith('data:image/png;base64,'));
+  assert.equal(toolData.assistantMessage.content.includes('[[TOOL:IMAGE'), false, 'Tool directive tag must be stripped from visible text');
+});
+
 
