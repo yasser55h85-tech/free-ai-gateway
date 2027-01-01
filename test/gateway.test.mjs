@@ -550,7 +550,80 @@ test('8. Gemma system folding, Vision flattening, File attachment, Classifier, W
   assert.equal(locked.status, 429);
 });
 
-test('9. v3.0 Pro Image Studio (FLUX steps fix + Leonardo fallback), Cloudflare Vision preservation, and Dual-Model Arena', async () => {
+test('9. Pre-Launch Security 27: HSTS, HTTPS redirect, strict Studio CORS, CSRF guard, magic bytes & cookie safety', async () => {
+  const env = { GATEWAY_KEY: MASTER_KEY, ENCRYPTION_KEY: ENC_KEY };
+
+  // HSTS on HTTPS responses
+  const htmlRes = await worker.fetch(makeReq('/', { bearer: null }), env, {});
+  assert.match(htmlRes.headers.get('Strict-Transport-Security') || '', /max-age=31536000/);
+
+  // Plaintext HTTP on non-localhost redirects to HTTPS (308)
+  const httpRes = await worker.fetch(new Request('http://gateway.example.workers.dev/api/health'), env, {});
+  assert.equal(httpRes.status, 308);
+  assert.equal(httpRes.headers.get('Location'), 'https://gateway.example.workers.dev/api/health');
+
+  // Strict Studio CORS: untrusted Origin must not receive Access-Control-Allow-Origin
+  const evilCorsRes = await worker.fetch(
+    makeReq('/api/health', { bearer: null, headers: { Origin: 'https://evil.example' } }),
+    env,
+    {}
+  );
+  assert.equal(evilCorsRes.headers.get('Access-Control-Allow-Origin'), null);
+
+  // Trusted same-origin receives matching CORS header with credentials
+  const okCorsRes = await worker.fetch(
+    makeReq('/api/health', { bearer: null, headers: { Origin: 'https://gateway.example.workers.dev' } }),
+    env,
+    {}
+  );
+  assert.equal(okCorsRes.headers.get('Access-Control-Allow-Origin'), 'https://gateway.example.workers.dev');
+  assert.equal(okCorsRes.headers.get('Access-Control-Allow-Credentials'), 'true');
+
+  // Cross-site POST to /api/* blocked by CSRF Origin check (403)
+  const csrfBlocked = await worker.fetch(
+    makeReq('/api/projects', {
+      method: 'POST',
+      headers: { Origin: 'https://evil.example' },
+      body: { title: 'Cross-site attempt' },
+    }),
+    env,
+    {}
+  );
+  assert.equal(csrfBlocked.status, 403);
+
+  // Malformed percent-encoded cookie does not crash request handler
+  const badCookieRes = await worker.fetch(
+    makeReq('/api/status', { bearer: null, cookie: 'fag_session=%E0%A4%A' }),
+    env,
+    {}
+  );
+  assert.equal(badCookieRes.status, 401);
+
+  // Spoofed PNG header with non-PNG payload rejected by magic-byte check
+  const fakePng = 'data:image/png;base64,' + Buffer.from('<svg onload=alert(1)>').toString('base64');
+  const spoofRes = await worker.fetch(
+    makeReq('/api/chat', {
+      method: 'POST',
+      body: { message: 'analyze', imageDataUrl: fakePng },
+    }),
+    env,
+    {}
+  );
+  assert.equal(spoofRes.status, 400);
+
+  // Primary owner-admin cannot be suspended or demoted
+  const demoteRes = await worker.fetch(
+    makeReq('/api/admin/users/owner-admin', {
+      method: 'PATCH',
+      body: { status: 'suspended' },
+    }),
+    env,
+    {}
+  );
+  assert.equal(demoteRes.status, 400);
+});
+
+test('10. v3.0 Pro Image Studio (FLUX steps fix + Leonardo fallback), Cloudflare Vision preservation, and Dual-Model Arena', async () => {
   const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4, 5, 6, 7, 8]);
   const pngB64 = Buffer.from(pngBytes).toString('base64');
 
@@ -667,4 +740,3 @@ test('9. v3.0 Pro Image Studio (FLUX steps fix + Leonardo fallback), Cloudflare 
   assert.equal(arenaData.left.model, 'cf-gemma-4-26b');
   assert.equal(arenaData.right.model, 'cf-qwen-3.8-27b');
 });
-

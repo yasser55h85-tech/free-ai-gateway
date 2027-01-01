@@ -2744,11 +2744,30 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
         a.download = (state.currentArtifact.title || 'artifact').replace(/[^\\w\\u0600-\\u06FF-]+/g, '-') + '.html';
         a.click(); setTimeout(() => URL.revokeObjectURL(url), 3000);
       });
+      function sanitizePrintableHtml(rawHtml) {
+        try {
+          const parser = new DOMParser();
+          const doc = parser.parseFromString(String(rawHtml || ''), 'text/html');
+          doc.querySelectorAll('script, iframe, object, embed, form, base, meta[http-equiv="refresh"]').forEach((el) => el.remove());
+          doc.querySelectorAll('*').forEach((el) => {
+            for (const attr of [...el.attributes]) {
+              const name = attr.name.toLowerCase();
+              const val = String(attr.value || '').trim().toLowerCase();
+              if (name.startsWith('on') || ((name === 'href' || name === 'src' || name === 'xlink:href') && /^(javascript|vbscript|data:text\\/html):/.test(val))) {
+                el.removeAttribute(attr.name);
+              }
+            }
+          });
+          return '<!DOCTYPE html>' + doc.documentElement.outerHTML;
+        } catch {
+          return String(rawHtml || '').replace(/<script\\b[\\s\\S]*?<\\/script>/gi, '');
+        }
+      }
       $('exportPdfBtn').addEventListener('click', () => {
         if (!state.currentArtifact) return;
-        const safeHtml = String(state.currentArtifact.code || '').replace(/<script\\b[\\s\\S]*?<\\/script>/gi, '');
-        const printCss = '<style>@page{size:A4;margin:12mm;}body{-webkit-print-color-adjust:exact;print-color-adjust:exact;}</style>';
-        const finalHtml = /<\\/head>/i.test(safeHtml) ? safeHtml.replace(/<\\/head>/i, printCss + '</head>') : printCss + safeHtml;
+        const safeHtml = sanitizePrintableHtml(state.currentArtifact.code);
+        const printHead = '<meta http-equiv="Content-Security-Policy" content="default-src \\'none\\'; style-src \\'unsafe-inline\\' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; img-src data: blob: https:;"><style>@page{size:A4;margin:12mm;}body{-webkit-print-color-adjust:exact;print-color-adjust:exact;}</style>';
+        const finalHtml = /<\\/head>/i.test(safeHtml) ? safeHtml.replace(/<\\/head>/i, printHead + '</head>') : printHead + safeHtml;
         const win = window.open('', '_blank', 'width=900,height=1100');
         if (!win) { alert('يرجى السماح بالنوافذ المنبثقة.'); return; }
         win.document.open(); win.document.write(finalHtml); win.document.close(); win.focus();
@@ -2980,7 +2999,7 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
         html = html.replace(/^---+$|^\\*\\*\\*+$/gm, '<hr>');
         html = html.replace(/^### (.+)$/gm, '<h3>$1</h3>').replace(/^## (.+)$/gm, '<h2>$1</h2>').replace(/^# (.+)$/gm, '<h1>$1</h1>');
         html = html.replace(/^&gt; (.+)$/gm, '<blockquote>$1</blockquote>');
-        html = html.replace(/\\[([^\\]]+)\\]\\((https?:\\/\\/[^\\s)]+)\\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+        html = html.replace(/\\[([^\\]]+)\\]\\((https?:\\/\\/[^\\s)"']+)\\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
         html = html.replace(/\`([^\`\\n]+)\`/g, '<code>$1</code>').replace(/\\*\\*([^\\*]+)\\*\\*/g, '<strong>$1</strong>').replace(/\\*([^\\*\\n]+)\\*/g, '<em>$1</em>');
         html = html.replace(/(?:^\\d+\\. .+\\n?)+/gm, (b) => '<ol>' + b.trim().split('\\n').map((l) => '<li>' + l.replace(/^\\d+\\. /, '') + '</li>').join('') + '</ol>');
         html = html.replace(/(?:^[-*] .+\\n?)+/gm, (b) => '<ul>' + b.trim().split('\\n').map((l) => '<li>' + l.replace(/^[-*] /, '') + '</li>').join('') + '</ul>');

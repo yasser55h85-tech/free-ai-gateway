@@ -1,5 +1,16 @@
 node_modules/
 .wrangler/
 .dev.vars
+.env
+.env.*
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.bak
+*.sql.gz
+*.pem
+*.key
 .DS_Store
 *.log

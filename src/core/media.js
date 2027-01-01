@@ -7,7 +7,7 @@
  * Automatically falls back to inline Base64 Data URIs if R2 is not bound yet.
  */
 
-import { CORS_HEADERS, SECURITY_HEADERS } from './security.js';
+import { CORS_HEADERS, buildSecurityHeaders } from './security.js';
 import { uint8ArrayToBase64 } from './wav.js';
 
 export function createMediaStore(env) {
@@ -73,7 +73,7 @@ export function createMediaStore(env) {
       let status = 200;
       const headers = new Headers({
         ...CORS_HEADERS,
-        ...SECURITY_HEADERS,
+        ...buildSecurityHeaders(request),
         'Accept-Ranges': 'bytes',
         'Cache-Control': 'public, max-age=86400',
       });

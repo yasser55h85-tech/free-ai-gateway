@@ -911,6 +911,7 @@ __name(verifyMediaSignature, "verifyMediaSignature");
 
 // src/core/security.js
 var SESSION_COOKIE_NAME = "fag_session";
+var EPHEMERAL_FALLBACK_SECRET = randomToken(32, "ephem_");
 var SECURITY_HEADERS = {
   "X-Content-Type-Options": "nosniff",
   "X-Frame-Options": "DENY",
@@ -918,6 +919,14 @@ var SECURITY_HEADERS = {
   "Permissions-Policy": "camera=(), geolocation=(), payment=()",
   "X-Author": "Yasser Abbas Haroon"
 };
+function buildSecurityHeaders(request) {
+  const isHttps = request ? new URL(request.url).protocol === "https:" : false;
+  return isHttps ? {
+    ...SECURITY_HEADERS,
+    "Strict-Transport-Security": "max-age=31536000; includeSubDomains"
+  } : { ...SECURITY_HEADERS };
+}
+__name(buildSecurityHeaders, "buildSecurityHeaders");
 function buildHtmlCsp(enableTurnstile = false) {
   const ts = enableTurnstile ? " https://challenges.cloudflare.com" : "";
   return [
@@ -936,29 +945,67 @@ function buildHtmlCsp(enableTurnstile = false) {
 }
 __name(buildHtmlCsp, "buildHtmlCsp");
 var HTML_CSP_HEADER = buildHtmlCsp(false);
+function parseAllowedOrigins(env) {
+  return String(env?.ALLOWED_ORIGINS || "").split(",").map((s) => s.trim()).filter(Boolean);
+}
+__name(parseAllowedOrigins, "parseAllowedOrigins");
 function buildCorsHeaders(request, env, isOpenAiApi = false) {
   const origin = request.headers.get("Origin");
   const reqOrigin = new URL(request.url).origin;
-  const allowList = String(env?.ALLOWED_ORIGINS || "").split(",").map((s) => s.trim()).filter(Boolean);
-  let allowOrigin = "*";
-  let allowCredentials = false;
-  if (!isOpenAiApi && origin) {
-    if (origin === reqOrigin || allowList.includes(origin) || allowList.includes("*")) {
-      allowOrigin = origin;
-      allowCredentials = true;
-    } else if (allowList.length > 0) {
-      allowOrigin = allowList[0];
-    }
-  }
-  return {
-    "Access-Control-Allow-Origin": allowOrigin,
-    ...allowCredentials ? { "Access-Control-Allow-Credentials": "true", Vary: "Origin" } : {},
+  const allowList = parseAllowedOrigins(env);
+  const base = {
     "Access-Control-Allow-Methods": "GET, POST, PATCH, PUT, DELETE, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Gateway-Key, X-Requested-With",
     "Access-Control-Max-Age": "86400"
   };
+  if (isOpenAiApi) {
+    return {
+      "Access-Control-Allow-Origin": "*",
+      ...base
+    };
+  }
+  if (!origin) {
+    return {
+      "Access-Control-Allow-Origin": reqOrigin,
+      Vary: "Origin",
+      ...base
+    };
+  }
+  if (origin === reqOrigin || allowList.includes(origin)) {
+    return {
+      "Access-Control-Allow-Origin": origin,
+      "Access-Control-Allow-Credentials": "true",
+      Vary: "Origin",
+      ...base
+    };
+  }
+  return {
+    Vary: "Origin",
+    ...base
+  };
 }
 __name(buildCorsHeaders, "buildCorsHeaders");
+function verifyCsrfOrigin(request, env) {
+  const method = request.method.toUpperCase();
+  if (method === "GET" || method === "HEAD" || method === "OPTIONS") {
+    return { ok: true };
+  }
+  const reqOrigin = new URL(request.url).origin;
+  const allowList = parseAllowedOrigins(env);
+  const origin = request.headers.get("Origin");
+  if (origin) {
+    if (origin === reqOrigin || allowList.includes(origin)) {
+      return { ok: true };
+    }
+    return { ok: false, error: "Cross-site request blocked by CSRF origin policy." };
+  }
+  const fetchSite = (request.headers.get("Sec-Fetch-Site") || "").toLowerCase();
+  if (fetchSite === "cross-site") {
+    return { ok: false, error: "Cross-site request blocked by Fetch Metadata policy." };
+  }
+  return { ok: true };
+}
+__name(verifyCsrfOrigin, "verifyCsrfOrigin");
 var CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, PATCH, PUT, DELETE, OPTIONS",
@@ -991,7 +1038,11 @@ function parseCookies(request) {
     if (idx > 0) {
       const k = part.slice(0, idx).trim();
       const v = part.slice(idx + 1).trim();
-      map[k] = decodeURIComponent(v);
+      try {
+        map[k] = decodeURIComponent(v);
+      } catch {
+        map[k] = v;
+      }
     }
   }
   return map;
@@ -1076,6 +1127,20 @@ async function authenticateRequest(request, env, db) {
   return { ok: false, status: 401, error: "Authentication required." };
 }
 __name(authenticateRequest, "authenticateRequest");
+function hasValidImageMagicBytes(bytes, mime) {
+  if (!(bytes instanceof Uint8Array) || bytes.length < 12) return false;
+  if (mime === "image/png") {
+    return bytes[0] === 137 && bytes[1] === 80 && bytes[2] === 78 && bytes[3] === 71;
+  }
+  if (mime === "image/jpeg") {
+    return bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255;
+  }
+  if (mime === "image/webp") {
+    return bytes[0] === 82 && bytes[1] === 73 && bytes[2] === 70 && bytes[3] === 70 && bytes[8] === 87 && bytes[9] === 69 && bytes[10] === 66 && bytes[11] === 80;
+  }
+  return false;
+}
+__name(hasValidImageMagicBytes, "hasValidImageMagicBytes");
 function validateVisionDataUrl(dataUrl) {
   if (typeof dataUrl !== "string") return { ok: false, error: "Invalid image data." };
   const match = dataUrl.match(/^data:(image\/(?:jpeg|jpg|png|webp));base64,([A-Za-z0-9+/=\s]+)$/i);
@@ -1087,6 +1152,14 @@ function validateVisionDataUrl(dataUrl) {
   const approxBytes = Math.floor(base64Body.length * 3 / 4);
   if (approxBytes > 2.5 * 1024 * 1024) {
     return { ok: false, error: "Image size exceeds 2.5 MB limit." };
+  }
+  try {
+    const headerSlice = base64ToUint8Array(base64Body.slice(0, 32));
+    if (!hasValidImageMagicBytes(headerSlice, mime)) {
+      return { ok: false, error: "Image content does not match declared JPEG/PNG/WebP format." };
+    }
+  } catch {
+    return { ok: false, error: "Malformed base64 image payload." };
   }
   const ext = mime === "image/png" ? "png" : mime === "image/webp" ? "webp" : "jpg";
   return { ok: true, mime, ext, base64Body };
@@ -1136,7 +1209,8 @@ function sanitizeErrorMessage(message, env = {}) {
 }
 __name(sanitizeErrorMessage, "sanitizeErrorMessage");
 function getMasterSigningSecret(env) {
-  return String(env?.ENCRYPTION_KEY || env?.GATEWAY_KEY || "dev-fallback-signing-secret").trim();
+  const configured = String(env?.ENCRYPTION_KEY || env?.GATEWAY_KEY || "").trim();
+  return configured || EPHEMERAL_FALLBACK_SECRET;
 }
 __name(getMasterSigningSecret, "getMasterSigningSecret");
 function jsonResponse(data, status = 200, extraHeaders = {}) {
@@ -1144,7 +1218,6 @@ function jsonResponse(data, status = 200, extraHeaders = {}) {
     status,
     headers: {
       "Content-Type": "application/json; charset=utf-8",
-      ...CORS_HEADERS,
       ...SECURITY_HEADERS,
       ...extraHeaders
     }
@@ -2330,7 +2403,7 @@ function createMediaStore(env) {
       let status = 200;
       const headers = new Headers({
         ...CORS_HEADERS,
-        ...SECURITY_HEADERS,
+        ...buildSecurityHeaders(request),
         "Accept-Ranges": "bytes",
         "Cache-Control": "public, max-age=86400"
       });
@@ -6607,11 +6680,30 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
         a.download = (state.currentArtifact.title || 'artifact').replace(/[^\\w\\u0600-\\u06FF-]+/g, '-') + '.html';
         a.click(); setTimeout(() => URL.revokeObjectURL(url), 3000);
       });
+      function sanitizePrintableHtml(rawHtml) {
+        try {
+          const parser = new DOMParser();
+          const doc = parser.parseFromString(String(rawHtml || ''), 'text/html');
+          doc.querySelectorAll('script, iframe, object, embed, form, base, meta[http-equiv="refresh"]').forEach((el) => el.remove());
+          doc.querySelectorAll('*').forEach((el) => {
+            for (const attr of [...el.attributes]) {
+              const name = attr.name.toLowerCase();
+              const val = String(attr.value || '').trim().toLowerCase();
+              if (name.startsWith('on') || ((name === 'href' || name === 'src' || name === 'xlink:href') && /^(javascript|vbscript|data:text\\/html):/.test(val))) {
+                el.removeAttribute(attr.name);
+              }
+            }
+          });
+          return '<!DOCTYPE html>' + doc.documentElement.outerHTML;
+        } catch {
+          return String(rawHtml || '').replace(/<script\\b[\\s\\S]*?<\\/script>/gi, '');
+        }
+      }
       $('exportPdfBtn').addEventListener('click', () => {
         if (!state.currentArtifact) return;
-        const safeHtml = String(state.currentArtifact.code || '').replace(/<script\\b[\\s\\S]*?<\\/script>/gi, '');
-        const printCss = '<style>@page{size:A4;margin:12mm;}body{-webkit-print-color-adjust:exact;print-color-adjust:exact;}</style>';
-        const finalHtml = /<\\/head>/i.test(safeHtml) ? safeHtml.replace(/<\\/head>/i, printCss + '</head>') : printCss + safeHtml;
+        const safeHtml = sanitizePrintableHtml(state.currentArtifact.code);
+        const printHead = '<meta http-equiv="Content-Security-Policy" content="default-src \\'none\\'; style-src \\'unsafe-inline\\' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; img-src data: blob: https:;"><style>@page{size:A4;margin:12mm;}body{-webkit-print-color-adjust:exact;print-color-adjust:exact;}</style>';
+        const finalHtml = /<\\/head>/i.test(safeHtml) ? safeHtml.replace(/<\\/head>/i, printHead + '</head>') : printHead + safeHtml;
         const win = window.open('', '_blank', 'width=900,height=1100');
         if (!win) { alert('يرجى السماح بالنوافذ المنبثقة.'); return; }
         win.document.open(); win.document.write(finalHtml); win.document.close(); win.focus();
@@ -6843,7 +6935,7 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
         html = html.replace(/^---+$|^\\*\\*\\*+$/gm, '<hr>');
         html = html.replace(/^### (.+)$/gm, '<h3>$1</h3>').replace(/^## (.+)$/gm, '<h2>$1</h2>').replace(/^# (.+)$/gm, '<h1>$1</h1>');
         html = html.replace(/^&gt; (.+)$/gm, '<blockquote>$1</blockquote>');
-        html = html.replace(/\\[([^\\]]+)\\]\\((https?:\\/\\/[^\\s)]+)\\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+        html = html.replace(/\\[([^\\]]+)\\]\\((https?:\\/\\/[^\\s)"']+)\\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
         html = html.replace(/\`([^\`\\n]+)\`/g, '<code>$1</code>').replace(/\\*\\*([^\\*]+)\\*\\*/g, '<strong>$1</strong>').replace(/\\*([^\\*\\n]+)\\*/g, '<em>$1</em>');
         html = html.replace(/(?:^\\d+\\. .+\\n?)+/gm, (b) => '<ol>' + b.trim().split('\\n').map((l) => '<li>' + l.replace(/^\\d+\\. /, '') + '</li>').join('') + '</ol>');
         html = html.replace(/(?:^[-*] .+\\n?)+/gm, (b) => '<ul>' + b.trim().split('\\n').map((l) => '<li>' + l.replace(/^[-*] /, '') + '</li>').join('') + '</ul>');
@@ -6871,8 +6963,21 @@ async function handleRequest(request, env, ctx) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, "") || "/";
   const method = request.method.toUpperCase();
+  const isLocalHost = url.hostname === "localhost" || url.hostname === "127.0.0.1" || url.hostname === "[::1]";
+  if (url.protocol === "http:" && !isLocalHost && env?.ENFORCE_HTTPS !== "false") {
+    const httpsUrl = new URL(request.url);
+    httpsUrl.protocol = "https:";
+    return new Response(null, {
+      status: 308,
+      headers: {
+        Location: httpsUrl.toString(),
+        ...SECURITY_HEADERS
+      }
+    });
+  }
   const isOpenAiApi = path.startsWith("/v1/");
-  const corsHeaders = buildCorsHeaders(request, env, isOpenAiApi);
+  const secHeaders = buildSecurityHeaders(request);
+  const corsHeaders = { ...secHeaders, ...buildCorsHeaders(request, env, isOpenAiApi) };
   if (method === "OPTIONS") {
     return new Response(null, { status: 204, headers: corsHeaders });
   }
@@ -6890,7 +6995,7 @@ async function handleRequest(request, env, ctx) {
       headers: {
         "Content-Type": "image/png",
         "Cache-Control": "public, max-age=604800",
-        ...SECURITY_HEADERS
+        ...secHeaders
       }
     });
   }
@@ -7018,7 +7123,7 @@ self.addEventListener('fetch', (e) => {
           "Content-Type": "text/html; charset=utf-8",
           "Content-Security-Policy": buildHtmlCsp(Boolean(tsSiteKey)),
           "Cache-Control": "no-store",
-          ...SECURITY_HEADERS
+          ...secHeaders
         }
       }
     );
@@ -7071,6 +7176,17 @@ self.addEventListener('fetch', (e) => {
     return media.serve(rawKey, request);
   }
   await db.init();
+  if (path.startsWith("/api/") && !["GET", "HEAD", "OPTIONS"].includes(method)) {
+    const csrfCheck = verifyCsrfOrigin(request, env);
+    if (!csrfCheck.ok) {
+      await db.logRequest({
+        endpoint: path,
+        taskType: "security_csrf_blocked",
+        status: 403
+      });
+      return errorResponse(csrfCheck.error, 403, "csrf_error", corsHeaders);
+    }
+  }
   const clientIp = getClientIp(request);
   if (method === "POST" && path === "/api/auth/register") {
     if (env?.ALLOW_PUBLIC_SIGNUP === "false") {
@@ -7078,6 +7194,7 @@ self.addEventListener('fetch', (e) => {
     }
     const rl = await db.checkDistributedRateLimit(`signup:${clientIp}`, 10, 60 * 60 * 1e3);
     if (!rl.allowed) {
+      await db.logRequest({ endpoint: path, taskType: "security_signup_ratelimit", status: 429 });
       return errorResponse("تم تجاوز حد محاولات التسجيل. حاول لاحقاً.", 429, "rate_limit_error", {
         ...corsHeaders,
         "Retry-After": String(rl.retryAfterSec)
@@ -7117,6 +7234,7 @@ self.addEventListener('fetch', (e) => {
   if (method === "POST" && path === "/api/auth/login") {
     const lockout2 = checkAuthLockout(clientIp);
     if (lockout2.locked) {
+      await db.logRequest({ endpoint: path, taskType: "security_auth_lockout", status: 429 });
       return errorResponse(`تم إيقاف المحاولات مؤقتاً لمدة ${lockout2.retryAfterSec} ثانية.`, 429, "rate_limit_error", {
         ...corsHeaders,
         "Retry-After": String(lockout2.retryAfterSec)
@@ -7124,6 +7242,7 @@ self.addEventListener('fetch', (e) => {
     }
     const distRl = await db.checkDistributedRateLimit(`login:${clientIp}`, 25, 15 * 60 * 1e3);
     if (!distRl.allowed) {
+      await db.logRequest({ endpoint: path, taskType: "security_auth_ratelimit", status: 429 });
       return errorResponse("تم تجاوز عدد محاولات تسجيل الدخول. حاول بعد قليل.", 429, "rate_limit_error", {
         ...corsHeaders,
         "Retry-After": String(distRl.retryAfterSec)
@@ -7145,6 +7264,7 @@ self.addEventListener('fetch', (e) => {
       const userRow = await db.findUserByEmail(body.email);
       if (userRow && await verifyPassword(body.password, userRow.password_hash)) {
         if (userRow.status !== "active") {
+          await db.logRequest({ userId: userRow.id, endpoint: path, taskType: "security_suspended_login", status: 403 });
           return errorResponse("هذا الحساب معلّق من قبل الإدارة.", 403, "account_suspended", corsHeaders);
         }
         authedUser = await db.findUserById(userRow.id);
@@ -7152,6 +7272,7 @@ self.addEventListener('fetch', (e) => {
     }
     if (!authedUser) {
       recordAuthFailure(clientIp);
+      await db.logRequest({ endpoint: path, taskType: "security_auth_failure", status: 401 });
       return errorResponse("بيانات الدخول غير صحيحة.", 401, "authentication_error", corsHeaders);
     }
     clearAuthFailures(clientIp);
@@ -7182,6 +7303,7 @@ self.addEventListener('fetch', (e) => {
   }
   const lockout = checkAuthLockout(clientIp);
   if (lockout.locked) {
+    await db.logRequest({ endpoint: path, taskType: "security_auth_lockout", status: 429 });
     return errorResponse(`Too many failed attempts. Retry after ${lockout.retryAfterSec}s.`, 429, "rate_limit_error", {
       ...corsHeaders,
       "Retry-After": String(lockout.retryAfterSec)
@@ -7189,7 +7311,10 @@ self.addEventListener('fetch', (e) => {
   }
   const auth = await authenticateRequest(request, env, db);
   if (!auth.ok) {
-    if (auth.status === 401) recordAuthFailure(clientIp);
+    if (auth.status === 401) {
+      recordAuthFailure(clientIp);
+      await db.logRequest({ endpoint: path, taskType: "security_auth_failure", status: 401 });
+    }
     return errorResponse(auth.error, auth.status, "authentication_error", corsHeaders);
   }
   clearAuthFailures(clientIp);
@@ -7254,6 +7379,7 @@ self.addEventListener('fetch', (e) => {
     }
     if (path.startsWith("/api/admin/")) {
       if (currentUser.role !== "admin") {
+        await db.logRequest({ userId: currentUser.id, endpoint: path, taskType: "security_admin_denied", status: 403 });
         return errorResponse("Admin privileges required.", 403, "forbidden", corsHeaders);
       }
       if (method === "GET" && path === "/api/admin/overview") {
@@ -7272,8 +7398,11 @@ self.addEventListener('fetch', (e) => {
       const adminUserMatch = path.match(/^\/api\/admin\/users\/([^/]+)$/);
       if (method === "PATCH" && adminUserMatch) {
         const targetId = decodeURIComponent(adminUserMatch[1]);
-        const body = await parseJsonBody(request);
-        const updated = await db.updateUserAdmin(targetId, body || {});
+        const body = await parseJsonBody(request) || {};
+        if (targetId === "owner-admin" && (body.status === "suspended" || body.role && body.role !== "admin")) {
+          return errorResponse("Cannot suspend or demote the primary owner account.", 400, "invalid_request_error", corsHeaders);
+        }
+        const updated = await db.updateUserAdmin(targetId, body);
         if (!updated) return errorResponse("User not found.", 404, "not_found", corsHeaders);
         return jsonResponse({ user: updated }, 200, corsHeaders);
       }
