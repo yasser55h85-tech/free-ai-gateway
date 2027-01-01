@@ -189,7 +189,11 @@ export function parseCookies(request) {
   return map;
 }
 
-export function buildSessionCookie(token, request, maxAgeSec = 60 * 60 * 24 * 30) {
+// Modern browsers cap cookie Max-Age at 400 days (34,560,000s); combined with rolling renewal on /api/auth/me,
+// login stays active indefinitely until explicit user logout.
+export const PERSISTENT_COOKIE_MAX_AGE_SEC = 60 * 60 * 24 * 400;
+
+export function buildSessionCookie(token, request, maxAgeSec = PERSISTENT_COOKIE_MAX_AGE_SEC) {
   const isHttps = new URL(request.url).protocol === 'https:';
   const parts = [
     `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`,
@@ -269,23 +273,29 @@ export async function authenticateRequest(request, env, db) {
       if (dbUser.status !== 'active') {
         return { ok: false, status: 403, error: 'Account is suspended. Contact administrator.' };
       }
-      return { ok: true, user: dbUser, authType: 'session' };
+      let isPersistentSession = true;
+      if (sessionToken.startsWith('fag_s1.')) {
+        const v = await verifySessionToken(sessionToken, getMasterSigningSecret(env));
+        if (v.ok && v.claims && v.claims.p === 0) isPersistentSession = false;
+      }
+      return { ok: true, user: dbUser, authType: 'session', sessionToken, persistentSession: isPersistentSession };
     }
 
     // 2) Cross-isolate stateless HMAC-SHA256 verification when D1 is not bound
     if (!db.isPersistent && sessionToken.startsWith('fag_s1.')) {
       const verified = await verifySessionToken(sessionToken, getMasterSigningSecret(env));
       if (verified.ok && verified.claims) {
+        const isPersistentSession = verified.claims.p !== 0;
         const existing = await db.findUserById(verified.claims.uid);
         if (existing) {
           if (existing.status !== 'active') {
             return { ok: false, status: 403, error: 'Account is suspended. Contact administrator.' };
           }
-          return { ok: true, user: existing, authType: 'session' };
+          return { ok: true, user: existing, authType: 'session', sessionToken, persistentSession: isPersistentSession };
         }
         const hydrated = await db.hydrateSessionUser(verified.claims);
         if (hydrated) {
-          return { ok: true, user: hydrated, authType: 'session' };
+          return { ok: true, user: hydrated, authType: 'session', sessionToken, persistentSession: isPersistentSession };
         }
       }
     }

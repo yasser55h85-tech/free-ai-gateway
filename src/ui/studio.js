@@ -902,7 +902,209 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
     }
     .persona-bar::-webkit-scrollbar { display: none; }
 
+    /* v5.0 Interactive Sci-Fi 3D Neural Command Deck */
+    .scifi-deck {
+      width: 100%;
+      max-width: 920px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+      padding: 8px 0 18px;
+      perspective: 1100px;
+    }
+    .holo-stage {
+      position: relative;
+      width: 100%;
+      max-width: 560px;
+      height: 220px;
+      border-radius: 22px;
+      background:
+        radial-gradient(circle at 50% 45%, rgba(16, 185, 129, 0.22), rgba(6, 182, 212, 0.08) 46%, transparent 74%),
+        linear-gradient(180deg, var(--bg-surface) 0%, var(--bg-input) 100%);
+      border: 1px solid var(--border-strong);
+      box-shadow: 0 20px 50px -24px rgba(16, 185, 129, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      cursor: grab;
+      touch-action: pan-y;
+    }
+    .holo-stage:active { cursor: grabbing; }
+    .holo-stage canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .holo-hud-top {
+      position: absolute;
+      top: 10px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--accent-hover);
+      letter-spacing: 0.06em;
+      pointer-events: none;
+    }
+    .holo-hud-bottom {
+      position: absolute;
+      bottom: 10px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      color: var(--text-secondary);
+      pointer-events: none;
+    }
+    .holo-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(7, 16, 14, 0.72);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      color: var(--accent-hover);
+      font-weight: 700;
+      font-size: 10.5px;
+      backdrop-filter: blur(8px);
+    }
+    [data-theme="light"] .holo-pill {
+      background: rgba(255, 255, 255, 0.85);
+      color: var(--accent);
+    }
+    .deck-heading {
+      text-align: center;
+      max-width: 680px;
+    }
+    .deck-heading h2 {
+      font-size: 22px;
+      font-weight: 800;
+      margin-bottom: 6px;
+      letter-spacing: -0.01em;
+    }
+    .deck-heading p {
+      font-size: 13.5px;
+      color: var(--text-secondary);
+      line-height: 1.65;
+    }
+    .deck-grid-3d {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      transform-style: preserve-3d;
+    }
+    .deck-btn-3d {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 6px;
+      min-height: 92px;
+      padding: 13px 13px;
+      border-radius: 15px;
+      text-align: right;
+      background: linear-gradient(155deg, var(--bg-surface) 0%, var(--bg-elevated) 100%);
+      border: 1px solid var(--border-subtle);
+      box-shadow: 0 10px 22px -14px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s, box-shadow 0.22s;
+      transform: translateZ(0);
+    }
+    .deck-btn-3d:hover {
+      transform: translateY(-4px) rotateX(4deg) rotateY(-2deg);
+      border-color: var(--accent);
+      box-shadow: 0 16px 30px -14px rgba(16, 185, 129, 0.42);
+    }
+    .deck-btn-3d:active { transform: translateY(-1px) scale(0.985); }
+    .deck-btn-head {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .deck-icon-wrap {
+      width: 32px;
+      height: 32px;
+      border-radius: 9px;
+      background: var(--accent-soft);
+      color: var(--accent-hover);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .deck-btn-badge {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--bg-input);
+      color: var(--text-muted);
+      border: 1px solid var(--border-subtle);
+    }
+    .deck-btn-title {
+      font-size: 13.5px;
+      font-weight: 800;
+      color: var(--text-primary);
+    }
+    .deck-btn-desc {
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      line-height: 1.45;
+    }
+    .skills-cat-title {
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--accent-hover);
+      margin: 8px 0 6px;
+      padding-bottom: 4px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+    .skills-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .skill-item-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 4px;
+      padding: 10px 12px;
+      border-radius: 11px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      text-align: right;
+      transition: border-color 0.16s, transform 0.14s;
+    }
+    .skill-item-btn:hover { border-color: var(--accent); transform: translateY(-2px); }
+    .skill-cmd-tag {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 800;
+      color: var(--accent-hover);
+    }
+
     @media (max-width: 960px) {
+      .holo-stage { height: 158px; border-radius: 18px; }
+      .deck-heading h2 { font-size: 17.5px; }
+      .deck-heading p { font-size: 12px; }
+      .deck-grid-3d { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+      .deck-btn-3d { min-height: 82px; padding: 10px; border-radius: 13px; }
+      .deck-btn-title { font-size: 12.5px; }
+      .deck-btn-desc { font-size: 11px; }
+      .skills-grid { grid-template-columns: 1fr; }
       .sidebar { position: fixed; top: 0; right: 0; bottom: 0; transform: translateX(100%); }
       .sidebar.open { transform: translateX(0); }
       .sidebar-scrim.open { display: block; }
@@ -950,7 +1152,7 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
     <div class="login-card">
       <div class="brand-mark">{I}</div>
       <h1>Free AI Gateway</h1>
-      <p class="lead">الوكيل الذكي المستقل · v4.0 · Vision · FLUX HD · بحث حي · أوفلاين</p>
+      <p class="lead">مركز القيادة ثلاثي الأبعاد · v5.0 · 14 مهارة · FLUX HD · مخططات · أوفلاين</p>
 
       <div class="auth-tabs" id="authTabs">
         <button type="button" class="auth-tab active" data-auth-tab="login">دخول حساب</button>
@@ -1008,14 +1210,14 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
               </button>
             </div>
-            <div class="auth-hint">يُحفظ بريدك وتبقى جلستك فعّالة 30 يوماً بتسجيل دخول مرة واحدة عبر Cookie مشفّرة.</div>
+            <div class="auth-hint">تبقى جلستك فعّالة بشكل دائم مع تجديد تلقائي عند كل زيارة ولا تنتهي إلا عند ضغط «خروج».</div>
           </div>
         </div>
 
         <div class="remember-row">
           <label class="remember-label">
             <input id="rememberLoginCheck" type="checkbox" checked />
-            <span>حفظ البريد والبقاء متصلاً لمدة 30 يوماً (دخول مرة واحدة)</span>
+            <span>حفظ البريد وتسجيل دخول دائم (حتى أطلب تسجيل الخروج)</span>
           </label>
         </div>
 
@@ -1166,6 +1368,10 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
                     <button type="button" class="mode-chip" data-mode="video">فيديو</button>
                   </div>
                   <div class="composer-toggles">
+                    <button type="button" id="openSkillsToolbarBtn" class="toggle-pill" title="مركز الـ 14 مهارة الاحترافية (/SWOT /PLAN /DIAGRAM /SECURITY...)">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                      <span>مهارات 14</span>
+                    </button>
                     <button type="button" id="webSearchToggle" class="toggle-pill" title="بحث حي على الإنترنت مع استشهاد بالمصادر">
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
                       <span>ويب حي</span>
@@ -1449,10 +1655,21 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
   <div id="brainModal" class="modal-backdrop">
     <div class="modal-card" style="max-width:720px;">
       <div class="modal-head">
-        <h3>الذاكرة الذاتية وحزمة العمل أوفلاين (v4.0)</h3>
+        <h3>الذاكرة الذاتية وحزمة العمل أوفلاين (v5.0)</h3>
         <button id="closeBrainModalBtn" class="btn-ghost-sm" type="button">إغلاق</button>
       </div>
       <div id="brainModalBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- 14-SKILL COMMAND MATRIX MODAL -->
+  <div id="skillsModal" class="modal-backdrop">
+    <div class="modal-card" style="max-width:780px;">
+      <div class="modal-head">
+        <h3>مركز المهارات الاحترافية (14 مهارة متخصصة)</h3>
+        <button id="closeSkillsModalBtn" class="btn-ghost-sm" type="button">إغلاق</button>
+      </div>
+      <div id="skillsModalBody" class="modal-body"></div>
     </div>
   </div>
 
@@ -3030,6 +3247,214 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
         syncOfflinePack(true);
       }
 
+      // ---------------- v5.0 14-SKILL COMMAND MATRIX MODAL ----------------
+      let cachedSkillsList = null;
+      async function openSkillsModal() {
+        $('skillsModal').classList.add('open');
+        if (!cachedSkillsList) {
+          $('skillsModalBody').innerHTML = '<div style="text-align:center; padding:24px; color:var(--text-secondary);">جاري تحميل المهارات الـ 14...</div>';
+          try {
+            const res = await fetch('/api/skills', { credentials: 'same-origin' });
+            const data = await res.json();
+            cachedSkillsList = data.skills || [];
+          } catch {
+            cachedSkillsList = [];
+          }
+        }
+        const groups = {};
+        for (const s of cachedSkillsList) {
+          if (!groups[s.category]) groups[s.category] = [];
+          groups[s.category].push(s);
+        }
+        const html = Object.keys(groups).map((cat) =>
+          '<div>' +
+            '<div class="skills-cat-title">' + escapeHtml(cat) + '</div>' +
+            '<div class="skills-grid">' +
+              groups[cat].map((s) =>
+                '<button type="button" class="skill-item-btn" data-run-skill="' + escapeAttr(s.placeholder) + '" data-skill-cmd="' + escapeAttr(s.cmd) + '">' +
+                  '<span class="skill-cmd-tag">' + escapeHtml(s.cmd) + '</span>' +
+                  '<strong style="font-size:13px;">' + escapeHtml(s.title) + '</strong>' +
+                  '<span style="font-size:11.5px; color:var(--text-secondary);">' + escapeHtml(s.placeholder) + '</span>' +
+                '</button>'
+              ).join('') +
+            '</div>' +
+          '</div>'
+        ).join('');
+        $('skillsModalBody').innerHTML =
+          '<p style="font-size:12.5px; color:var(--text-secondary);">اختر أي مهارة لتعبئة الأمر الاحترافي فوراً في مربع الكتابة (أو اكتب الأمر مباشرةً مثل <code>/SWOT</code> أو <code>/DIAGRAM</code> أو <code>/SECURITY</code>).</p>' + html;
+      }
+
+      $('openSkillsToolbarBtn')?.addEventListener('click', openSkillsModal);
+      $('closeSkillsModalBtn')?.addEventListener('click', () => $('skillsModal').classList.remove('open'));
+      $('skillsModalBody')?.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-run-skill]');
+        if (!btn) return;
+        const sample = btn.getAttribute('data-run-skill') || '';
+        $('skillsModal').classList.remove('open');
+        switchWorkspace('chat');
+        promptInput.value = sample;
+        autoResizeTextarea();
+        promptInput.focus();
+      });
+
+      // ---------------- v5.0 INTERACTIVE 3D SCI-FI HOLOGRAPHIC NEURAL CORE ----------------
+      let holoAnimId = null;
+      function mountNeural3DCore() {
+        if (holoAnimId) { cancelAnimationFrame(holoAnimId); holoAnimId = null; }
+        const canvas = $('neural3dCanvas');
+        const stage = $('holoStage');
+        if (!canvas || !stage) return;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+
+        let rotY = 0.4, rotX = 0.25, velY = 0.007, velX = 0.002;
+        let dragging = false, lastX = 0, lastY = 0;
+
+        // Generate 48 Fibonacci-sphere 3D vertices
+        const pts = [];
+        const N = 48;
+        const golden = Math.PI * (3 - Math.sqrt(5));
+        for (let i = 0; i < N; i++) {
+          const y = 1 - (i / (N - 1)) * 2;
+          const r = Math.sqrt(Math.max(0, 1 - y * y));
+          const theta = golden * i;
+          pts.push({ x: Math.cos(theta) * r, y, z: Math.sin(theta) * r });
+        }
+
+        // Precompute nearby geodesic edges
+        const edges = [];
+        for (let i = 0; i < N; i++) {
+          for (let j = i + 1; j < N; j++) {
+            const dx = pts[i].x - pts[j].x, dy = pts[i].y - pts[j].y, dz = pts[i].z - pts[j].z;
+            if (dx * dx + dy * dy + dz * dz < 0.44) edges.push([i, j]);
+          }
+        }
+
+        const onDown = (cx, cy) => { dragging = true; lastX = cx; lastY = cy; };
+        const onMove = (cx, cy) => {
+          if (!dragging) return;
+          const dx = cx - lastX, dy = cy - lastY;
+          lastX = cx; lastY = cy;
+          rotY += dx * 0.011;
+          rotX += dy * 0.011;
+          velY = dx * 0.0018;
+          velX = dy * 0.0018;
+        };
+        const onUp = () => { dragging = false; };
+        stage.onmousedown = (e) => onDown(e.clientX, e.clientY);
+        window.addEventListener('mousemove', (e) => { if (dragging) onMove(e.clientX, e.clientY); });
+        window.addEventListener('mouseup', onUp);
+        stage.ontouchstart = (e) => { if (e.touches[0]) onDown(e.touches[0].clientX, e.touches[0].clientY); };
+        stage.ontouchmove = (e) => { if (dragging && e.touches[0]) onMove(e.touches[0].clientX, e.touches[0].clientY); };
+        stage.ontouchend = onUp;
+
+        let t = 0;
+        const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+        function drawFrame() {
+          if (!document.body.contains(canvas)) { holoAnimId = null; return; }
+          const dpr = Math.min(2, window.devicePixelRatio || 1);
+          const cw = stage.clientWidth || 360;
+          const ch = stage.clientHeight || 200;
+          if (canvas.width !== Math.round(cw * dpr) || canvas.height !== Math.round(ch * dpr)) {
+            canvas.width = Math.round(cw * dpr);
+            canvas.height = Math.round(ch * dpr);
+          }
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          ctx.clearRect(0, 0, cw, ch);
+
+          t += 0.018;
+          if (!dragging) {
+            rotY += velY;
+            rotX += velX;
+            velY += (0.0065 - velY) * 0.03;
+            velX += (0.0018 - velX) * 0.03;
+          }
+
+          const cx = cw / 2, cy = ch / 2;
+          const radius = Math.min(cw, ch) * 0.34;
+          const fov = 3.2;
+          const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+          const isOffline = navigator.onLine === false;
+          const primaryRgb = isOffline ? '245, 158, 11' : isLight ? '5, 150, 105' : '16, 185, 129';
+          const secondaryRgb = isOffline ? '251, 191, 36' : '6, 182, 212';
+
+          // Core radial plasma aura
+          const aura = ctx.createRadialGradient(cx, cy, 4, cx, cy, radius * 1.45);
+          aura.addColorStop(0, 'rgba(' + primaryRgb + ', 0.28)');
+          aura.addColorStop(0.55, 'rgba(' + secondaryRgb + ', 0.08)');
+          aura.addColorStop(1, 'rgba(' + primaryRgb + ', 0)');
+          ctx.fillStyle = aura;
+          ctx.beginPath();
+          ctx.arc(cx, cy, radius * 1.45, 0, Math.PI * 2);
+          ctx.fill();
+
+          const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
+          const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
+
+          // Draw 2 tilted 3D gyroscopic orbital rings
+          for (let ring = 0; ring < 2; ring++) {
+            ctx.beginPath();
+            const rMul = ring === 0 ? 1.24 : 1.42;
+            const tilt = ring === 0 ? 0.65 : -0.78;
+            const spin = ring === 0 ? t * 0.6 : -t * 0.45;
+            for (let s = 0; s <= 64; s++) {
+              const a = (s / 64) * Math.PI * 2 + spin;
+              let rx = Math.cos(a) * rMul;
+              let ry = Math.sin(a) * rMul * Math.sin(tilt);
+              let rz = Math.sin(a) * rMul * Math.cos(tilt);
+              const x1 = rx * cosY - rz * sinY;
+              const z1 = rx * sinY + rz * cosY;
+              const y2 = ry * cosX - z1 * sinX;
+              const z2 = ry * sinX + z1 * cosX;
+              const sc = fov / (fov + z2);
+              const px = cx + x1 * radius * sc;
+              const py = cy + y2 * radius * sc;
+              if (s === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+            }
+            ctx.strokeStyle = 'rgba(' + (ring === 0 ? secondaryRgb : primaryRgb) + ', 0.34)';
+            ctx.lineWidth = 1.1;
+            ctx.stroke();
+          }
+
+          // Project 3D Fibonacci vertices
+          const proj = pts.map((p) => {
+            const x1 = p.x * cosY - p.z * sinY;
+            const z1 = p.x * sinY + p.z * cosY;
+            const y2 = p.y * cosX - z1 * sinX;
+            const z2 = p.y * sinX + z1 * cosX;
+            const sc = fov / (fov + z2);
+            return { px: cx + x1 * radius * sc, py: cy + y2 * radius * sc, z: z2, sc };
+          });
+
+          // Draw 3D neural edges
+          ctx.lineWidth = 0.85;
+          for (let k = 0; k < edges.length; k++) {
+            const a = proj[edges[k][0]], b = proj[edges[k][1]];
+            const depth = Math.max(0.08, Math.min(0.62, (1.4 - (a.z + b.z) * 0.5) * 0.32));
+            ctx.strokeStyle = 'rgba(' + primaryRgb + ', ' + depth.toFixed(2) + ')';
+            ctx.beginPath();
+            ctx.moveTo(a.px, a.py);
+            ctx.lineTo(b.px, b.py);
+            ctx.stroke();
+          }
+
+          // Draw depth-sorted glowing 3D nodes
+          for (let i = 0; i < proj.length; i++) {
+            const p = proj[i];
+            const alpha = Math.max(0.2, Math.min(1, (1.5 - p.z) * 0.52));
+            const nr = Math.max(1.4, 2.8 * p.sc);
+            ctx.fillStyle = i % 6 === 0 ? 'rgba(' + secondaryRgb + ', ' + alpha.toFixed(2) + ')' : 'rgba(' + primaryRgb + ', ' + alpha.toFixed(2) + ')';
+            ctx.beginPath();
+            ctx.arc(p.px, p.py, nr, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          if (!reducedMotion) holoAnimId = requestAnimationFrame(drawFrame);
+        }
+        drawFrame();
+      }
+
       document.addEventListener('click', (e) => {
         const copyBtn = e.target.closest('[data-copy-text]');
         if (copyBtn) {
@@ -3053,22 +3478,80 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
 
       function renderMessages() {
         if (!state.messages.length) {
+          const onlineLabel = navigator.onLine === false ? 'OFFLINE SHIELD' : 'NEURAL CORE v5.0 · LIVE';
           messagesContainer.innerHTML =
-            '<div class="welcome-box">' +
-              '<div class="brand-mark" style="margin-bottom:14px;">{I}</div>' +
-              '<h2>الوكيل الذكي المستقل v4.0 · تنفيذ فوري بدون أعذار</h2>' +
-              '<p>توليد صور وخرائط عالية الدقة (FLUX &amp; Leonardo HD)، رؤية بصرية للصور، بحث ويب حي بالمصادر، ذاكرة ذاتية تتعلّم من تصحيحاتك، ومحرك أوفلاين يعمل حتى عند انقطاع الإنترنت.</p>' +
-              '<div class="starter-grid">' +
-                '<button type="button" class="starter-card" data-starter-mode="image" data-starter="ارسم خارطة العراق الجغرافية بتصميم حديث وألوان زمردية وذهبية عالية الدقة"><span class="starter-tag">توليد خارطة / صورة HD</span><span class="starter-text">ارسم خارطة العراق عالية الدقة فوراً</span></button>' +
-                '<button type="button" class="starter-card" data-jump-view="imageStudio"><span class="starter-tag">استوديو الصور الاحترافي</span><span class="starter-text">محركات FLUX.1 و Leonardo Lucid و Phoenix بأبعاد وأنماط فنية</span></button>' +
-                '<button type="button" class="starter-card" data-starter-mode="code" data-starter="اكتب لي لوحة متابعة مالية تفاعلية بملف HTML كامل تتضمن رسوماً بيانية وتبديل الوضع الليلي والنهاري"><span class="starter-tag">تطبيق حي ومعاينة فورية</span><span class="starter-text">لوحة متابعة مالية تفاعلية جاهزة للتشغيل الفوري</span></button>' +
-                '<button type="button" class="starter-card" data-starter-web="1" data-starter-mode="auto" data-starter="ما أبرز مستجدات الذكاء الاصطناعي والنماذج المفتوحة في 2027؟ اذكر المصادر"><span class="starter-tag">بحث ويب حي بالمصادر</span><span class="starter-text">تقرير محدث من الإنترنت مع روابط المصادر الموثقة</span></button>' +
-                '<button type="button" class="starter-card" data-jump-view="arena"><span class="starter-tag">ساحة المقارنة الحية</span><span class="starter-text">اختبر نموذجين عالميين معاً على نفس السؤال وقارن الدقة والسرعة</span></button>' +
-                '<button type="button" class="starter-card" data-starter-mode="document" data-starter="اعمل لي سيرة ذاتية احترافية لمهندس برمجيات أول بخبرة 6 سنوات جاهزة للطباعة A4 والتصدير PDF"><span class="starter-tag">مستند A4 جاهز PDF</span><span class="starter-text">سيرة ذاتية عصرية منسقة للطباعة المباشرة</span></button>' +
+            '<div class="scifi-deck">' +
+              '<div class="holo-stage" id="holoStage" title="اسحب بإصبعك أو بالماوس لتدوير النواة ثلاثية الأبعاد">' +
+                '<canvas id="neural3dCanvas"></canvas>' +
+                '<div class="holo-hud-top">' +
+                  '<span class="holo-pill">' + onlineLabel + '</span>' +
+                  '<span class="holo-pill">7 MODELS · 14 SKILLS</span>' +
+                '</div>' +
+                '<div class="holo-hud-bottom">' +
+                  '<span>اسحب لتدوير النواة 3D</span>' +
+                  '<span style="font-family:var(--font-mono);">YASSER ABBAS HAROON</span>' +
+                '</div>' +
+              '</div>' +
+
+              '<div class="deck-heading">' +
+                '<h2>مركز القيادة الذكي v5.0 · تنفيذ فوري للمهام</h2>' +
+                '<p>واجهة ثلاثية الأبعاد تفاعلية تجمع 7 نماذج عالمية، 14 مهارة استراتيجية وهندسية، استوديو صور FLUX و Leonardo HD، مخططات SVG حية، بحث ويب بالمصادر، وعمل أوفلاين متكامل.</p>' +
+              '</div>' +
+
+              '<div class="deck-grid-3d">' +
+                '<button type="button" class="deck-btn-3d" data-open-modal="skills">' +
+                  '<div class="deck-btn-head"><span class="deck-icon-wrap"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></span><span class="deck-btn-badge">14 SKILL</span></div>' +
+                  '<span class="deck-btn-title">مركز المهارات</span>' +
+                  '<span class="deck-btn-desc">/SWOT · /PRICING · /PLAN · /ADCOPY · /SECURITY</span>' +
+                '</button>' +
+
+                '<button type="button" class="deck-btn-3d" data-jump-view="imageStudio">' +
+                  '<div class="deck-btn-head"><span class="deck-icon-wrap"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg></span><span class="deck-btn-badge">FLUX HD</span></div>' +
+                  '<span class="deck-btn-title">استوديو الصور</span>' +
+                  '<span class="deck-btn-desc">FLUX.1 Schnell · Leonardo Lucid · Phoenix</span>' +
+                '</button>' +
+
+                '<button type="button" class="deck-btn-3d" data-starter-mode="code" data-starter="/DIAGRAM ارسم مخططاً معمارياً تفاعلياً لنظام ذكاء اصطناعي سحابي مع CDN وبوابة API وقواعد بيانات ومحرك أوفلاين">' +
+                  '<div class="deck-btn-head"><span class="deck-icon-wrap"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><path d="M10 6.5h4M17.5 10v4"/></svg></span><span class="deck-btn-badge">SVG LIVE</span></div>' +
+                  '<span class="deck-btn-title">مخطط هندسي</span>' +
+                  '<span class="deck-btn-desc">مخططات معمارية وتدفقية تفاعلية جاهزة للتحميل</span>' +
+                '</button>' +
+
+                '<button type="button" class="deck-btn-3d" data-starter-mode="code" data-starter="اكتب لي لوحة متابعة مالية تفاعلية بملف HTML كامل تتضمن رسوماً بيانية وتبديل الوضع الليلي والنهاري">' +
+                  '<div class="deck-btn-head"><span class="deck-icon-wrap"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg></span><span class="deck-btn-badge">CANVAS</span></div>' +
+                  '<span class="deck-btn-title">تطبيق حي</span>' +
+                  '<span class="deck-btn-desc">برمجة وتشغيل ومعاينة تطبيقات HTML فوراً</span>' +
+                '</button>' +
+
+                '<button type="button" class="deck-btn-3d" data-jump-view="arena">' +
+                  '<div class="deck-btn-head"><span class="deck-icon-wrap"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v18M3 12h18M5 5l14 14M19 5L5 19"/></svg></span><span class="deck-btn-badge">ARENA</span></div>' +
+                  '<span class="deck-btn-title">ساحة المقارنة</span>' +
+                  '<span class="deck-btn-desc">اختبار نموذجين عالميين بالتوازي والتصويت</span>' +
+                '</button>' +
+
+                '<button type="button" class="deck-btn-3d" data-starter-web="1" data-starter-mode="auto" data-starter="ما أبرز مستجدات الذكاء الاصطناعي والنماذج المفتوحة في 2027؟ اذكر المصادر الموثقة">' +
+                  '<div class="deck-btn-head"><span class="deck-icon-wrap"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></span><span class="deck-btn-badge">LIVE WEB</span></div>' +
+                  '<span class="deck-btn-title">بحث ويب حي</span>' +
+                  '<span class="deck-btn-desc">معلومات محدثة من الإنترنت مع روابط المصادر</span>' +
+                '</button>' +
+
+                '<button type="button" class="deck-btn-3d" data-starter-mode="document" data-starter="اعمل لي سيرة ذاتية احترافية لمهندس برمجيات أول بخبرة 6 سنوات جاهزة للطباعة A4 والتصدير PDF">' +
+                  '<div class="deck-btn-head"><span class="deck-icon-wrap"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></span><span class="deck-btn-badge">A4 PDF</span></div>' +
+                  '<span class="deck-btn-title">وثائق و PDF</span>' +
+                  '<span class="deck-btn-desc">سيرة ذاتية وتقارير رسمية جاهزة للطباعة</span>' +
+                '</button>' +
+
+                '<button type="button" class="deck-btn-3d" data-open-modal="brain">' +
+                  '<div class="deck-btn-head"><span class="deck-icon-wrap"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span><span class="deck-btn-badge">OFFLINE</span></div>' +
+                  '<span class="deck-btn-title">الذاكرة والأوفلاين</span>' +
+                  '<span class="deck-btn-desc">تعلّم ذاتي مستمر + حزمة عمل بدون إنترنت</span>' +
+                '</button>' +
               '</div>' +
             '</div>';
+          mountNeural3DCore();
           return;
         }
+        if (holoAnimId) { cancelAnimationFrame(holoAnimId); holoAnimId = null; }
         messagesContainer.innerHTML = state.messages.map((m, idx) => renderSingleMessage(m, idx)).join('');
         hydrateMediaWidgets();
         scrollToBottom();
@@ -3161,6 +3644,15 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
             updateNetworkBadge();
             if (state.activeProjectId) await sendMessage({ regenerate: true });
           }
+          return;
+        }
+        const openModalKey = e.target.closest('[data-open-modal]')?.getAttribute('data-open-modal');
+        if (openModalKey === 'skills') {
+          openSkillsModal();
+          return;
+        }
+        if (openModalKey === 'brain') {
+          openBrainModal();
           return;
         }
         const jumpView = e.target.closest('[data-jump-view]')?.getAttribute('data-jump-view');

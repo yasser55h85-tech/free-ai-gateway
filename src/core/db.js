@@ -375,14 +375,14 @@ export function createRepository(env) {
 
     // ---------------- SESSIONS (HttpOnly Cookies) ----------------
 
-    async createSession(userOrId, { ip = '', userAgent = '', ttlMs = 30 * 24 * 60 * 60 * 1000 } = {}) {
+    async createSession(userOrId, { ip = '', userAgent = '', ttlMs = 3650 * 24 * 60 * 60 * 1000, persistent = true } = {}) {
       const userObj =
         typeof userOrId === 'object' && userOrId !== null
           ? userOrId
           : (await this.findUserById(userOrId)) || { id: String(userOrId), role: 'user' };
       const userId = userObj.id;
       const ttlSec = Math.max(300, Math.floor(ttlMs / 1000));
-      const rawToken = await signSessionToken(userObj, masterSecret, ttlSec);
+      const rawToken = await signSessionToken(userObj, masterSecret, ttlSec, persistent);
       const tokenHash = await sha256Hex(rawToken);
       const now = Date.now();
       const expiresAt = now + ttlMs;

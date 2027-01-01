@@ -36,6 +36,7 @@ import {
   splitReasoningTags,
 } from '../core/router.js';
 import { OFFLINE_KNOWLEDGE_PACK } from '../core/offline-pack.js';
+import { BUILTIN_SKILLS, resolveSlashSkill } from '../core/skills-engine.js';
 import { performLiveWebSearch } from '../core/websearch.js';
 import {
   checkAuthLockout,
@@ -46,6 +47,7 @@ import {
   resetRpmWindows,
 } from '../core/rpm.js';
 import {
+  PERSISTENT_COOKIE_MAX_AGE_SEC,
   SECURITY_HEADERS,
   SESSION_COOKIE_NAME,
   authenticateRequest,
@@ -224,9 +226,16 @@ export async function handleRequest(request, env, ctx) {
     });
   }
 
+  if (method === 'GET' && path === '/api/skills') {
+    return jsonResponse({ version: GATEWAY_CONFIG.version, skills: BUILTIN_SKILLS }, 200, {
+      ...corsHeaders,
+      'Cache-Control': 'public, max-age=3600',
+    });
+  }
+
   if (method === 'GET' && path === '/sw.js') {
     const swCode = `
-const CACHE_NAME = 'fag-shell-v4.0';
+const CACHE_NAME = 'fag-shell-v5.0';
 const SHELL_URLS = ['/', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png', '/favicon.ico', '/api/offline-pack'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(SHELL_URLS)).catch(() => {}));
@@ -382,11 +391,12 @@ self.addEventListener('fetch', (e) => {
     try {
       const passwordHash = await hashPassword(password);
       const user = await db.createUser({ email, displayName, passwordHash, role: 'user' });
-      const ttlMs = rememberMe ? 30 * 24 * 60 * 60 * 1000 : 24 * 60 * 60 * 1000;
+      const ttlMs = rememberMe ? 3650 * 24 * 60 * 60 * 1000 : 24 * 60 * 60 * 1000;
       const sess = await db.createSession(user, {
         ip: clientIp,
         userAgent: request.headers.get('User-Agent') || '',
         ttlMs,
+        persistent: rememberMe,
       });
       const todayUsage = await db.getUserUsageToday(user.id);
 
@@ -402,7 +412,7 @@ self.addEventListener('fetch', (e) => {
         201,
         {
           ...corsHeaders,
-          'Set-Cookie': buildSessionCookie(sess.rawToken, request, rememberMe ? 60 * 60 * 24 * 30 : 0),
+          'Set-Cookie': buildSessionCookie(sess.rawToken, request, rememberMe ? PERSISTENT_COOKIE_MAX_AGE_SEC : 0),
         }
       );
     } catch (err) {
@@ -474,11 +484,12 @@ self.addEventListener('fetch', (e) => {
 
     clearAuthFailures(clientIp);
     await db.touchUserLogin(authedUser.id);
-    const ttlMs = rememberMe ? 30 * 24 * 60 * 60 * 1000 : 24 * 60 * 60 * 1000;
+    const ttlMs = rememberMe ? 3650 * 24 * 60 * 60 * 1000 : 24 * 60 * 60 * 1000;
     const sess = await db.createSession(authedUser, {
       ip: clientIp,
       userAgent: request.headers.get('User-Agent') || '',
       ttlMs,
+      persistent: rememberMe,
     });
     const [todayUsage, eff] = await Promise.all([
       db.getUserUsageToday(authedUser.id),
@@ -497,7 +508,7 @@ self.addEventListener('fetch', (e) => {
       200,
       {
         ...corsHeaders,
-        'Set-Cookie': buildSessionCookie(sess.rawToken, request, rememberMe ? 60 * 60 * 24 * 30 : 0),
+        'Set-Cookie': buildSessionCookie(sess.rawToken, request, rememberMe ? PERSISTENT_COOKIE_MAX_AGE_SEC : 0),
       }
     );
   }
@@ -539,9 +550,13 @@ self.addEventListener('fetch', (e) => {
   const { effectiveEnv, hasByok, byokProviders } = await db.getEffectiveUserEnv(currentUser.id);
 
   try {
-    // Current User Profile & Quota
+    // Current User Profile & Quota (auto-refreshes persistent cookie so login stays active until logout)
     if ((method === 'GET' && path === '/api/auth/me') || (method === 'POST' && path === '/api/auth/verify')) {
       const todayUsage = await db.getUserUsageToday(currentUser.id);
+      const meHeaders = { ...corsHeaders };
+      if (auth.authType === 'session' && auth.persistentSession && auth.sessionToken) {
+        meHeaders['Set-Cookie'] = buildSessionCookie(auth.sessionToken, request, PERSISTENT_COOKIE_MAX_AGE_SEC);
+      }
       return jsonResponse(
         {
           authenticated: true,
@@ -555,7 +570,7 @@ self.addEventListener('fetch', (e) => {
           copyright: GATEWAY_CONFIG.copyright,
         },
         200,
-        corsHeaders
+        meHeaders
       );
     }
 
@@ -1294,18 +1309,24 @@ self.addEventListener('fetch', (e) => {
 
       const personaId = String(body?.personaId || 'general');
       const deepThinking = Boolean(body?.deepThinking);
+      const slashSkillMatch = resolveSlashSkill(effectivePrompt);
+      const effectiveTaskType = slashSkillMatch?.forceCodeArtifact ? 'code' : intentInfo.intent;
       const wantWebSearch = (Boolean(body?.webSearch) || Boolean(intentInfo.autoWebSearch)) && !storedVision;
 
-      // Self-Learning Personal Memory context (sanitized, bounded)
+      // Self-Learning Personal Memory + Active 14-Skill Playbook context (sanitized, bounded)
       const memItems = Array.isArray(body?.userMemory)
         ? body.userMemory
             .map((x) => String(x || '').trim().slice(0, 200))
             .filter(Boolean)
             .slice(0, 15)
         : [];
-      const userMemoryBlock = memItems.length
+      const skillBlock = slashSkillMatch
+        ? `[مهارة متخصصة مفعّلة: ${slashSkillMatch.skill.cmd} — ${slashSkillMatch.skill.title}]\n${slashSkillMatch.skill.prompt}`
+        : '';
+      const memOnlyBlock = memItems.length
         ? `الذاكرة الذاتية والتفضيلات المكتسبة للمستخدم (التزم بها بدقة في ردك):\n${memItems.map((m, i) => `${i + 1}. ${m}`).join('\n')}`
         : '';
+      const userMemoryBlock = [skillBlock, memOnlyBlock].filter(Boolean).join('\n\n');
 
       let webSources = [];
       let webContextBlock = '';
@@ -1340,7 +1361,7 @@ self.addEventListener('fetch', (e) => {
           db,
           messages: contextMessages,
           requestedModel,
-          taskType: intentInfo.intent,
+          taskType: effectiveTaskType,
           personaId,
           deepThinking,
           webContextBlock,
@@ -1511,7 +1532,7 @@ self.addEventListener('fetch', (e) => {
         db,
         messages: contextMessages,
         requestedModel,
-        taskType: intentInfo.intent,
+        taskType: effectiveTaskType,
         personaId,
         deepThinking,
         webContextBlock,

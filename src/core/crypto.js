@@ -199,8 +199,9 @@ async function importSessionHmacKey(masterSecret) {
 
 /**
  * Signs a tamper-proof HttpOnly session token verified identically across all Cloudflare Worker isolates.
+ * Default TTL is 10 years so persistent logins stay active indefinitely until explicit user logout.
  */
-export async function signSessionToken(user, masterSecret, ttlSec = 60 * 60 * 24 * 30) {
+export async function signSessionToken(user, masterSecret, ttlSec = 60 * 60 * 24 * 3650, persistent = true) {
   const nowSec = Math.floor(Date.now() / 1000);
   const claims = {
     uid: String(user?.id || 'owner-admin'),
@@ -210,8 +211,9 @@ export async function signSessionToken(user, masterSecret, ttlSec = 60 * 60 * 24
     dtl: Number(user?.dailyTextLimit ?? user?.daily_text_limit ?? 60),
     dil: Number(user?.dailyImageLimit ?? user?.daily_image_limit ?? 5),
     dvl: Number(user?.dailyVideoLimit ?? user?.daily_video_limit ?? 2),
+    p: persistent ? 1 : 0,
     iat: nowSec,
-    exp: nowSec + Math.max(300, Number(ttlSec) || 60 * 60 * 24 * 30),
+    exp: nowSec + Math.max(300, Number(ttlSec) || 60 * 60 * 24 * 3650),
   };
   const payloadB64 = toBase64Url(enc.encode(JSON.stringify(claims)));
   const hmacKey = await importSessionHmacKey(masterSecret);

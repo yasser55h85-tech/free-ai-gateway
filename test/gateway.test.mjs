@@ -627,10 +627,10 @@ test('10. v3.0 Pro Image Studio (FLUX steps fix + Leonardo fallback), Cloudflare
   const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4, 5, 6, 7, 8]);
   const pngB64 = Buffer.from(pngBytes).toString('base64');
 
-  // Verify v4.0 UI markers & health version
+  // Verify v5.0 UI markers & health version
   const envBase = { GATEWAY_KEY: MASTER_KEY, ENCRYPTION_KEY: ENC_KEY };
   const health = await (await worker.fetch(makeReq('/api/health', { bearer: null }), envBase, {})).json();
-  assert.equal(health.version, '4.0.0');
+  assert.equal(health.version, '5.0.0');
 
   const html = await (await worker.fetch(makeReq('/', { bearer: null }), envBase, {})).text();
   for (const marker of ['workspaceSwitcher', 'viewImageStudio', 'viewArena', 'webSearchToggle', 'deepThinkingToggle', 'accept="image/*"']) {
@@ -759,7 +759,7 @@ test('11. Owner Login Reliability: cross-isolate HMAC signed cookie, 30-day one-
   assert.equal(ownerLogin.status, 200);
   const setCookie = ownerLogin.headers.get('Set-Cookie') || '';
   assert.ok(setCookie.includes('HttpOnly') && setCookie.includes('Secure'), 'Cookie must be HttpOnly + Secure');
-  assert.ok(setCookie.includes('Max-Age=2592000'), 'Remember-me must set 30-day Max-Age=2592000');
+  assert.ok(setCookie.includes('Max-Age=34560000'), 'Indefinite login must set browser-max 400-day rolling Max-Age=34560000');
   const ownerCookie = extractCookiePair(ownerLogin);
   assert.ok(ownerCookie.includes('fag_s1.'), 'Cookie must be HMAC-signed fag_s1 token');
 
@@ -776,6 +776,10 @@ test('11. Owner Login Reliability: cross-isolate HMAC signed cookie, 30-day one-
     {}
   );
   assert.equal(meAfterIsolateSwitch.status, 200, 'Signed session cookie MUST survive Cloudflare isolate switches!');
+  assert.ok(
+    (meAfterIsolateSwitch.headers.get('Set-Cookie') || '').includes('Max-Age=34560000'),
+    '/api/auth/me must automatically renew persistent cookie on each visit so login never expires until logout'
+  );
   const meData = await meAfterIsolateSwitch.json();
   assert.equal(meData.user.role, 'admin');
   assert.equal(meData.user.email, 'yasser55h85@gmail.com');
@@ -869,5 +873,46 @@ test('12. v4.0 Autonomous Agent: map/follow-up image classification, [[TOOL:IMAG
   assert.ok(toolData.assistantMessage.mediaMeta?.imageUrl?.startsWith('data:image/png;base64,'));
   assert.equal(toolData.assistantMessage.content.includes('[[TOOL:IMAGE'), false, 'Tool directive tag must be stripped from visible text');
 });
+
+test('13. v5.0 Sci-Fi 3D Neural Command Deck & 14-Skill Engine (/api/skills, /SWOT, /DIAGRAM)', async () => {
+  const envBase = { GATEWAY_KEY: MASTER_KEY, ENCRYPTION_KEY: ENC_KEY };
+
+  // A) /api/skills returns all 14 structured executive skills
+  const skillsRes = await worker.fetch(makeReq('/api/skills', { bearer: null }), envBase, {});
+  assert.equal(skillsRes.status, 200);
+  const skillsData = await skillsRes.json();
+  assert.equal(skillsData.version, '5.0.0');
+  assert.equal(skillsData.skills.length, 14);
+  for (const cmd of ['/SWOT', '/PRICING', '/PERSONA', '/ADCOPY', '/HOOKS', '/REPURPOSE', '/PLAN', '/DECIDE', '/CRITIC', '/TEACH', '/QUIZ', '/MEETING', '/SECURITY', '/DIAGRAM']) {
+    assert.ok(skillsData.skills.some((s) => s.cmd === cmd), `Missing skill ${cmd}`);
+  }
+
+  // B) Studio HTML includes 3D Neural Core canvas, ordered 3D deck buttons, and 14-Skill modal
+  const html = await (await worker.fetch(makeReq('/', { bearer: null }), envBase, {})).text();
+  for (const marker of ['neural3dCanvas', 'deck-grid-3d', 'skillsModal', 'openSkillsToolbarBtn', 'تسجيل دخول دائم']) {
+    assert.ok(html.includes(marker), `v5.0 Studio HTML must include ${marker}`);
+  }
+
+  // C) Invoking /SWOT injects the SWOT + TOWS framework into the model system prompt
+  let capturedSys = '';
+  const env = {
+    GATEWAY_KEY: MASTER_KEY,
+    ENCRYPTION_KEY: ENC_KEY,
+    AI: {
+      async run(_model, input) {
+        capturedSys = (input?.messages || []).find((m) => m.role === 'system')?.content || '';
+        return { choices: [{ message: { role: 'assistant', content: 'تحليل SWOT جاهز.' } }] };
+      },
+    },
+  };
+  const swotRes = await worker.fetch(
+    makeReq('/api/chat', { method: 'POST', body: { message: '/SWOT منصة ذكاء اصطناعي عربية' } }),
+    env,
+    {}
+  );
+  assert.equal(swotRes.status, 200);
+  assert.ok(capturedSys.includes('/SWOT') && capturedSys.includes('TOWS'), '/SWOT command must inject SWOT + TOWS framework');
+});
+
 
 
