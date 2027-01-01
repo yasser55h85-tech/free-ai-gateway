@@ -3,9 +3,12 @@
  * Copyright (c) 2026 Yasser Abbas Haroon. All Rights Reserved.
  */
 
-import { sha256Hex } from './crypto.js';
+import { sha256Hex, randomToken } from './crypto.js';
+import { base64ToUint8Array } from './wav.js';
 
 export const SESSION_COOKIE_NAME = 'fag_session';
+
+const EPHEMERAL_FALLBACK_SECRET = randomToken(32, 'ephem_');
 
 export const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
@@ -14,6 +17,16 @@ export const SECURITY_HEADERS = {
   'Permissions-Policy': 'camera=(), geolocation=(), payment=()',
   'X-Author': 'Yasser Abbas Haroon',
 };
+
+export function buildSecurityHeaders(request) {
+  const isHttps = request ? new URL(request.url).protocol === 'https:' : false;
+  return isHttps
+    ? {
+        ...SECURITY_HEADERS,
+        'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
+      }
+    : { ...SECURITY_HEADERS };
+}
 
 export function buildHtmlCsp(enableTurnstile = false) {
   const ts = enableTurnstile ? ' https://challenges.cloudflare.com' : '';
@@ -34,38 +47,85 @@ export function buildHtmlCsp(enableTurnstile = false) {
 
 export const HTML_CSP_HEADER = buildHtmlCsp(false);
 
+function parseAllowedOrigins(env) {
+  return String(env?.ALLOWED_ORIGINS || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
 /**
  * Builds origin-aware CORS headers.
  * - For /v1/* OpenAI API endpoints: allows '*' (Bearer token auth, no cookies).
- * - For /api/* Studio endpoints: honors ALLOWED_ORIGINS if configured, otherwise echoes same-origin.
+ * - For /api/* Studio endpoints: strictly allows same-origin or explicit ALLOWED_ORIGINS only.
  */
 export function buildCorsHeaders(request, env, isOpenAiApi = false) {
   const origin = request.headers.get('Origin');
   const reqOrigin = new URL(request.url).origin;
-  const allowList = String(env?.ALLOWED_ORIGINS || '')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
-
-  let allowOrigin = '*';
-  let allowCredentials = false;
-
-  if (!isOpenAiApi && origin) {
-    if (origin === reqOrigin || allowList.includes(origin) || allowList.includes('*')) {
-      allowOrigin = origin;
-      allowCredentials = true;
-    } else if (allowList.length > 0) {
-      allowOrigin = allowList[0];
-    }
-  }
-
-  return {
-    'Access-Control-Allow-Origin': allowOrigin,
-    ...(allowCredentials ? { 'Access-Control-Allow-Credentials': 'true', Vary: 'Origin' } : {}),
+  const allowList = parseAllowedOrigins(env);
+  const base = {
     'Access-Control-Allow-Methods': 'GET, POST, PATCH, PUT, DELETE, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Gateway-Key, X-Requested-With',
     'Access-Control-Max-Age': '86400',
   };
+
+  if (isOpenAiApi) {
+    return {
+      'Access-Control-Allow-Origin': '*',
+      ...base,
+    };
+  }
+
+  if (!origin) {
+    return {
+      'Access-Control-Allow-Origin': reqOrigin,
+      Vary: 'Origin',
+      ...base,
+    };
+  }
+
+  if (origin === reqOrigin || allowList.includes(origin)) {
+    return {
+      'Access-Control-Allow-Origin': origin,
+      'Access-Control-Allow-Credentials': 'true',
+      Vary: 'Origin',
+      ...base,
+    };
+  }
+
+  // Disallowed cross-origin request: do not emit Access-Control-Allow-Origin
+  return {
+    Vary: 'Origin',
+    ...base,
+  };
+}
+
+/**
+ * Verifies CSRF Origin / Fetch-Metadata on cookie-authenticated state-changing requests.
+ */
+export function verifyCsrfOrigin(request, env) {
+  const method = request.method.toUpperCase();
+  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') {
+    return { ok: true };
+  }
+
+  const reqOrigin = new URL(request.url).origin;
+  const allowList = parseAllowedOrigins(env);
+  const origin = request.headers.get('Origin');
+
+  if (origin) {
+    if (origin === reqOrigin || allowList.includes(origin)) {
+      return { ok: true };
+    }
+    return { ok: false, error: 'Cross-site request blocked by CSRF origin policy.' };
+  }
+
+  const fetchSite = (request.headers.get('Sec-Fetch-Site') || '').toLowerCase();
+  if (fetchSite === 'cross-site') {
+    return { ok: false, error: 'Cross-site request blocked by Fetch Metadata policy.' };
+  }
+
+  return { ok: true };
 }
 
 export const CORS_HEADERS = {
@@ -104,7 +164,11 @@ export function parseCookies(request) {
     if (idx > 0) {
       const k = part.slice(0, idx).trim();
       const v = part.slice(idx + 1).trim();
-      map[k] = decodeURIComponent(v);
+      try {
+        map[k] = decodeURIComponent(v);
+      } catch {
+        map[k] = v;
+      }
     }
   }
   return map;
@@ -202,8 +266,31 @@ export async function authenticateRequest(request, env, db) {
   return { ok: false, status: 401, error: 'Authentication required.' };
 }
 
+function hasValidImageMagicBytes(bytes, mime) {
+  if (!(bytes instanceof Uint8Array) || bytes.length < 12) return false;
+  if (mime === 'image/png') {
+    return bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
+  }
+  if (mime === 'image/jpeg') {
+    return bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  }
+  if (mime === 'image/webp') {
+    return (
+      bytes[0] === 0x52 &&
+      bytes[1] === 0x49 &&
+      bytes[2] === 0x46 &&
+      bytes[3] === 0x46 &&
+      bytes[8] === 0x57 &&
+      bytes[9] === 0x45 &&
+      bytes[10] === 0x42 &&
+      bytes[11] === 0x50
+    );
+  }
+  return false;
+}
+
 /**
- * Validates Vision uploaded Data URLs strictly (JPEG/PNG/WebP only — blocks SVG XSS!).
+ * Validates Vision uploaded Data URLs strictly (JPEG/PNG/WebP MIME, size, and binary magic bytes).
  */
 export function validateVisionDataUrl(dataUrl) {
   if (typeof dataUrl !== 'string') return { ok: false, error: 'Invalid image data.' };
@@ -216,6 +303,14 @@ export function validateVisionDataUrl(dataUrl) {
   const approxBytes = Math.floor((base64Body.length * 3) / 4);
   if (approxBytes > 2.5 * 1024 * 1024) {
     return { ok: false, error: 'Image size exceeds 2.5 MB limit.' };
+  }
+  try {
+    const headerSlice = base64ToUint8Array(base64Body.slice(0, 32));
+    if (!hasValidImageMagicBytes(headerSlice, mime)) {
+      return { ok: false, error: 'Image content does not match declared JPEG/PNG/WebP format.' };
+    }
+  } catch {
+    return { ok: false, error: 'Malformed base64 image payload.' };
   }
   const ext = mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : 'jpg';
   return { ok: true, mime, ext, base64Body };
@@ -273,7 +368,8 @@ export function sanitizeErrorMessage(message, env = {}) {
 }
 
 export function getMasterSigningSecret(env) {
-  return String(env?.ENCRYPTION_KEY || env?.GATEWAY_KEY || 'dev-fallback-signing-secret').trim();
+  const configured = String(env?.ENCRYPTION_KEY || env?.GATEWAY_KEY || '').trim();
+  return configured || EPHEMERAL_FALLBACK_SECRET;
 }
 
 export function jsonResponse(data, status = 200, extraHeaders = {}) {
@@ -281,7 +377,6 @@ export function jsonResponse(data, status = 200, extraHeaders = {}) {
     status,
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
-      ...CORS_HEADERS,
       ...SECURITY_HEADERS,
       ...extraHeaders,
     },

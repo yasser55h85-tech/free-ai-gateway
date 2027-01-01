@@ -44,6 +44,7 @@ import {
   buildClearSessionCookie,
   buildCorsHeaders,
   buildHtmlCsp,
+  buildSecurityHeaders,
   buildSessionCookie,
   errorResponse,
   getMasterSigningSecret,
@@ -52,6 +53,7 @@ import {
   sanitizeErrorMessage,
   timingSafeEqual,
   validateVisionDataUrl,
+  verifyCsrfOrigin,
   verifyTurnstileIfConfigured,
 } from '../core/security.js';
 import { base64ToUint8Array, uint8ArrayToBase64 } from '../core/wav.js';
@@ -62,8 +64,22 @@ export async function handleRequest(request, env, ctx) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, '') || '/';
   const method = request.method.toUpperCase();
+  const isLocalHost = url.hostname === 'localhost' || url.hostname === '127.0.0.1' || url.hostname === '[::1]';
+  if (url.protocol === 'http:' && !isLocalHost && env?.ENFORCE_HTTPS !== 'false') {
+    const httpsUrl = new URL(request.url);
+    httpsUrl.protocol = 'https:';
+    return new Response(null, {
+      status: 308,
+      headers: {
+        Location: httpsUrl.toString(),
+        ...SECURITY_HEADERS,
+      },
+    });
+  }
+
   const isOpenAiApi = path.startsWith('/v1/');
-  const corsHeaders = buildCorsHeaders(request, env, isOpenAiApi);
+  const secHeaders = buildSecurityHeaders(request);
+  const corsHeaders = { ...secHeaders, ...buildCorsHeaders(request, env, isOpenAiApi) };
 
   if (method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: corsHeaders });
@@ -93,7 +109,7 @@ export async function handleRequest(request, env, ctx) {
       headers: {
         'Content-Type': 'image/png',
         'Cache-Control': 'public, max-age=604800',
-        ...SECURITY_HEADERS,
+        ...secHeaders,
       },
     });
   }
@@ -232,7 +248,7 @@ self.addEventListener('fetch', (e) => {
           'Content-Type': 'text/html; charset=utf-8',
           'Content-Security-Policy': buildHtmlCsp(Boolean(tsSiteKey)),
           'Cache-Control': 'no-store',
-          ...SECURITY_HEADERS,
+          ...secHeaders,
         },
       }
     );
@@ -296,6 +312,19 @@ self.addEventListener('fetch', (e) => {
   // Initialize D1 tables lazily once per isolate
   await db.init();
 
+  // CSRF origin guard for browser state-changing /api/* routes
+  if (path.startsWith('/api/') && !['GET', 'HEAD', 'OPTIONS'].includes(method)) {
+    const csrfCheck = verifyCsrfOrigin(request, env);
+    if (!csrfCheck.ok) {
+      await db.logRequest({
+        endpoint: path,
+        taskType: 'security_csrf_blocked',
+        status: 403,
+      });
+      return errorResponse(csrfCheck.error, 403, 'csrf_error', corsHeaders);
+    }
+  }
+
   // 4. PUBLIC AUTHENTICATION ENDPOINTS (REGISTER, LOGIN, LOGOUT)
 
   const clientIp = getClientIp(request);
@@ -306,6 +335,7 @@ self.addEventListener('fetch', (e) => {
     }
     const rl = await db.checkDistributedRateLimit(`signup:${clientIp}`, 10, 60 * 60 * 1000);
     if (!rl.allowed) {
+      await db.logRequest({ endpoint: path, taskType: 'security_signup_ratelimit', status: 429 });
       return errorResponse('تم تجاوز حد محاولات التسجيل. حاول لاحقاً.', 429, 'rate_limit_error', {
         ...corsHeaders,
         'Retry-After': String(rl.retryAfterSec),
@@ -351,6 +381,7 @@ self.addEventListener('fetch', (e) => {
   if (method === 'POST' && path === '/api/auth/login') {
     const lockout = checkAuthLockout(clientIp);
     if (lockout.locked) {
+      await db.logRequest({ endpoint: path, taskType: 'security_auth_lockout', status: 429 });
       return errorResponse(`تم إيقاف المحاولات مؤقتاً لمدة ${lockout.retryAfterSec} ثانية.`, 429, 'rate_limit_error', {
         ...corsHeaders,
         'Retry-After': String(lockout.retryAfterSec),
@@ -358,6 +389,7 @@ self.addEventListener('fetch', (e) => {
     }
     const distRl = await db.checkDistributedRateLimit(`login:${clientIp}`, 25, 15 * 60 * 1000);
     if (!distRl.allowed) {
+      await db.logRequest({ endpoint: path, taskType: 'security_auth_ratelimit', status: 429 });
       return errorResponse('تم تجاوز عدد محاولات تسجيل الدخول. حاول بعد قليل.', 429, 'rate_limit_error', {
         ...corsHeaders,
         'Retry-After': String(distRl.retryAfterSec),
@@ -384,6 +416,7 @@ self.addEventListener('fetch', (e) => {
       const userRow = await db.findUserByEmail(body.email);
       if (userRow && (await verifyPassword(body.password, userRow.password_hash))) {
         if (userRow.status !== 'active') {
+          await db.logRequest({ userId: userRow.id, endpoint: path, taskType: 'security_suspended_login', status: 403 });
           return errorResponse('هذا الحساب معلّق من قبل الإدارة.', 403, 'account_suspended', corsHeaders);
         }
         authedUser = await db.findUserById(userRow.id);
@@ -392,6 +425,7 @@ self.addEventListener('fetch', (e) => {
 
     if (!authedUser) {
       recordAuthFailure(clientIp);
+      await db.logRequest({ endpoint: path, taskType: 'security_auth_failure', status: 401 });
       return errorResponse('بيانات الدخول غير صحيحة.', 401, 'authentication_error', corsHeaders);
     }
 
@@ -428,6 +462,7 @@ self.addEventListener('fetch', (e) => {
 
   const lockout = checkAuthLockout(clientIp);
   if (lockout.locked) {
+    await db.logRequest({ endpoint: path, taskType: 'security_auth_lockout', status: 429 });
     return errorResponse(`Too many failed attempts. Retry after ${lockout.retryAfterSec}s.`, 429, 'rate_limit_error', {
       ...corsHeaders,
       'Retry-After': String(lockout.retryAfterSec),
@@ -436,7 +471,10 @@ self.addEventListener('fetch', (e) => {
 
   const auth = await authenticateRequest(request, env, db);
   if (!auth.ok) {
-    if (auth.status === 401) recordAuthFailure(clientIp);
+    if (auth.status === 401) {
+      recordAuthFailure(clientIp);
+      await db.logRequest({ endpoint: path, taskType: 'security_auth_failure', status: 401 });
+    }
     return errorResponse(auth.error, auth.status, 'authentication_error', corsHeaders);
   }
   clearAuthFailures(clientIp);
@@ -511,6 +549,7 @@ self.addEventListener('fetch', (e) => {
 
     if (path.startsWith('/api/admin/')) {
       if (currentUser.role !== 'admin') {
+        await db.logRequest({ userId: currentUser.id, endpoint: path, taskType: 'security_admin_denied', status: 403 });
         return errorResponse('Admin privileges required.', 403, 'forbidden', corsHeaders);
       }
       if (method === 'GET' && path === '/api/admin/overview') {
@@ -529,8 +568,11 @@ self.addEventListener('fetch', (e) => {
       const adminUserMatch = path.match(/^\/api\/admin\/users\/([^/]+)$/);
       if (method === 'PATCH' && adminUserMatch) {
         const targetId = decodeURIComponent(adminUserMatch[1]);
-        const body = await parseJsonBody(request);
-        const updated = await db.updateUserAdmin(targetId, body || {});
+        const body = (await parseJsonBody(request)) || {};
+        if (targetId === 'owner-admin' && (body.status === 'suspended' || (body.role && body.role !== 'admin'))) {
+          return errorResponse('Cannot suspend or demote the primary owner account.', 400, 'invalid_request_error', corsHeaders);
+        }
+        const updated = await db.updateUserAdmin(targetId, body);
         if (!updated) return errorResponse('User not found.', 404, 'not_found', corsHeaders);
         return jsonResponse({ user: updated }, 200, corsHeaders);
       }
