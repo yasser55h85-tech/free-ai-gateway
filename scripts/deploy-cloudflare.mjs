@@ -49,20 +49,24 @@ async function main() {
   if (!accountId) throw new Error('No Cloudflare account accessible with this token.');
   console.log(`Account: ${accounts[0]?.name || accountId} (${accountId})`);
 
-  // 2. Create or reuse D1 database
+  // 2. Create or reuse D1 database (gracefully falls back if token lacks D1 permission)
   let dbId = '';
-  const dbs = await cf(`/accounts/${accountId}/d1/database`).catch(() => []);
-  const existingDb = (dbs || []).find((d) => d.name === DB_NAME);
-  if (existingDb) {
-    dbId = existingDb.uuid;
-    console.log(`Reusing D1 database: ${DB_NAME} (${dbId})`);
-  } else {
-    const created = await cf(`/accounts/${accountId}/d1/database`, {
-      method: 'POST',
-      json: { name: DB_NAME },
-    });
-    dbId = created.uuid;
-    console.log(`Created D1 database: ${DB_NAME} (${dbId})`);
+  try {
+    const dbs = await cf(`/accounts/${accountId}/d1/database`);
+    const existingDb = (dbs || []).find((d) => d.name === DB_NAME);
+    if (existingDb) {
+      dbId = existingDb.uuid;
+      console.log(`Reusing D1 database: ${DB_NAME} (${dbId})`);
+    } else {
+      const created = await cf(`/accounts/${accountId}/d1/database`, {
+        method: 'POST',
+        json: { name: DB_NAME },
+      });
+      dbId = created.uuid;
+      console.log(`Created D1 database: ${DB_NAME} (${dbId})`);
+    }
+  } catch (err) {
+    console.log(`D1 skipped (can be bound in Cloudflare Dashboard anytime): ${err.message}`);
   }
 
   // 3. Create or reuse R2 bucket (optional if R2 is not activated on the account yet)
@@ -92,11 +96,13 @@ async function main() {
 
   const bindings = [
     { name: 'AI', type: 'ai' },
-    { name: 'DB', type: 'd1', id: dbId },
     { name: 'ALLOW_PUBLIC_SIGNUP', type: 'plain_text', text: 'true' },
     { name: 'GATEWAY_KEY', type: 'secret_text', text: gatewayKey },
     { name: 'ENCRYPTION_KEY', type: 'secret_text', text: encryptionKey },
   ];
+  if (dbId) {
+    bindings.push({ name: 'DB', type: 'd1', id: dbId });
+  }
   if (hasR2) {
     bindings.push({ name: 'MEDIA', type: 'r2_bucket', bucket_name: BUCKET_NAME });
   }

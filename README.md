@@ -1,7 +1,7 @@
-# Free AI Gateway v2.0 — Yasser Abbas Haroon
+# Free AI Gateway v3.0 — Yasser Abbas Haroon
 
 > **© 2026 Yasser Abbas Haroon. All Rights Reserved.**  
-> منصة وبوابة الذكاء الاصطناعي الموحّدة متعددة المستخدمين على **Cloudflare Workers + D1 + R2 + Workers AI** بهوية **Emerald Precision** (الوضع الليلي والنهاري) وتثبيت مباشر على **Windows و Android و iPhone**.
+> بوابة الذكاء الاصطناعي الموحّدة متعددة المستخدمين على **Cloudflare Workers + D1 + R2 + Workers AI** بهوية **Emerald Precision** (الوضع الليلي والنهاري) وتثبيت مباشر على **Windows و Android و iPhone**.
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/yasser55h85-tech/free-ai-gateway)
 
@@ -11,12 +11,13 @@
 
 ## أبرز المميزات (Key Features)
 
-- **توحيد 6 مزوّدين عالميين و13 نموذجاً نصياً + وسائط:** Google AI Studio (`Gemma 4 31B`, `Gemini 2.5 Flash/Lite`, `Gemini Arabic TTS`), Groq (`GPT-OSS 120B`, `Llama 3.3 70B`), NVIDIA NIM (`Nemotron 550B`, `Qwen Coder 32B`), OpenRouter Free, Cloudflare Workers AI (`Llama`, `Qwen`, `FLUX.1-schnell`), و Hugging Face (`Lightricks LTX-Video`).
-- **تعدد المستخدمين والعزل الصارم (Multi-Tenant SaaS):** حسابات مستقلة محمية بـ `PBKDF2-SHA256` (100,000 دورة)، جلسات `HttpOnly; Secure; SameSite=Lax` بدون أي أسرار في `localStorage`، وعزل تام للمشاريع والرسائل عبر 12 جدولاً في **Cloudflare D1**.
-- **خزنة BYOK المشفّرة ومفاتيح API شخصية:** تشفير مفاتيح المستخدمين الشخصية بخوارزمية `AES-256-GCM`، وإصدار مفاتيح `fag_sk_*` متوافقة كلياً مع **OpenAI API (`/v1/chat/completions`, `/v1/models`)**.
-- **بثّ حيّ بالتوكن (True SSE Streaming) و Smart Cache:** استجابة فورية كلمة بكلمة مع تبديل تلقائي فوري عند امتلاء أي مزوّد (Auto-Failover) وذاكرة تخزين مؤقت ذكية لتوفير الحصة اليومية.
-- **استوديو عربي RTL متكامل بهوية Emerald Precision:** وضع ليلي فحمي زمردي + وضع نهاري أنيق مع زر تبديل فوري، درج معاينة حية (`sandbox`) وتصدير PDF A4، صور FLUX مع طبقة نص عربي واضحة عبر Canvas، تحليل الصور والملفات (`Vision` + `CSV/Code/PDF`)، وإملاء صوتي عربي.
-- **تثبيت مباشر على Windows و Android و iPhone:** أيقونات `PNG` حقيقية (180/192/512px)، مثبّت سطح مكتب لويندوز بضغطة واحدة (`/install/windows.bat`)، وتوافق كامل مع Android WebAPK و iOS Safari Add to Home Screen.
+- **نماذج الجيل الجديد 2026/2027 مجاناً عبر Cloudflare Workers AI ومزوّدين خارجيين:** `Gemma 4 26B Vision`، `Qwen 3.8 27B Vision + Deep Reasoning`، `GPT-OSS 120B`، `Llama 4 Scout 109B Vision`، `GLM 4.7 Flash`، `Llama 3.3 70B`، و `Qwen 2.5 Coder 32B` (بالإضافة إلى Google AI Studio و Groq و NVIDIA NIM و OpenRouter).
+- **استوديو الصور الاحترافي (Pro Image Studio):** توليد فوري عبر 3 محركات عالية الدقة (`FLUX.1 Schnell 12B`، `Leonardo Lucid Origin HD`، `Leonardo Phoenix 1.0`) مع 6 أنماط فنية، أبعاد متعددة (`1:1`, `16:9`, `9:16`, `4:3`)، طبقة نص عربي نقي بخط Cairo عبر Canvas، ومعرض جلسة مدمج.
+- **رؤية بصرية حقيقية (Native Multimodal Vision):** رفع الصور من الهاتف أو الحاسوب (`accept="image/*"`), السحب والإفلات، أو اللصق المباشر `Ctrl+V` مع ضغط ذكي على المتصفح وتحليل فوري عبر `Gemma 4 26B` و `Qwen 3.8 27B` و `Llama 4 Scout`.
+- **بحث الويب الحي بالمصادر والتفكير العميق:** تفعيل البحث الحي على الإنترنت (`webSearch`) مع بطاقات مصادر قابلة للنقر، وعرض مسار التفكير الاستدلالي الحي (`Deep Thinking`)، و6 شخصيات خبراء متخصصة.
+- **ساحة المقارنة الحية (Dual-Model Battle Arena):** تشغيل نموذجين عالميين بالتوازي على نفس السؤال أو الصورة ومقارنة الدقة والسرعة والتفكير جنباً إلى جنب.
+- **تعدد المستخدمين والعزل الصارم (Multi-Tenant SaaS):** حسابات مستقلة محمية بـ `PBKDF2-SHA256` (100,000 دورة)، جلسات `HttpOnly; Secure; SameSite=Lax`، خزنة BYOK مشفّرة بـ `AES-256-GCM`، ومفاتيح `fag_sk_*` متوافقة مع **OpenAI API (`/v1/chat/completions`, `/v1/models`)**.
+- **تثبيت مباشر على Windows و Android و iPhone:** أيقونات `PNG` حقيقية (180/192/512px)، مثبّت سطح مكتب لويندوز (`/install/windows.bat`)، وتوافق كامل مع Android WebAPK و iOS Safari.
 - **لوحة تحكم المدير العام (Admin Control Panel):** إدارة المستخدمين، تخصيص الحصص اليومية، إيقاف الحسابات، ومراقبة التحليلات.
 
 ---

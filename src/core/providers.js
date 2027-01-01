@@ -6,7 +6,7 @@
  * and normalized response contracts.
  */
 
-import { GATEWAY_CONFIG, MEDIA_MODELS } from '../config/models.js';
+import { GATEWAY_CONFIG, IMAGE_ASPECT_RATIOS, IMAGE_ENGINES, MEDIA_MODELS } from '../config/models.js';
 import { sanitizeErrorMessage } from './security.js';
 import { base64ToUint8Array, encodePcmToWav, parseSampleRateFromMime } from './wav.js';
 
@@ -58,10 +58,8 @@ function detectDailyExhaustion(status, errorBody) {
 
 /**
  * Normalizes messages for upstream compatibility:
- * - If model does not support system role (e.g. Gemma on Google AI Studio),
- *   cleanly folds system prompt into the first user turn to prevent HTTP 400.
- * - If model does not support Vision, gracefully flattens image_url parts into text
- *   so automatic failover never fails when falling back to a text-only model.
+ * - Folds system messages when a model rejects system role (e.g., Gemma on Google AI Studio).
+ * - Flattens image_url parts only if the target model lacks Vision support.
  */
 export function normalizeMessagesForModel(messages, model, forceFoldSystem = false) {
   const supportsVision = Boolean(model.supportsVision);
@@ -112,24 +110,21 @@ export function normalizeMessagesForModel(messages, model, forceFoldSystem = fal
   return nonSystem;
 }
 
-/**
- * Calls any text LLM in TEXT_MODELS and returns normalized content + token usage.
- */
 export async function invokeTextModel(model, messages, options, env) {
   const timeoutMs = options.timeoutMs || model.timeoutMs || GATEWAY_CONFIG.defaultTimeoutMs;
   const temperature = options.temperature ?? GATEWAY_CONFIG.defaultTemperature;
   const maxTokens = options.maxTokens ?? GATEWAY_CONFIG.defaultMaxTokens;
+  const deepThinking = Boolean(options.deepThinking);
 
   if (model.provider === 'cloudflare') {
     const cfMessages = normalizeMessagesForModel(messages, model, false);
-    return invokeCloudflareText(model, cfMessages, { temperature, maxTokens, timeoutMs }, env);
+    return invokeCloudflareText(model, cfMessages, { temperature, maxTokens, timeoutMs, deepThinking }, env);
   }
 
   const normalized = normalizeMessagesForModel(messages, model, false);
   try {
     return await invokeOpenAiCompatible(model, normalized, { temperature, maxTokens, timeoutMs }, env);
   } catch (err) {
-    // Self-heal if any upstream model rejects developer/system instructions with HTTP 400
     if (err?.status === 400 && /developer instruction|system.*not.*enabled|system role/i.test(err.message || '')) {
       const folded = normalizeMessagesForModel(messages, model, true);
       return invokeOpenAiCompatible(model, folded, { temperature, maxTokens, timeoutMs }, env);
@@ -185,14 +180,10 @@ async function invokeOpenAiCompatible(model, messages, { temperature, maxTokens,
   const choice = data?.choices?.[0];
   let content = choice?.message?.content;
 
-  // Some providers return array content parts
   if (Array.isArray(content)) {
-    content = content
-      .map((part) => (typeof part === 'string' ? part : part?.text || ''))
-      .join('');
+    content = content.map((part) => (typeof part === 'string' ? part : part?.text || '')).join('');
   }
 
-  // Some reasoning models (e.g., Nemotron / DeepSeek / GPT-OSS) put reasoning in reasoning_content
   const reasoning = choice?.message?.reasoning_content || choice?.message?.reasoning || null;
 
   if (!content || typeof content !== 'string' || content.trim().length === 0) {
@@ -222,7 +213,7 @@ async function invokeOpenAiCompatible(model, messages, { temperature, maxTokens,
   };
 }
 
-async function invokeCloudflareText(model, messages, { temperature, maxTokens, timeoutMs }, env) {
+async function invokeCloudflareText(model, messages, { temperature, maxTokens, timeoutMs, deepThinking }, env) {
   if (!env?.AI || typeof env.AI.run !== 'function') {
     throw new ProviderError('Cloudflare Workers AI binding (AI) is not configured.', {
       status: 503,
@@ -230,11 +221,16 @@ async function invokeCloudflareText(model, messages, { temperature, maxTokens, t
     });
   }
 
-  const runPromise = env.AI.run(model.apiModel, {
+  const cfPayload = {
     messages,
     temperature,
     max_tokens: maxTokens,
-  });
+  };
+  if (deepThinking && model.supportsReasoning && (model.apiModel.includes('qwen3') || model.apiModel.includes('gpt-oss'))) {
+    cfPayload.reasoning_effort = 'high';
+  }
+
+  const runPromise = env.AI.run(model.apiModel, cfPayload);
 
   let timer;
   const timeoutPromise = new Promise((_, reject) => {
@@ -267,38 +263,46 @@ async function invokeCloudflareText(model, messages, { temperature, maxTokens, t
     clearTimeout(timer);
   }
 
-  const content =
+  const choiceMsg = result?.choices?.[0]?.message || null;
+  let content =
     typeof result === 'string'
       ? result
-      : result?.response || result?.choices?.[0]?.message?.content || '';
+      : result?.response || choiceMsg?.content || '';
+  if (Array.isArray(content)) {
+    content = content.map((p) => (typeof p === 'string' ? p : p?.text || '')).join('');
+  }
+  const reasoning = choiceMsg?.reasoning_content || choiceMsg?.reasoning || result?.reasoning || null;
 
+  if ((!content || typeof content !== 'string' || content.trim().length === 0) && reasoning) {
+    content = reasoning;
+  }
   if (!content || typeof content !== 'string' || content.trim().length === 0) {
     throw new ProviderError('Workers AI returned empty response', { status: 502, code: 'empty_response' });
   }
 
-  const promptTokens = estimateTokens(messages);
-  const completionTokens = Math.ceil(content.length / 4);
+  const promptTokens = Number(result?.usage?.prompt_tokens || estimateTokens(messages));
+  const completionTokens = Number(result?.usage?.completion_tokens || Math.ceil(content.length / 4));
   return {
     content,
-    reasoning: null,
-    finishReason: 'stop',
+    reasoning,
+    finishReason: result?.choices?.[0]?.finish_reason || 'stop',
     usage: {
       prompt_tokens: promptTokens,
       completion_tokens: completionTokens,
-      total_tokens: promptTokens + completionTokens,
+      total_tokens: Number(result?.usage?.total_tokens || promptTokens + completionTokens),
     },
   };
 }
 
 /**
  * True Upstream Token-by-Token Streaming Adapter.
- * Establishes upstream stream BEFORE yielding so any HTTP 429/401/5xx/timeout triggers
- * instant failover to the next provider before a single byte is sent to the client.
+ * Establishes upstream stream BEFORE yielding so errors trigger clean failover.
  */
 export async function invokeTextModelStream(model, messages, options, env) {
   const timeoutMs = options.timeoutMs || model.timeoutMs || GATEWAY_CONFIG.defaultTimeoutMs;
   const temperature = options.temperature ?? GATEWAY_CONFIG.defaultTemperature;
   const maxTokens = options.maxTokens ?? GATEWAY_CONFIG.defaultMaxTokens;
+  const deepThinking = Boolean(options.deepThinking);
   const normalized = normalizeMessagesForModel(messages, model, false);
 
   if (model.provider === 'cloudflare') {
@@ -308,22 +312,44 @@ export async function invokeTextModelStream(model, messages, options, env) {
         code: 'missing_binding',
       });
     }
-    const res = await env.AI.run(model.apiModel, {
+    const cfPayload = {
       messages: normalized,
       temperature,
       max_tokens: maxTokens,
       stream: true,
-    });
-    // Workers AI returns ReadableStream of SSE frames (or plain object in local mock)
+    };
+    if (deepThinking && model.supportsReasoning && (model.apiModel.includes('qwen3') || model.apiModel.includes('gpt-oss'))) {
+      cfPayload.reasoning_effort = 'high';
+    }
+
+    let res;
+    try {
+      res = await env.AI.run(model.apiModel, cfPayload);
+    } catch (streamErr) {
+      // Some multimodal models prefer non-streaming when receiving large image payloads
+      const fallback = await invokeCloudflareText(model, normalized, { temperature, maxTokens, timeoutMs, deepThinking }, env);
+      return (async function* () {
+        if (fallback.reasoning) yield { delta: '', reasoningDelta: fallback.reasoning };
+        const step = 28;
+        for (let i = 0; i < fallback.content.length; i += step) {
+          yield { delta: fallback.content.slice(i, i + step), reasoningDelta: '' };
+        }
+      })();
+    }
+
     if (res instanceof ReadableStream) {
       return parseSseReadableStream(res, 'cloudflare');
     }
-    const text = typeof res === 'string' ? res : res?.response || '';
-    if (!text) throw new ProviderError('Workers AI returned empty stream response', { status: 502 });
+    const choiceMsg = res?.choices?.[0]?.message || null;
+    const text = typeof res === 'string' ? res : res?.response || choiceMsg?.content || '';
+    const reasoning = choiceMsg?.reasoning_content || choiceMsg?.reasoning || '';
+    if (!text && !reasoning) throw new ProviderError('Workers AI returned empty stream response', { status: 502 });
     return (async function* () {
-      const step = 24;
-      for (let i = 0; i < text.length; i += step) {
-        yield { delta: text.slice(i, i + step), reasoningDelta: '' };
+      if (reasoning) yield { delta: '', reasoningDelta: reasoning };
+      const finalOut = text || reasoning;
+      const step = 28;
+      for (let i = 0; i < finalOut.length; i += step) {
+        yield { delta: finalOut.slice(i, i + step), reasoningDelta: '' };
       }
     })();
   }
@@ -403,22 +429,22 @@ async function* parseSseReadableStream(readable, mode = 'openai') {
         if (!payload || payload === '[DONE]') continue;
         try {
           const parsed = JSON.parse(payload);
-          if (mode === 'cloudflare') {
-            const delta = parsed?.response || parsed?.choices?.[0]?.delta?.content || '';
-            if (delta) yield { delta, reasoningDelta: '' };
-          } else {
-            const deltaObj = parsed?.choices?.[0]?.delta || {};
-            const delta = typeof deltaObj.content === 'string' ? deltaObj.content : '';
-            const reasoningDelta =
-              typeof deltaObj.reasoning_content === 'string'
-                ? deltaObj.reasoning_content
-                : typeof deltaObj.reasoning === 'string'
-                ? deltaObj.reasoning
-                : '';
-            if (delta || reasoningDelta) yield { delta, reasoningDelta };
-          }
+          const deltaObj = parsed?.choices?.[0]?.delta || {};
+          const delta =
+            typeof deltaObj.content === 'string'
+              ? deltaObj.content
+              : mode === 'cloudflare' && typeof parsed?.response === 'string'
+              ? parsed.response
+              : '';
+          const reasoningDelta =
+            typeof deltaObj.reasoning_content === 'string'
+              ? deltaObj.reasoning_content
+              : typeof deltaObj.reasoning === 'string'
+              ? deltaObj.reasoning
+              : '';
+          if (delta || reasoningDelta) yield { delta, reasoningDelta };
         } catch {
-          // ignore keepalive or partial metadata frames
+          // ignore keepalive or partial frames
         }
       }
     }
@@ -429,51 +455,117 @@ async function* parseSseReadableStream(readable, mode = 'openai') {
   }
 }
 
+function detectImageMime(bytes) {
+  if (bytes.length >= 4 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {
+    return { contentType: 'image/png', extension: 'png' };
+  }
+  if (bytes.length >= 4 && bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46) {
+    return { contentType: 'image/webp', extension: 'webp' };
+  }
+  return { contentType: 'image/jpeg', extension: 'jpg' };
+}
+
+async function normalizeImageOutput(result) {
+  if (result && typeof result.image === 'string') {
+    const bytes = base64ToUint8Array(result.image);
+    return { bytes, ...detectImageMime(bytes) };
+  }
+  if (result instanceof ReadableStream) {
+    const bytes = new Uint8Array(await new Response(result).arrayBuffer());
+    return { bytes, ...detectImageMime(bytes) };
+  }
+  if (result instanceof Uint8Array || result instanceof ArrayBuffer) {
+    const bytes = result instanceof Uint8Array ? result : new Uint8Array(result);
+    return { bytes, ...detectImageMime(bytes) };
+  }
+  return null;
+}
+
 /**
- * Generates an image using Cloudflare Workers AI FLUX.1-schnell (free tier ~100/day).
+ * Multi-Engine Image Generator with Automatic Fallback across:
+ *   1. @cf/black-forest-labs/flux-1-schnell (uses `steps` 1..8)
+ *   2. @cf/leonardo/lucid-origin (custom width/height/guidance)
+ *   3. @cf/leonardo/phoenix-1.0 (coherent prompt & negative_prompt)
  */
-export async function invokeFluxImage(prompt, { steps = 4, seed } = {}, env) {
+export async function invokeImageEngine(
+  prompt,
+  { engine = 'auto', aspectRatio = '1:1', steps = 4, negativePrompt = '', seed } = {},
+  env
+) {
   if (!env?.AI || typeof env.AI.run !== 'function') {
-    throw new ProviderError('Cloudflare Workers AI binding (AI) is required for FLUX image generation.', {
+    throw new ProviderError('Cloudflare Workers AI binding (AI) is required for image generation.', {
       status: 503,
       code: 'missing_binding',
     });
   }
 
-  const safeSteps = Math.max(1, Math.min(8, Number(steps) || 4));
-  const payload = {
-    prompt: String(prompt).slice(0, 2000),
-    num_steps: safeSteps,
-    ...(Number.isInteger(seed) ? { seed } : {}),
-  };
+  const ratio = IMAGE_ASPECT_RATIOS[aspectRatio] || IMAGE_ASPECT_RATIOS['1:1'];
+  const cleanPrompt = String(prompt || '').slice(0, 2000);
 
-  const result = await env.AI.run(MEDIA_MODELS.image.apiModel, payload);
+  // Order candidate engines: requested engine first (if specific), then fallbacks
+  const requested = IMAGE_ENGINES.find((e) => e.id === engine || e.apiModel === engine);
+  const chain = requested
+    ? [requested, ...IMAGE_ENGINES.filter((e) => e.id !== requested.id)]
+    : aspectRatio !== '1:1'
+    ? [IMAGE_ENGINES[1], IMAGE_ENGINES[0], IMAGE_ENGINES[2]]
+    : [IMAGE_ENGINES[0], IMAGE_ENGINES[1], IMAGE_ENGINES[2]];
 
-  if (result && typeof result.image === 'string') {
-    const bytes = base64ToUint8Array(result.image);
-    // FLUX.1-schnell typically returns JPEG (0xFF 0xD8) or PNG (0x89 0x50)
-    const isPng = bytes.length >= 4 && bytes[0] === 0x89 && bytes[1] === 0x50;
-    return {
-      bytes,
-      contentType: isPng ? 'image/png' : 'image/jpeg',
-      extension: isPng ? 'png' : 'jpg',
-    };
+  let lastError = null;
+  for (const item of chain) {
+    try {
+      let payload;
+      if (item.mode === 'flux') {
+        payload = {
+          prompt: cleanPrompt,
+          steps: Math.max(1, Math.min(8, Number(steps) || 4)),
+          ...(Number.isInteger(seed) ? { seed } : {}),
+        };
+      } else if (item.mode === 'leonardo-json') {
+        payload = {
+          prompt: cleanPrompt,
+          width: ratio.width,
+          height: ratio.height,
+          num_steps: Math.max(10, Math.min(30, Number(steps) > 8 ? Number(steps) : 20)),
+          guidance: 4.5,
+          ...(Number.isInteger(seed) ? { seed } : {}),
+        };
+      } else {
+        payload = {
+          prompt: cleanPrompt,
+          negative_prompt: negativePrompt || 'blurry, low quality, distorted, watermark, deformed',
+          width: ratio.width,
+          height: ratio.height,
+          num_steps: 20,
+          guidance: 4.5,
+          ...(Number.isInteger(seed) ? { seed } : {}),
+        };
+      }
+
+      const raw = await env.AI.run(item.apiModel, payload);
+      const img = await normalizeImageOutput(raw);
+      if (img && img.bytes.byteLength > 0) {
+        return {
+          ...img,
+          engineId: item.id,
+          engineLabel: item.label,
+          apiModel: item.apiModel,
+        };
+      }
+      lastError = new ProviderError(`Unexpected empty output from ${item.label}`, { status: 502, code: 'invalid_media' });
+    } catch (err) {
+      lastError = new ProviderError(sanitizeErrorMessage(err?.message || String(err), env), {
+        status: err?.status || 502,
+        code: 'image_generation_error',
+      });
+    }
   }
 
-  if (result instanceof ReadableStream) {
-    const buf = new Uint8Array(await new Response(result).arrayBuffer());
-    return { bytes: buf, contentType: 'image/png', extension: 'png' };
-  }
+  throw lastError || new ProviderError('All image generation engines failed.', { status: 502, code: 'image_failed' });
+}
 
-  if (result instanceof Uint8Array || result instanceof ArrayBuffer) {
-    const buf = result instanceof Uint8Array ? result : new Uint8Array(result);
-    return { bytes: buf, contentType: 'image/png', extension: 'png' };
-  }
-
-  throw new ProviderError('Unexpected response format from FLUX.1-schnell', {
-    status: 502,
-    code: 'invalid_media',
-  });
+// Backwards-compatible alias for /v1/images/generations and tests
+export async function invokeFluxImage(prompt, options = {}, env) {
+  return invokeImageEngine(prompt, { engine: 'flux-1-schnell', ...options }, env);
 }
 
 /**

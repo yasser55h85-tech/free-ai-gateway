@@ -549,3 +549,122 @@ test('8. Gemma system folding, Vision flattening, File attachment, Classifier, W
   const locked = await worker.fetch(makeReq('/api/status', { bearer: null, headers: badHeaders }), env, {});
   assert.equal(locked.status, 429);
 });
+
+test('9. v3.0 Pro Image Studio (FLUX steps fix + Leonardo fallback), Cloudflare Vision preservation, and Dual-Model Arena', async () => {
+  const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4, 5, 6, 7, 8]);
+  const pngB64 = Buffer.from(pngBytes).toString('base64');
+
+  // Verify v3.0 UI markers & health version
+  const envBase = { GATEWAY_KEY: MASTER_KEY, ENCRYPTION_KEY: ENC_KEY };
+  const health = await (await worker.fetch(makeReq('/api/health', { bearer: null }), envBase, {})).json();
+  assert.equal(health.version, '3.0.0');
+
+  const html = await (await worker.fetch(makeReq('/', { bearer: null }), envBase, {})).text();
+  for (const marker of ['workspaceSwitcher', 'viewImageStudio', 'viewArena', 'webSearchToggle', 'deepThinkingToggle', 'accept="image/*"']) {
+    assert.ok(html.includes(marker), `v3.0 Studio HTML must include ${marker}`);
+  }
+
+  // Track exact AI.run payloads to verify FLUX uses steps (never num_steps) and Vision keeps image_url
+  const calls = [];
+  let failFluxOnce = false;
+  const env = {
+    GATEWAY_KEY: MASTER_KEY,
+    ENCRYPTION_KEY: ENC_KEY,
+    AI: {
+      async run(model, input) {
+        calls.push({ model, input });
+        if (model.includes('flux-1-schnell')) {
+          assert.equal('num_steps' in input, false, 'FLUX.1-schnell must NEVER send num_steps (causes HTTP 5006)');
+          assert.ok(typeof input.steps === 'number' && input.steps >= 1 && input.steps <= 8);
+          if (failFluxOnce) throw new Error('Simulated FLUX transient error');
+          return { image: pngB64 };
+        }
+        if (model.includes('leonardo')) {
+          return { image: pngB64 };
+        }
+        return {
+          choices: [
+            {
+              message: {
+                role: 'assistant',
+                content: `إجابة من ${model}`,
+                reasoning_content: 'تحليل منطقي سريع',
+              },
+            },
+          ],
+        };
+      },
+    },
+  };
+
+  // A) FLUX.1-schnell direct generation via /api/media/image
+  const imgRes1 = await worker.fetch(
+    makeReq('/api/media/image', {
+      method: 'POST',
+      body: { prompt: 'شعار أسد ذهبي', engine: 'flux-1-schnell', style: 'logo', aspectRatio: '1:1' },
+    }),
+    env,
+    {}
+  );
+  assert.equal(imgRes1.status, 200);
+  const imgData1 = await imgRes1.json();
+  assert.equal(imgData1.model, 'flux-1-schnell');
+  assert.ok(imgData1.imageUrl.startsWith('data:image/png;base64,'));
+
+  // B) Automatic fallback from FLUX to Leonardo Lucid when FLUX errors
+  failFluxOnce = true;
+  const imgRes2 = await worker.fetch(
+    makeReq('/api/media/image', {
+      method: 'POST',
+      body: { prompt: 'منظر جبلي سينمائي', engine: 'flux-1-schnell', style: 'photo', aspectRatio: '16:9' },
+    }),
+    env,
+    {}
+  );
+  assert.equal(imgRes2.status, 200);
+  const imgData2 = await imgRes2.json();
+  assert.equal(imgData2.model, 'leonardo-lucid');
+  failFluxOnce = false;
+
+  // C) Vision analysis routes to a native Cloudflare Vision model AND preserves image_url in messages!
+  calls.length = 0;
+  const visRes = await worker.fetch(
+    makeReq('/api/chat', {
+      method: 'POST',
+      body: { message: 'ماذا ترى في هذه الصورة؟', imageDataUrl: `data:image/png;base64,${pngB64}` },
+    }),
+    env,
+    {}
+  );
+  assert.equal(visRes.status, 200);
+  const visCall = calls.find((c) => c.input && Array.isArray(c.input.messages));
+  assert.ok(visCall, 'Cloudflare Vision model must be invoked');
+  assert.ok(
+    visCall.model.includes('gemma-4') || visCall.model.includes('qwen3.8') || visCall.model.includes('llama-4-scout'),
+    `Expected native Vision model, got ${visCall.model}`
+  );
+  const userMsg = visCall.input.messages.find((m) => m.role === 'user');
+  assert.ok(Array.isArray(userMsg?.content) && userMsg.content.some((p) => p.type === 'image_url'), 'image_url must be preserved for Vision model');
+
+  // D) Dual-Model Battle Arena (/api/arena) runs two models in parallel
+  const arenaRes = await worker.fetch(
+    makeReq('/api/arena', {
+      method: 'POST',
+      body: {
+        prompt: 'قارن بين Rust و Go',
+        modelA: 'cf-gemma-4-26b',
+        modelB: 'cf-qwen-3.8-27b',
+        deepThinking: true,
+      },
+    }),
+    env,
+    {}
+  );
+  assert.equal(arenaRes.status, 200);
+  const arenaData = await arenaRes.json();
+  assert.equal(arenaData.left.ok, true);
+  assert.equal(arenaData.right.ok, true);
+  assert.equal(arenaData.left.model, 'cf-gemma-4-26b');
+  assert.equal(arenaData.right.model, 'cf-qwen-3.8-27b');
+});
+

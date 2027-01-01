@@ -3,14 +3,14 @@
  * Copyright (c) 2026 Yasser Abbas Haroon. All Rights Reserved.
  */
 
-import { GATEWAY_CONFIG, MEDIA_MODELS } from '../config/models.js';
+import { GATEWAY_CONFIG, IMAGE_STYLE_PRESETS, MEDIA_MODELS, getPersonaById } from '../config/models.js';
 import { buildCandidateChain, classifyIntent } from './classifier.js';
 import { sha256Hex, signMediaUrl } from './crypto.js';
 import {
   ProviderError,
   estimateTokens,
-  invokeFluxImage,
   invokeGeminiTts,
+  invokeImageEngine,
   invokeLtxVideo,
   invokeTextModel,
   invokeTextModelStream,
@@ -20,12 +20,23 @@ import { getMasterSigningSecret, sanitizeErrorMessage } from './security.js';
 
 const STUDIO_SYSTEM_PROMPTS = {
   chat:
-    'أنت مساعد ذكاء اصطناعي احترافي متعدد اللغات. أجب بدقة علمية ووضوح واختصار منظم، واستخدم اللغة العربية الفصحى السلسة عندما يسألك المستخدم بالعربية.',
+    'أنت مساعد ذكاء اصطناعي متقدم متعدد اللغات. قدّم إجابات دقيقة ومباشرة ومنظمة باللغة العربية السلسة (أو بلغة المستخدم)، واستخدم العناوين والجداول والأكواد عند الحاجة.',
   code:
-    'أنت مهندس برمجيات خبير. عندما يطلب المستخدم صفحة ويب أو تطبيقاً تفاعلياً أو أداة بـ HTML/CSS/JS، قدّم ملف HTML كامل ومتكامل ومستقل يعمل مباشرةً داخل كتلة كود ```html ... ``` بتصميم احترافي متجاوب ودعم RTL عند العربية. وعند طلب أكواد أخرى (Python, SQL, JS...) قدّم كوداً نظيفاً ومُختبراً داخل كتلة كود واضحة.',
+    'أنت مهندس برمجيات ومعماري أنظمة خبير. عندما يطلب المستخدم صفحة ويب أو تطبيقاً تفاعلياً أو لوحة تحكم، اكتب ملف HTML كامل ومستقل يعمل مباشرةً داخل كتلة ```html ... ``` بتصميم عصري متجاوب ودعم RTL عند العربية. وعند طلب لغات أخرى (Python, SQL, TypeScript, JS...) قدّم كوداً نظيفاً وجاهزاً للتشغيل.',
   document:
-    'أنت مصمم وثائق احترافي وخبير موارد بشرية وكتابة تقارير رسمية. عندما يطلب المستخدم سيرة ذاتية (CV) أو تقريراً قابلاً للطباعة أو التصدير بصيغة PDF، أنشئ صفحة HTML كاملة ومنسّقة للطباعة (A4) داخل كتلة كود ```html ... ``` بتصميم عربي RTL فائق الأناقة مع @media print جاهزة للتصدير الفوري إلى PDF، مع ملخص موجز قبله.',
+    'أنت مصمم وثائق وخبير موارد بشرية وكتابة تقارير رسمية. عند طلب سيرة ذاتية (CV) أو تقرير للطباعة بصيغة PDF، أنشئ صفحة HTML كاملة منسّقة لمقاس A4 داخل كتلة ```html ... ``` مع @media print جاهزة للتصدير الفوري إلى PDF.',
 };
+
+function resolveSystemPrompt(taskType, personaId, webContextBlock = '') {
+  let base = STUDIO_SYSTEM_PROMPTS[taskType] || STUDIO_SYSTEM_PROMPTS.chat;
+  if (personaId && personaId !== 'general' && taskType === 'chat') {
+    base = getPersonaById(personaId).prompt;
+  }
+  if (webContextBlock) {
+    return `${base}\n\n${webContextBlock}`;
+  }
+  return base;
+}
 
 function messagesContainImage(messages) {
   if (!Array.isArray(messages)) return false;
@@ -34,26 +45,25 @@ function messagesContainImage(messages) {
   );
 }
 
-async function computeCacheKey({ messages, taskType, requestedModel }) {
+async function computeCacheKey({ messages, taskType, requestedModel, personaId = 'general', deepThinking = false }) {
   const nonSys = (messages || []).filter((m) => m.role !== 'system');
-  // Only cache single-turn text prompts without images (never cache multi-turn personal chats)
   if (nonSys.length !== 1 || nonSys[0].role !== 'user' || typeof nonSys[0].content !== 'string') {
     return null;
   }
   const prompt = nonSys[0].content.trim();
   if (prompt.length < 4 || prompt.length > 600) return null;
-  return sha256Hex(`v2|${taskType}|${requestedModel}|${prompt.toLowerCase()}`);
+  return sha256Hex(`v3|${taskType}|${requestedModel}|${personaId}|${deepThinking ? '1' : '0'}|${prompt.toLowerCase()}`);
 }
 
-/**
- * Routes a chat completion request across eligible providers with smart caching & automatic failover.
- */
 export async function routeChatCompletion({
   env,
   db,
   messages,
   requestedModel = 'auto',
   taskType = 'chat',
+  personaId = 'general',
+  deepThinking = false,
+  webContextBlock = '',
   temperature = GATEWAY_CONFIG.defaultTemperature,
   maxTokens = GATEWAY_CONFIG.defaultMaxTokens,
   allowFallbackOnManual = true,
@@ -63,10 +73,9 @@ export async function routeChatCompletion({
   const startedAt = Date.now();
   const hasImageAttachment = messagesContainImage(messages);
 
-  // Smart Exact-Match Response Cache (accelerates repeated queries & saves free-tier quota)
   let cacheKey = null;
-  if (enableCache && !hasImageAttachment) {
-    cacheKey = await computeCacheKey({ messages, taskType, requestedModel });
+  if (enableCache && !hasImageAttachment && !webContextBlock) {
+    cacheKey = await computeCacheKey({ messages, taskType, requestedModel, personaId, deepThinking });
     if (cacheKey) {
       const cached = await db.getCachedResponse(cacheKey);
       if (cached && cached.content) {
@@ -115,8 +124,10 @@ export async function routeChatCompletion({
 
   let preparedMessages = Array.isArray(messages) ? [...messages] : [];
   if (injectStudioSystemPrompt && !preparedMessages.some((m) => m.role === 'system')) {
-    const sysPrompt = STUDIO_SYSTEM_PROMPTS[taskType] || STUDIO_SYSTEM_PROMPTS.chat;
+    const sysPrompt = resolveSystemPrompt(taskType, personaId, webContextBlock);
     preparedMessages = [{ role: 'system', content: sysPrompt }, ...preparedMessages];
+  } else if (webContextBlock) {
+    preparedMessages = [{ role: 'system', content: webContextBlock }, ...preparedMessages];
   }
 
   const attempts = [];
@@ -128,7 +139,7 @@ export async function routeChatCompletion({
       const result = await invokeTextModel(
         model,
         preparedMessages,
-        { temperature, maxTokens, timeoutMs: model.timeoutMs },
+        { temperature, maxTokens, timeoutMs: model.timeoutMs, deepThinking },
         env
       );
 
@@ -207,16 +218,15 @@ export async function routeChatCompletion({
   );
 }
 
-/**
- * True Upstream Token-by-Token Streaming Router with Pre-Stream Automatic Failover.
- * Opens the upstream stream first; any HTTP 429/401/5xx fails over transparently before returning.
- */
 export async function routeChatCompletionStream({
   env,
   db,
   messages,
   requestedModel = 'auto',
   taskType = 'chat',
+  personaId = 'general',
+  deepThinking = false,
+  webContextBlock = '',
   temperature = GATEWAY_CONFIG.defaultTemperature,
   maxTokens = GATEWAY_CONFIG.defaultMaxTokens,
   allowFallbackOnManual = true,
@@ -226,8 +236,8 @@ export async function routeChatCompletionStream({
   const startedAt = Date.now();
   const hasImageAttachment = messagesContainImage(messages);
 
-  if (enableCache && !hasImageAttachment) {
-    const cacheKey = await computeCacheKey({ messages, taskType, requestedModel });
+  if (enableCache && !hasImageAttachment && !webContextBlock) {
+    const cacheKey = await computeCacheKey({ messages, taskType, requestedModel, personaId, deepThinking });
     if (cacheKey) {
       const cached = await db.getCachedResponse(cacheKey);
       if (cached && cached.content) {
@@ -276,8 +286,10 @@ export async function routeChatCompletionStream({
 
   let preparedMessages = Array.isArray(messages) ? [...messages] : [];
   if (injectStudioSystemPrompt && !preparedMessages.some((m) => m.role === 'system')) {
-    const sysPrompt = STUDIO_SYSTEM_PROMPTS[taskType] || STUDIO_SYSTEM_PROMPTS.chat;
+    const sysPrompt = resolveSystemPrompt(taskType, personaId, webContextBlock);
     preparedMessages = [{ role: 'system', content: sysPrompt }, ...preparedMessages];
+  } else if (webContextBlock) {
+    preparedMessages = [{ role: 'system', content: webContextBlock }, ...preparedMessages];
   }
 
   const attempts = [];
@@ -290,7 +302,7 @@ export async function routeChatCompletionStream({
       const tokenIterator = await invokeTextModelStream(
         model,
         preparedMessages,
-        { temperature, maxTokens, timeoutMs: model.timeoutMs },
+        { temperature, maxTokens, timeoutMs: model.timeoutMs, deepThinking },
         env
       );
       attempts.push({
@@ -382,9 +394,20 @@ export function extractInteractiveArtifact(content, taskType = 'chat') {
 }
 
 /**
- * Smart Image Generation Pipeline (FLUX.1-schnell + crisp Arabic overlay + HMAC Signed R2 URL).
+ * Multi-Engine Image Generation Pipeline (FLUX.1 / Leonardo Lucid / Leonardo Phoenix + Arabic Canvas Overlay).
  */
-export async function generateSmartImage({ env, db, media, prompt, steps = 4, userId = 'owner-admin' }) {
+export async function generateSmartImage({
+  env,
+  db,
+  media,
+  prompt,
+  engine = 'auto',
+  style = 'auto',
+  aspectRatio = '1:1',
+  steps = 4,
+  negativePrompt = '',
+  userId = 'owner-admin',
+}) {
   const startedAt = Date.now();
   const intentInfo = classifyIntent(prompt, 'image');
   let enhancedPrompt = String(prompt || '').trim();
@@ -396,14 +419,14 @@ export async function generateSmartImage({ env, db, media, prompt, steps = 4, us
       db,
       taskType: 'chat',
       requestedModel: 'auto',
-      maxTokens: 300,
+      maxTokens: 280,
       temperature: 0.4,
       enableCache: false,
       messages: [
         {
           role: 'system',
           content:
-            'You convert user image requests (Arabic or English) into a strict JSON object with two keys: {"prompt_en": "vivid photographic or design prompt in English for FLUX.1, with NO text or letters rendered inside the image", "overlay_ar": "exact short Arabic brand/title text the user asked to write on the image, or null if none"}. Output ONLY valid JSON.',
+            'Convert user image requests (Arabic or English) into a strict JSON object with two keys: {"prompt_en": "vivid visual art direction prompt in English with NO embedded letters or words", "overlay_ar": "exact short Arabic brand/title text the user explicitly asked to write on the image, or null if none"}. Output ONLY valid JSON.',
         },
         { role: 'user', content: prompt },
       ],
@@ -416,17 +439,23 @@ export async function generateSmartImage({ env, db, media, prompt, steps = 4, us
     }
   } catch {}
 
-  const fluxPrompt = overlayText
-    ? `${enhancedPrompt}, clean minimalist composition, leave generous clean empty negative space at bottom for typography, strictly NO text, NO letters, NO words, NO watermark`
-    : enhancedPrompt;
+  const stylePreset = IMAGE_STYLE_PRESETS[style] || IMAGE_STYLE_PRESETS.auto;
+  const styledPrompt = `${enhancedPrompt}, ${stylePreset.suffix}`;
+  const finalPrompt = overlayText
+    ? `${styledPrompt}, clean minimalist composition, generous negative space at bottom for typography, strictly NO text, NO letters, NO words, NO watermark`
+    : styledPrompt;
 
-  const img = await invokeFluxImage(fluxPrompt, { steps }, env);
+  const img = await invokeImageEngine(
+    finalPrompt,
+    { engine, aspectRatio, steps, negativePrompt },
+    env
+  );
   const stored = await media.save({
     bytes: img.bytes,
     contentType: img.contentType,
     extension: img.extension,
     prefix: `images/${userId}`,
-    customMeta: { model: MEDIA_MODELS.image.id, userId },
+    customMeta: { model: img.engineId || MEDIA_MODELS.image.id, userId },
   });
 
   const signedUrl = stored.key
@@ -440,13 +469,76 @@ export async function generateSmartImage({ env, db, media, prompt, steps = 4, us
     imageUrl: signedUrl,
     mediaKey: stored.key,
     storedInR2: stored.storedInR2,
-    enhancedPrompt: fluxPrompt,
+    enhancedPrompt: finalPrompt,
     overlayText: overlayText || null,
-    model: MEDIA_MODELS.image.id,
-    modelLabel: MEDIA_MODELS.image.label,
+    aspectRatio,
+    style,
+    model: img.engineId || MEDIA_MODELS.image.id,
+    modelLabel: img.engineLabel || MEDIA_MODELS.image.label,
     providerLabel: MEDIA_MODELS.image.providerLabel,
     latencyMs: Date.now() - startedAt,
   };
+}
+
+/**
+ * Dual-Model Battle Arena: executes two frontier models in parallel on the exact same prompt.
+ */
+export async function runArenaComparison({
+  env,
+  db,
+  prompt,
+  modelA = 'cf-gemma-4-26b',
+  modelB = 'cf-gpt-oss-120b',
+  personaId = 'general',
+  deepThinking = false,
+  imageDataUrl = null,
+}) {
+  const userContent = imageDataUrl
+    ? [
+        { type: 'text', text: prompt || 'حلّل هذه الصورة بالتفصيل.' },
+        { type: 'image_url', image_url: { url: imageDataUrl } },
+      ]
+    : prompt;
+
+  const messages = [{ role: 'user', content: userContent }];
+
+  const runSide = async (requestedModel) => {
+    try {
+      const res = await routeChatCompletion({
+        env,
+        db,
+        messages,
+        requestedModel,
+        taskType: 'chat',
+        personaId,
+        deepThinking,
+        allowFallbackOnManual: true,
+        injectStudioSystemPrompt: true,
+        enableCache: false,
+      });
+      return {
+        ok: true,
+        model: res.model,
+        modelLabel: res.modelLabel,
+        providerLabel: res.providerLabel,
+        content: res.content,
+        reasoning: res.reasoning || null,
+        latencyMs: res.latencyMs,
+        tokens: res.usage?.total_tokens || 0,
+        artifact: res.artifact || null,
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        model: requestedModel,
+        modelLabel: requestedModel,
+        error: sanitizeErrorMessage(err?.message || 'Model call failed', env),
+      };
+    }
+  };
+
+  const [left, right] = await Promise.all([runSide(modelA), runSide(modelB)]);
+  return { left, right };
 }
 
 /**

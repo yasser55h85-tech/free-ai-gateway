@@ -9,109 +9,61 @@ var __name = (target, value) => __defProp(target, "name", { value, configurable:
 // src/config/models.js
 var GATEWAY_CONFIG = {
   brandName: "Free AI Gateway",
-  brandSubtitle: "بوابة الذكاء الاصطناعي المجانية الموحّدة",
+  brandSubtitle: "منصة الذكاء الاصطناعي المتقدمة · v3.0",
   author: "Yasser Abbas Haroon",
   copyright: "© 2026 Yasser Abbas Haroon — جميع الحقوق محفوظة",
-  defaultTimeoutMs: 24e3,
+  version: "3.0.0",
+  defaultTimeoutMs: 28e3,
   maxContextMessages: 24,
-  maxContextChars: 48e3,
-  maxRequestBytes: 5 * 1024 * 1024,
-  // 5 MB safety limit (supports compressed vision uploads)
+  maxContextChars: 56e3,
+  maxRequestBytes: 8 * 1024 * 1024,
+  // 8 MB to support high-res compressed photos & multi-file docs
   defaultTemperature: 0.7,
   defaultMaxTokens: 4096
 };
 var TEXT_MODELS = [
+  // ---- External High-Quota Free Providers (Activated via Secrets or BYOK) ----
   {
     id: "gemma-4-31b",
     label: "Gemma 4 31B",
     provider: "google",
-    providerLabel: "Google",
+    providerLabel: "Google AI",
     apiModel: "gemma-4-31b-it",
     endpoint: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
     secretEnv: "GEMINI_KEY",
     dailyLimit: 14400,
     rpmLimit: 30,
-    timeoutMs: 22e3,
+    timeoutMs: 24e3,
     supportsVision: true,
+    supportsReasoning: true,
     supportsSystemRole: false,
-    // Automatically folded into first user turn to avoid Gemma 400 errors
-    strengths: { chat: 95, code: 85, document: 92 },
-    arabicScore: 92,
-    notes: "أعلى حصة يومية مجانية (14,400 طلب/يوم) + يدعم الصور"
-  },
-  {
-    id: "gpt-oss-120b",
-    label: "GPT-OSS 120B",
-    provider: "groq",
-    providerLabel: "Groq",
-    apiModel: "openai/gpt-oss-120b",
-    endpoint: "https://api.groq.com/openai/v1/chat/completions",
-    secretEnv: "GROQ_KEY",
-    dailyLimit: 1e3,
-    rpmLimit: 30,
-    timeoutMs: 18e3,
-    supportsVision: false,
-    supportsSystemRole: true,
-    strengths: { chat: 96, code: 94, document: 95 },
+    strengths: { chat: 96, code: 88, document: 94 },
     arabicScore: 95,
-    notes: "سرعة فائقة أقل من ثانية واستدلال قوي 120B"
+    notes: "14,400 طلب/يوم مجاناً · رؤية بصرية وتحليل عربي عالي الدقة"
   },
   {
-    id: "nemotron-3-ultra",
-    label: "Nemotron 3 Ultra",
-    provider: "nvidia",
-    providerLabel: "NVIDIA",
-    apiModel: "nvidia/nemotron-3-ultra-550b-a55b",
-    endpoint: "https://integrate.api.nvidia.com/v1/chat/completions",
-    secretEnv: "NVIDIA_KEY",
-    dailyLimit: 4e3,
-    rpmLimit: 40,
+    id: "gemini-2.5-flash",
+    label: "Gemini 2.5 Flash",
+    provider: "google",
+    providerLabel: "Google AI",
+    apiModel: "gemini-2.5-flash",
+    endpoint: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+    secretEnv: "GEMINI_KEY",
+    dailyLimit: 250,
+    rpmLimit: 10,
     timeoutMs: 26e3,
-    supportsVision: false,
+    supportsVision: true,
+    supportsReasoning: true,
     supportsSystemRole: true,
-    strengths: { chat: 90, code: 98, document: 91 },
-    arabicScore: 86,
-    notes: "عملاق 550B للبرمجة والهندسة المعقّدة (40 طلب/دقيقة)"
-  },
-  {
-    id: "qwen-coder-32b-nvidia",
-    label: "Qwen 2.5 Coder 32B",
-    provider: "nvidia",
-    providerLabel: "NVIDIA",
-    apiModel: "qwen/qwen2.5-coder-32b-instruct",
-    endpoint: "https://integrate.api.nvidia.com/v1/chat/completions",
-    secretEnv: "NVIDIA_KEY",
-    dailyLimit: 2e3,
-    rpmLimit: 40,
-    timeoutMs: 22e3,
-    supportsVision: false,
-    supportsSystemRole: true,
-    strengths: { chat: 78, code: 96, document: 84 },
-    arabicScore: 84,
-    notes: "متخصص في كتابة وتصحيح الأكواد بدقة عالية"
-  },
-  {
-    id: "llama-3.3-70b-groq",
-    label: "Llama 3.3 70B",
-    provider: "groq",
-    providerLabel: "Groq",
-    apiModel: "llama-3.3-70b-versatile",
-    endpoint: "https://api.groq.com/openai/v1/chat/completions",
-    secretEnv: "GROQ_KEY",
-    dailyLimit: 1e3,
-    rpmLimit: 30,
-    timeoutMs: 16e3,
-    supportsVision: false,
-    supportsSystemRole: true,
-    strengths: { chat: 91, code: 86, document: 90 },
-    arabicScore: 90,
-    notes: "استجابة شبه فورية للغة العربية والمحادثات اليومية"
+    strengths: { chat: 98, code: 95, document: 98 },
+    arabicScore: 98,
+    notes: "دقة متقدمة للوثائق العربية والبرمجة والرؤية البصرية"
   },
   {
     id: "gemini-2.5-flash-lite",
     label: "Gemini 2.5 Flash-Lite",
     provider: "google",
-    providerLabel: "Google",
+    providerLabel: "Google AI",
     apiModel: "gemini-2.5-flash-lite",
     endpoint: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
     secretEnv: "GEMINI_KEY",
@@ -119,27 +71,83 @@ var TEXT_MODELS = [
     rpmLimit: 15,
     timeoutMs: 2e4,
     supportsVision: true,
+    supportsReasoning: false,
     supportsSystemRole: true,
-    strengths: { chat: 89, code: 85, document: 91 },
+    strengths: { chat: 90, code: 86, document: 92 },
     arabicScore: 95,
-    notes: "سريع وخفيف وممتاز باللغة العربية + تحليل الصور"
+    notes: "استجابة سريعة بالعربية مع دعم تحليل الصور"
   },
   {
-    id: "gemini-2.5-flash",
-    label: "Gemini 2.5 Flash",
-    provider: "google",
-    providerLabel: "Google",
-    apiModel: "gemini-2.5-flash",
-    endpoint: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-    secretEnv: "GEMINI_KEY",
-    dailyLimit: 250,
-    rpmLimit: 10,
-    timeoutMs: 24e3,
-    supportsVision: true,
+    id: "gpt-oss-120b",
+    label: "GPT-OSS 120B (Groq)",
+    provider: "groq",
+    providerLabel: "Groq LPU",
+    apiModel: "openai/gpt-oss-120b",
+    endpoint: "https://api.groq.com/openai/v1/chat/completions",
+    secretEnv: "GROQ_KEY",
+    dailyLimit: 1e3,
+    rpmLimit: 30,
+    timeoutMs: 18e3,
+    supportsVision: false,
+    supportsReasoning: true,
     supportsSystemRole: true,
-    strengths: { chat: 97, code: 95, document: 98 },
-    arabicScore: 98,
-    notes: "دقة فائقة للوثائق العربية والبرمجة والرؤية البصرية"
+    strengths: { chat: 97, code: 96, document: 95 },
+    arabicScore: 95,
+    notes: "استدلال 120B بسرعة فائقة عبر معالجات Groq LPU"
+  },
+  {
+    id: "nemotron-3-ultra",
+    label: "Nemotron 3 Ultra 550B",
+    provider: "nvidia",
+    providerLabel: "NVIDIA NIM",
+    apiModel: "nvidia/nemotron-3-ultra-550b-a55b",
+    endpoint: "https://integrate.api.nvidia.com/v1/chat/completions",
+    secretEnv: "NVIDIA_KEY",
+    dailyLimit: 4e3,
+    rpmLimit: 40,
+    timeoutMs: 28e3,
+    supportsVision: false,
+    supportsReasoning: true,
+    supportsSystemRole: true,
+    strengths: { chat: 93, code: 98, document: 92 },
+    arabicScore: 88,
+    notes: "نموذج 550B للبرمجة والهندسة المعقدة (40 طلب/دقيقة)"
+  },
+  {
+    id: "qwen-coder-32b-nvidia",
+    label: "Qwen 2.5 Coder 32B",
+    provider: "nvidia",
+    providerLabel: "NVIDIA NIM",
+    apiModel: "qwen/qwen2.5-coder-32b-instruct",
+    endpoint: "https://integrate.api.nvidia.com/v1/chat/completions",
+    secretEnv: "NVIDIA_KEY",
+    dailyLimit: 2e3,
+    rpmLimit: 40,
+    timeoutMs: 22e3,
+    supportsVision: false,
+    supportsReasoning: false,
+    supportsSystemRole: true,
+    strengths: { chat: 80, code: 96, document: 84 },
+    arabicScore: 84,
+    notes: "متخصص في كتابة وتصحيح الأكواد بدقة عالية"
+  },
+  {
+    id: "llama-3.3-70b-groq",
+    label: "Llama 3.3 70B (Groq)",
+    provider: "groq",
+    providerLabel: "Groq LPU",
+    apiModel: "llama-3.3-70b-versatile",
+    endpoint: "https://api.groq.com/openai/v1/chat/completions",
+    secretEnv: "GROQ_KEY",
+    dailyLimit: 1e3,
+    rpmLimit: 30,
+    timeoutMs: 16e3,
+    supportsVision: false,
+    supportsReasoning: false,
+    supportsSystemRole: true,
+    strengths: { chat: 91, code: 87, document: 90 },
+    arabicScore: 90,
+    notes: "استجابة فورية للمحادثات العربية اليومية"
   },
   {
     id: "openrouter-free-auto",
@@ -153,10 +161,11 @@ var TEXT_MODELS = [
     rpmLimit: 20,
     timeoutMs: 24e3,
     supportsVision: true,
+    supportsReasoning: true,
     supportsSystemRole: true,
-    strengths: { chat: 88, code: 92, document: 88 },
+    strengths: { chat: 89, code: 92, document: 88 },
     arabicScore: 88,
-    notes: "موجّه OpenRouter المجاني التلقائي (ينتقي نموذج :free متاح)"
+    notes: "توجيه تلقائي لنماذج OpenRouter المجانية المتاحة"
   },
   {
     id: "gemma-4-31b-openrouter",
@@ -170,10 +179,11 @@ var TEXT_MODELS = [
     rpmLimit: 20,
     timeoutMs: 24e3,
     supportsVision: true,
+    supportsReasoning: true,
     supportsSystemRole: true,
-    strengths: { chat: 87, code: 86, document: 88 },
-    arabicScore: 91,
-    notes: "مسار احتياطي لـ Gemma 4 عبر OpenRouter المجاني"
+    strengths: { chat: 88, code: 86, document: 89 },
+    arabicScore: 92,
+    notes: "مسار احتياطي لـ Gemma 4 عبر OpenRouter"
   },
   {
     id: "kilo-auto",
@@ -187,101 +197,256 @@ var TEXT_MODELS = [
     rpmLimit: 30,
     timeoutMs: 24e3,
     supportsVision: true,
+    supportsReasoning: true,
     supportsSystemRole: true,
     strengths: { chat: 91, code: 94, document: 90 },
     arabicScore: 89,
-    notes: "مزوّد اختياري إضافي للبرمجة (يتفعّل تلقائياً عند إضافة KILO_KEY)"
+    notes: "بوابة إضافية اختيارية للبرمجة عبر KILO_KEY"
+  },
+  // ---- Built-in 2026/2027 Cloudflare Workers AI Frontier Fleet (Zero API Keys Required!) ----
+  {
+    id: "cf-gemma-4-26b",
+    label: "Gemma 4 26B Vision",
+    provider: "cloudflare",
+    providerLabel: "Cloudflare AI",
+    apiModel: "@cf/google/gemma-4-26b-a4b-it",
+    secretEnv: null,
+    dailyLimit: 1500,
+    rpmLimit: 60,
+    timeoutMs: 28e3,
+    supportsVision: true,
+    supportsReasoning: true,
+    supportsSystemRole: true,
+    strengths: { chat: 95, code: 92, document: 95 },
+    arabicScore: 96,
+    notes: "Gemma 4 26B MoE · رؤية بصرية أصلية + سياق 256K + عربية ممتازة"
+  },
+  {
+    id: "cf-qwen-3.8-27b",
+    label: "Qwen 3.8 27B Vision",
+    provider: "cloudflare",
+    providerLabel: "Cloudflare AI",
+    apiModel: "@cf/qwen/qwen3.8-27b",
+    secretEnv: null,
+    dailyLimit: 1500,
+    rpmLimit: 60,
+    timeoutMs: 28e3,
+    supportsVision: true,
+    supportsReasoning: true,
+    supportsSystemRole: true,
+    strengths: { chat: 94, code: 96, document: 93 },
+    arabicScore: 93,
+    notes: "Qwen 3.8 27B · تفكير عميق + رؤية بصرية + سياق 262K للبرمجة"
+  },
+  {
+    id: "cf-gpt-oss-120b",
+    label: "GPT-OSS 120B (CF)",
+    provider: "cloudflare",
+    providerLabel: "Cloudflare AI",
+    apiModel: "@cf/openai/gpt-oss-120b",
+    secretEnv: null,
+    dailyLimit: 1e3,
+    rpmLimit: 60,
+    timeoutMs: 28e3,
+    supportsVision: false,
+    supportsReasoning: true,
+    supportsSystemRole: true,
+    strengths: { chat: 95, code: 97, document: 94 },
+    arabicScore: 94,
+    notes: "OpenAI GPT-OSS 120B · استدلال متقدم وبرمجة احترافية مدمجة"
+  },
+  {
+    id: "cf-llama-4-scout",
+    label: "Llama 4 Scout 109B",
+    provider: "cloudflare",
+    providerLabel: "Cloudflare AI",
+    apiModel: "@cf/meta/llama-4-scout-17b-16e-instruct",
+    secretEnv: null,
+    dailyLimit: 1500,
+    rpmLimit: 60,
+    timeoutMs: 26e3,
+    supportsVision: true,
+    supportsReasoning: false,
+    supportsSystemRole: true,
+    strengths: { chat: 93, code: 90, document: 92 },
+    arabicScore: 91,
+    notes: "Meta Llama 4 Scout MoE · رؤية بصرية أصلية وسياق 131K"
+  },
+  {
+    id: "cf-glm-4.7-flash",
+    label: "GLM 4.7 Flash",
+    provider: "cloudflare",
+    providerLabel: "Cloudflare AI",
+    apiModel: "@cf/zai-org/glm-4.7-flash",
+    secretEnv: null,
+    dailyLimit: 1500,
+    rpmLimit: 60,
+    timeoutMs: 22e3,
+    supportsVision: false,
+    supportsReasoning: false,
+    supportsSystemRole: true,
+    strengths: { chat: 91, code: 90, document: 90 },
+    arabicScore: 91,
+    notes: "نموذج متعدد اللغات سريع جداً للاستجابات الفورية"
   },
   {
     id: "cf-llama-3.3-70b",
-    label: "Llama 3.3 70B (CF)",
+    label: "Llama 3.3 70B Fast",
     provider: "cloudflare",
-    providerLabel: "Cloudflare",
+    providerLabel: "Cloudflare AI",
     apiModel: "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
     secretEnv: null,
-    // Built-in env.AI binding — no API key required
-    dailyLimit: 1e3,
+    dailyLimit: 1500,
     rpmLimit: 60,
     timeoutMs: 24e3,
     supportsVision: false,
+    supportsReasoning: false,
     supportsSystemRole: true,
-    strengths: { chat: 85, code: 83, document: 84 },
-    arabicScore: 86,
-    notes: "يعمل داخل حساب Cloudflare مباشرةً بدون مفتاح API"
+    strengths: { chat: 88, code: 85, document: 87 },
+    arabicScore: 88,
+    notes: "نموذج احتياطي سريع ومستقر داخل Cloudflare"
   },
   {
     id: "cf-qwen-coder-32b",
-    label: "Qwen Coder 32B (CF)",
+    label: "Qwen 2.5 Coder 32B",
     provider: "cloudflare",
-    providerLabel: "Cloudflare",
+    providerLabel: "Cloudflare AI",
     apiModel: "@cf/qwen/qwen2.5-coder-32b-instruct",
     secretEnv: null,
-    dailyLimit: 1e3,
+    dailyLimit: 1500,
     rpmLimit: 60,
     timeoutMs: 24e3,
     supportsVision: false,
+    supportsReasoning: false,
     supportsSystemRole: true,
-    strengths: { chat: 74, code: 90, document: 78 },
-    arabicScore: 80,
-    notes: "نموذج برمجة احتياطي مجاني مدمج في Cloudflare"
+    strengths: { chat: 78, code: 92, document: 80 },
+    arabicScore: 82,
+    notes: "نموذج برمجة احتياطي متخصص داخل Workers AI"
+  }
+];
+var IMAGE_ENGINES = [
+  {
+    id: "flux-1-schnell",
+    label: "FLUX.1 Schnell (12B)",
+    apiModel: "@cf/black-forest-labs/flux-1-schnell",
+    provider: "cloudflare",
+    mode: "flux",
+    notes: "أسرع محرك صور واقعية وتصاميم فنية (1-8 خطوات)"
   },
   {
-    id: "cf-gemma-3-12b",
-    label: "Gemma 3 12B (CF)",
+    id: "leonardo-lucid",
+    label: "Leonardo Lucid Origin HD",
+    apiModel: "@cf/leonardo/lucid-origin",
     provider: "cloudflare",
-    providerLabel: "Cloudflare",
-    apiModel: "@cf/google/gemma-3-12b-it",
-    secretEnv: null,
-    dailyLimit: 1e3,
-    rpmLimit: 60,
-    timeoutMs: 2e4,
-    supportsVision: false,
-    supportsSystemRole: true,
-    strengths: { chat: 80, code: 76, document: 80 },
-    arabicScore: 85,
-    notes: "خط دفاع أخير مضمون داخل Workers AI (10K Neurons/يوم)"
+    mode: "leonardo-json",
+    notes: "تصميم جرافيك حاد وإخراج Full-HD بأبعاد مخصصة"
+  },
+  {
+    id: "leonardo-phoenix",
+    label: "Leonardo Phoenix 1.0",
+    apiModel: "@cf/leonardo/phoenix-1.0",
+    provider: "cloudflare",
+    mode: "leonardo-stream",
+    notes: "التزام دقيق بالتفاصيل والنصوص مع خيارات Negative Prompt"
+  }
+];
+var IMAGE_STYLE_PRESETS = {
+  auto: { label: "تلقائي ذكي", suffix: "ultra-detailed, sharp focus, balanced studio lighting, masterwork composition" },
+  photo: { label: "واقعي سينمائي", suffix: "photorealistic, 85mm lens, natural cinematic lighting, shallow depth of field, high dynamic range, ultra crisp details" },
+  logo: { label: "شعار وهوية بصرية", suffix: "minimalist modern vector brand logo design, clean geometric symmetry, centered emblem, crisp edges, flat professional presentation" },
+  render3d: { label: "ثلاثي الأبعاد 3D", suffix: "3D octane render, volumetric studio lighting, smooth physically based materials, ultra sharp 8k product visualization" },
+  arch: { label: "تصميم معماري", suffix: "contemporary architectural photography, golden hour sunlight, glass and natural stone, ultra crisp wide angle perspective" },
+  art: { label: "لوحة فنية", suffix: "fine art digital painting, rich brushwork, dramatic lighting, museum gallery composition" }
+};
+var IMAGE_ASPECT_RATIOS = {
+  "1:1": { width: 1024, height: 1024, label: "مربع 1:1" },
+  "16:9": { width: 1120, height: 640, label: "عريض 16:9" },
+  "9:16": { width: 640, height: 1120, label: "طولي 9:16" },
+  "4:3": { width: 1024, height: 768, label: "قياسي 4:3" }
+};
+var AGENT_PERSONAS = [
+  {
+    id: "general",
+    label: "المساعد الشامل",
+    shortDesc: "تحليل وإجابة متوازنة في كل المجالات",
+    prompt: "أنت مساعد ذكاء اصطناعي خبير ومتعدد التخصصات. قدّم إجابات دقيقة، منظّمة، وعملية بلغة عربية فصحى سلسة (أو بلغة المستخدم)، وتجنّب الحشو والعموميات."
+  },
+  {
+    id: "architect",
+    label: "مهندس برمجيات",
+    shortDesc: "بناء تطبيقات كاملة وكود نظيف قابل للتشغيل",
+    prompt: "أنت مهندس برمجيات ومعماري أنظمة خبير. اكتب كوداً نظيفاً وآمناً ومختبراً وقابلاً للتشغيل مباشرةً دون اختصارات. عند طلب صفحة ويب أو تطبيق تفاعلي أو لوحة تحكم، قدّم ملف HTML مستقلاً كاملاً داخل كتلة ```html ... ``` بتصميم متقن ودعم RTL عند العربية."
+  },
+  {
+    id: "researcher",
+    label: "باحث ومحلل علمي",
+    shortDesc: "بحث معمّق، جداول مقارنة، واستشهاد بالمصادر",
+    prompt: "أنت باحث علمي ومحلل استراتيجي دقيق. اعتمد المنهجية العلمية، قدّم جداول مقارنة واضحة وأرقاماً موثّقة، واذكر المصادر بوضوح عند توفر نتائج بحث الويب، وفرّق بين الحقائق المؤكدة والفرضيات."
+  },
+  {
+    id: "designer",
+    label: "مدير إبداعي ومصمم",
+    shortDesc: "هويات بصرية، إعلانات، وكتابة محتوى",
+    prompt: "أنت مدير إبداعي وخبير تصميم وهويات بصرية. ساعد المستخدم في صياغة الأفكار البصرية، العلامات التجارية، نصوص الإعلانات المؤثرة، وتصاميم UI/UX الاحترافية."
+  },
+  {
+    id: "security",
+    label: "خبير أمن سيبراني",
+    shortDesc: "تدقيق الكود، حماية التطبيقات، وتحليل الثغرات",
+    prompt: "أنت مهندس أمن سيبراني دفاعي (Defensive Security Auditor). حلّل الكود والبنية المعمارية لاكتشاف ثغرات OWASP وXSS وSQLi وضعف التوثيق، وقدّم إصلاحات عملية دقيقة."
+  },
+  {
+    id: "translator",
+    label: "مترجم محترف",
+    shortDesc: "ترجمة دقيقة بين العربية والإنجليزية واللغات الحية",
+    prompt: "أنت مترجم لغوي وتقني محترف. قدّم ترجمة طبيعية دقيقة تحافظ على المعنى والمصطلحات التخصصية دون حرفية جامدة."
   }
 ];
 var MEDIA_MODELS = {
   image: {
     id: "flux-1-schnell",
-    label: "FLUX.1 schnell",
+    label: "FLUX.1 & Leonardo Studio",
     provider: "cloudflare",
-    providerLabel: "Cloudflare",
+    providerLabel: "Cloudflare AI",
     apiModel: "@cf/black-forest-labs/flux-1-schnell",
-    dailyLimit: 100,
-    category: "images",
-    notes: "توليد صور احترافية مجاناً (~100 صورة/يوم)"
+    dailyLimit: 120,
+    category: "image",
+    notes: "توليد صور بـ 3 محركات (FLUX.1 / Lucid HD / Phoenix) + نص عربي نقي"
   },
   video: {
     id: "ltx-video",
-    label: "LTX-Video",
+    label: "LTX-Video Distilled",
     provider: "huggingface",
-    providerLabel: "Lightricks / HF",
+    providerLabel: "Hugging Face",
     spaceUrl: "https://lightricks-ltx-video-distilled.hf.space",
-    dailyLimit: 25,
+    dailyLimit: 30,
     category: "video",
-    notes: "توليد مقاطع فيديو 5 ثوانٍ خلال ~20 ثانية عبر ZeroGPU"
+    notes: "توليد فيديو قصير مع دعم التعليق الصوتي العربي"
   },
   tts: {
     id: "gemini-tts",
-    label: "Gemini TTS",
+    label: "Gemini Arabic TTS",
     provider: "google",
-    providerLabel: "Google",
+    providerLabel: "Google AI",
     apiModel: "gemini-2.5-flash-preview-tts",
     fallbackModel: "gemini-2.5-flash-tts",
+    secretEnv: "GEMINI_KEY",
     defaultVoice: "Aoede",
     dailyLimit: 100,
-    category: "voice",
-    notes: "تعليق صوتي عربي طبيعي عالي الوضوح"
+    category: "audio",
+    notes: "تعليق صوتي عربي طبيعي (يتطلب GEMINI_KEY)"
   }
 };
 function getTextModelById(id) {
   return TEXT_MODELS.find((m) => m.id === id || m.apiModel === id) || null;
 }
 __name(getTextModelById, "getTextModelById");
+function getPersonaById(id) {
+  return AGENT_PERSONAS.find((p) => p.id === id) || AGENT_PERSONAS[0];
+}
+__name(getPersonaById, "getPersonaById");
 function getTotalDailyTextQuota() {
-  return TEXT_MODELS.reduce((sum, m) => sum + m.dailyLimit, 0);
+  return TEXT_MODELS.reduce((sum, m) => sum + (m.dailyLimit || 0), 0);
 }
 __name(getTotalDailyTextQuota, "getTotalDailyTextQuota");
 
@@ -2307,9 +2472,10 @@ async function invokeTextModel(model, messages, options, env) {
   const timeoutMs = options.timeoutMs || model.timeoutMs || GATEWAY_CONFIG.defaultTimeoutMs;
   const temperature = options.temperature ?? GATEWAY_CONFIG.defaultTemperature;
   const maxTokens = options.maxTokens ?? GATEWAY_CONFIG.defaultMaxTokens;
+  const deepThinking = Boolean(options.deepThinking);
   if (model.provider === "cloudflare") {
     const cfMessages = normalizeMessagesForModel(messages, model, false);
-    return invokeCloudflareText(model, cfMessages, { temperature, maxTokens, timeoutMs }, env);
+    return invokeCloudflareText(model, cfMessages, { temperature, maxTokens, timeoutMs, deepThinking }, env);
   }
   const normalized = normalizeMessagesForModel(messages, model, false);
   try {
@@ -2392,18 +2558,22 @@ async function invokeOpenAiCompatible(model, messages, { temperature, maxTokens,
   };
 }
 __name(invokeOpenAiCompatible, "invokeOpenAiCompatible");
-async function invokeCloudflareText(model, messages, { temperature, maxTokens, timeoutMs }, env) {
+async function invokeCloudflareText(model, messages, { temperature, maxTokens, timeoutMs, deepThinking }, env) {
   if (!env?.AI || typeof env.AI.run !== "function") {
     throw new ProviderError("Cloudflare Workers AI binding (AI) is not configured.", {
       status: 503,
       code: "missing_binding"
     });
   }
-  const runPromise = env.AI.run(model.apiModel, {
+  const cfPayload = {
     messages,
     temperature,
     max_tokens: maxTokens
-  });
+  };
+  if (deepThinking && model.supportsReasoning && (model.apiModel.includes("qwen3") || model.apiModel.includes("gpt-oss"))) {
+    cfPayload.reasoning_effort = "high";
+  }
+  const runPromise = env.AI.run(model.apiModel, cfPayload);
   let timer;
   const timeoutPromise = new Promise((_, reject) => {
     timer = setTimeout(
@@ -2432,20 +2602,28 @@ async function invokeCloudflareText(model, messages, { temperature, maxTokens, t
   } finally {
     clearTimeout(timer);
   }
-  const content = typeof result === "string" ? result : result?.response || result?.choices?.[0]?.message?.content || "";
+  const choiceMsg = result?.choices?.[0]?.message || null;
+  let content = typeof result === "string" ? result : result?.response || choiceMsg?.content || "";
+  if (Array.isArray(content)) {
+    content = content.map((p) => typeof p === "string" ? p : p?.text || "").join("");
+  }
+  const reasoning = choiceMsg?.reasoning_content || choiceMsg?.reasoning || result?.reasoning || null;
+  if ((!content || typeof content !== "string" || content.trim().length === 0) && reasoning) {
+    content = reasoning;
+  }
   if (!content || typeof content !== "string" || content.trim().length === 0) {
     throw new ProviderError("Workers AI returned empty response", { status: 502, code: "empty_response" });
   }
-  const promptTokens = estimateTokens(messages);
-  const completionTokens = Math.ceil(content.length / 4);
+  const promptTokens = Number(result?.usage?.prompt_tokens || estimateTokens(messages));
+  const completionTokens = Number(result?.usage?.completion_tokens || Math.ceil(content.length / 4));
   return {
     content,
-    reasoning: null,
-    finishReason: "stop",
+    reasoning,
+    finishReason: result?.choices?.[0]?.finish_reason || "stop",
     usage: {
       prompt_tokens: promptTokens,
       completion_tokens: completionTokens,
-      total_tokens: promptTokens + completionTokens
+      total_tokens: Number(result?.usage?.total_tokens || promptTokens + completionTokens)
     }
   };
 }
@@ -2454,6 +2632,7 @@ async function invokeTextModelStream(model, messages, options, env) {
   const timeoutMs = options.timeoutMs || model.timeoutMs || GATEWAY_CONFIG.defaultTimeoutMs;
   const temperature = options.temperature ?? GATEWAY_CONFIG.defaultTemperature;
   const maxTokens = options.maxTokens ?? GATEWAY_CONFIG.defaultMaxTokens;
+  const deepThinking = Boolean(options.deepThinking);
   const normalized = normalizeMessagesForModel(messages, model, false);
   if (model.provider === "cloudflare") {
     if (!env?.AI || typeof env.AI.run !== "function") {
@@ -2462,21 +2641,41 @@ async function invokeTextModelStream(model, messages, options, env) {
         code: "missing_binding"
       });
     }
-    const res = await env.AI.run(model.apiModel, {
+    const cfPayload = {
       messages: normalized,
       temperature,
       max_tokens: maxTokens,
       stream: true
-    });
+    };
+    if (deepThinking && model.supportsReasoning && (model.apiModel.includes("qwen3") || model.apiModel.includes("gpt-oss"))) {
+      cfPayload.reasoning_effort = "high";
+    }
+    let res;
+    try {
+      res = await env.AI.run(model.apiModel, cfPayload);
+    } catch (streamErr) {
+      const fallback = await invokeCloudflareText(model, normalized, { temperature, maxTokens, timeoutMs, deepThinking }, env);
+      return async function* () {
+        if (fallback.reasoning) yield { delta: "", reasoningDelta: fallback.reasoning };
+        const step = 28;
+        for (let i = 0; i < fallback.content.length; i += step) {
+          yield { delta: fallback.content.slice(i, i + step), reasoningDelta: "" };
+        }
+      }();
+    }
     if (res instanceof ReadableStream) {
       return parseSseReadableStream(res, "cloudflare");
     }
-    const text = typeof res === "string" ? res : res?.response || "";
-    if (!text) throw new ProviderError("Workers AI returned empty stream response", { status: 502 });
+    const choiceMsg = res?.choices?.[0]?.message || null;
+    const text = typeof res === "string" ? res : res?.response || choiceMsg?.content || "";
+    const reasoning = choiceMsg?.reasoning_content || choiceMsg?.reasoning || "";
+    if (!text && !reasoning) throw new ProviderError("Workers AI returned empty stream response", { status: 502 });
     return async function* () {
-      const step = 24;
-      for (let i = 0; i < text.length; i += step) {
-        yield { delta: text.slice(i, i + step), reasoningDelta: "" };
+      if (reasoning) yield { delta: "", reasoningDelta: reasoning };
+      const finalOut = text || reasoning;
+      const step = 28;
+      for (let i = 0; i < finalOut.length; i += step) {
+        yield { delta: finalOut.slice(i, i + step), reasoningDelta: "" };
       }
     }();
   }
@@ -2550,15 +2749,10 @@ async function* parseSseReadableStream(readable, mode = "openai") {
         if (!payload || payload === "[DONE]") continue;
         try {
           const parsed = JSON.parse(payload);
-          if (mode === "cloudflare") {
-            const delta = parsed?.response || parsed?.choices?.[0]?.delta?.content || "";
-            if (delta) yield { delta, reasoningDelta: "" };
-          } else {
-            const deltaObj = parsed?.choices?.[0]?.delta || {};
-            const delta = typeof deltaObj.content === "string" ? deltaObj.content : "";
-            const reasoningDelta = typeof deltaObj.reasoning_content === "string" ? deltaObj.reasoning_content : typeof deltaObj.reasoning === "string" ? deltaObj.reasoning : "";
-            if (delta || reasoningDelta) yield { delta, reasoningDelta };
-          }
+          const deltaObj = parsed?.choices?.[0]?.delta || {};
+          const delta = typeof deltaObj.content === "string" ? deltaObj.content : mode === "cloudflare" && typeof parsed?.response === "string" ? parsed.response : "";
+          const reasoningDelta = typeof deltaObj.reasoning_content === "string" ? deltaObj.reasoning_content : typeof deltaObj.reasoning === "string" ? deltaObj.reasoning : "";
+          if (delta || reasoningDelta) yield { delta, reasoningDelta };
         } catch {
         }
       }
@@ -2571,41 +2765,96 @@ async function* parseSseReadableStream(readable, mode = "openai") {
   }
 }
 __name(parseSseReadableStream, "parseSseReadableStream");
-async function invokeFluxImage(prompt, { steps = 4, seed } = {}, env) {
+function detectImageMime(bytes) {
+  if (bytes.length >= 4 && bytes[0] === 137 && bytes[1] === 80 && bytes[2] === 78 && bytes[3] === 71) {
+    return { contentType: "image/png", extension: "png" };
+  }
+  if (bytes.length >= 4 && bytes[0] === 82 && bytes[1] === 73 && bytes[2] === 70 && bytes[3] === 70) {
+    return { contentType: "image/webp", extension: "webp" };
+  }
+  return { contentType: "image/jpeg", extension: "jpg" };
+}
+__name(detectImageMime, "detectImageMime");
+async function normalizeImageOutput(result) {
+  if (result && typeof result.image === "string") {
+    const bytes = base64ToUint8Array(result.image);
+    return { bytes, ...detectImageMime(bytes) };
+  }
+  if (result instanceof ReadableStream) {
+    const bytes = new Uint8Array(await new Response(result).arrayBuffer());
+    return { bytes, ...detectImageMime(bytes) };
+  }
+  if (result instanceof Uint8Array || result instanceof ArrayBuffer) {
+    const bytes = result instanceof Uint8Array ? result : new Uint8Array(result);
+    return { bytes, ...detectImageMime(bytes) };
+  }
+  return null;
+}
+__name(normalizeImageOutput, "normalizeImageOutput");
+async function invokeImageEngine(prompt, { engine = "auto", aspectRatio = "1:1", steps = 4, negativePrompt = "", seed } = {}, env) {
   if (!env?.AI || typeof env.AI.run !== "function") {
-    throw new ProviderError("Cloudflare Workers AI binding (AI) is required for FLUX image generation.", {
+    throw new ProviderError("Cloudflare Workers AI binding (AI) is required for image generation.", {
       status: 503,
       code: "missing_binding"
     });
   }
-  const safeSteps = Math.max(1, Math.min(8, Number(steps) || 4));
-  const payload = {
-    prompt: String(prompt).slice(0, 2e3),
-    num_steps: safeSteps,
-    ...Number.isInteger(seed) ? { seed } : {}
-  };
-  const result = await env.AI.run(MEDIA_MODELS.image.apiModel, payload);
-  if (result && typeof result.image === "string") {
-    const bytes = base64ToUint8Array(result.image);
-    const isPng = bytes.length >= 4 && bytes[0] === 137 && bytes[1] === 80;
-    return {
-      bytes,
-      contentType: isPng ? "image/png" : "image/jpeg",
-      extension: isPng ? "png" : "jpg"
-    };
+  const ratio = IMAGE_ASPECT_RATIOS[aspectRatio] || IMAGE_ASPECT_RATIOS["1:1"];
+  const cleanPrompt = String(prompt || "").slice(0, 2e3);
+  const requested = IMAGE_ENGINES.find((e) => e.id === engine || e.apiModel === engine);
+  const chain = requested ? [requested, ...IMAGE_ENGINES.filter((e) => e.id !== requested.id)] : aspectRatio !== "1:1" ? [IMAGE_ENGINES[1], IMAGE_ENGINES[0], IMAGE_ENGINES[2]] : [IMAGE_ENGINES[0], IMAGE_ENGINES[1], IMAGE_ENGINES[2]];
+  let lastError = null;
+  for (const item of chain) {
+    try {
+      let payload;
+      if (item.mode === "flux") {
+        payload = {
+          prompt: cleanPrompt,
+          steps: Math.max(1, Math.min(8, Number(steps) || 4)),
+          ...Number.isInteger(seed) ? { seed } : {}
+        };
+      } else if (item.mode === "leonardo-json") {
+        payload = {
+          prompt: cleanPrompt,
+          width: ratio.width,
+          height: ratio.height,
+          num_steps: Math.max(10, Math.min(30, Number(steps) > 8 ? Number(steps) : 20)),
+          guidance: 4.5,
+          ...Number.isInteger(seed) ? { seed } : {}
+        };
+      } else {
+        payload = {
+          prompt: cleanPrompt,
+          negative_prompt: negativePrompt || "blurry, low quality, distorted, watermark, deformed",
+          width: ratio.width,
+          height: ratio.height,
+          num_steps: 20,
+          guidance: 4.5,
+          ...Number.isInteger(seed) ? { seed } : {}
+        };
+      }
+      const raw = await env.AI.run(item.apiModel, payload);
+      const img = await normalizeImageOutput(raw);
+      if (img && img.bytes.byteLength > 0) {
+        return {
+          ...img,
+          engineId: item.id,
+          engineLabel: item.label,
+          apiModel: item.apiModel
+        };
+      }
+      lastError = new ProviderError(`Unexpected empty output from ${item.label}`, { status: 502, code: "invalid_media" });
+    } catch (err) {
+      lastError = new ProviderError(sanitizeErrorMessage(err?.message || String(err), env), {
+        status: err?.status || 502,
+        code: "image_generation_error"
+      });
+    }
   }
-  if (result instanceof ReadableStream) {
-    const buf = new Uint8Array(await new Response(result).arrayBuffer());
-    return { bytes: buf, contentType: "image/png", extension: "png" };
-  }
-  if (result instanceof Uint8Array || result instanceof ArrayBuffer) {
-    const buf = result instanceof Uint8Array ? result : new Uint8Array(result);
-    return { bytes: buf, contentType: "image/png", extension: "png" };
-  }
-  throw new ProviderError("Unexpected response format from FLUX.1-schnell", {
-    status: 502,
-    code: "invalid_media"
-  });
+  throw lastError || new ProviderError("All image generation engines failed.", { status: 502, code: "image_failed" });
+}
+__name(invokeImageEngine, "invokeImageEngine");
+async function invokeFluxImage(prompt, options = {}, env) {
+  return invokeImageEngine(prompt, { engine: "flux-1-schnell", ...options }, env);
 }
 __name(invokeFluxImage, "invokeFluxImage");
 async function invokeGeminiTts(text, { voiceName = MEDIA_MODELS.tts.defaultVoice } = {}, env) {
@@ -2888,10 +3137,23 @@ __name(estimateTokens, "estimateTokens");
 
 // src/core/router.js
 var STUDIO_SYSTEM_PROMPTS = {
-  chat: "أنت مساعد ذكاء اصطناعي احترافي متعدد اللغات. أجب بدقة علمية ووضوح واختصار منظم، واستخدم اللغة العربية الفصحى السلسة عندما يسألك المستخدم بالعربية.",
-  code: "أنت مهندس برمجيات خبير. عندما يطلب المستخدم صفحة ويب أو تطبيقاً تفاعلياً أو أداة بـ HTML/CSS/JS، قدّم ملف HTML كامل ومتكامل ومستقل يعمل مباشرةً داخل كتلة كود ```html ... ``` بتصميم احترافي متجاوب ودعم RTL عند العربية. وعند طلب أكواد أخرى (Python, SQL, JS...) قدّم كوداً نظيفاً ومُختبراً داخل كتلة كود واضحة.",
-  document: "أنت مصمم وثائق احترافي وخبير موارد بشرية وكتابة تقارير رسمية. عندما يطلب المستخدم سيرة ذاتية (CV) أو تقريراً قابلاً للطباعة أو التصدير بصيغة PDF، أنشئ صفحة HTML كاملة ومنسّقة للطباعة (A4) داخل كتلة كود ```html ... ``` بتصميم عربي RTL فائق الأناقة مع @media print جاهزة للتصدير الفوري إلى PDF، مع ملخص موجز قبله."
+  chat: "أنت مساعد ذكاء اصطناعي متقدم متعدد اللغات. قدّم إجابات دقيقة ومباشرة ومنظمة باللغة العربية السلسة (أو بلغة المستخدم)، واستخدم العناوين والجداول والأكواد عند الحاجة.",
+  code: "أنت مهندس برمجيات ومعماري أنظمة خبير. عندما يطلب المستخدم صفحة ويب أو تطبيقاً تفاعلياً أو لوحة تحكم، اكتب ملف HTML كامل ومستقل يعمل مباشرةً داخل كتلة ```html ... ``` بتصميم عصري متجاوب ودعم RTL عند العربية. وعند طلب لغات أخرى (Python, SQL, TypeScript, JS...) قدّم كوداً نظيفاً وجاهزاً للتشغيل.",
+  document: "أنت مصمم وثائق وخبير موارد بشرية وكتابة تقارير رسمية. عند طلب سيرة ذاتية (CV) أو تقرير للطباعة بصيغة PDF، أنشئ صفحة HTML كاملة منسّقة لمقاس A4 داخل كتلة ```html ... ``` مع @media print جاهزة للتصدير الفوري إلى PDF."
 };
+function resolveSystemPrompt(taskType, personaId, webContextBlock = "") {
+  let base = STUDIO_SYSTEM_PROMPTS[taskType] || STUDIO_SYSTEM_PROMPTS.chat;
+  if (personaId && personaId !== "general" && taskType === "chat") {
+    base = getPersonaById(personaId).prompt;
+  }
+  if (webContextBlock) {
+    return `${base}
+
+${webContextBlock}`;
+  }
+  return base;
+}
+__name(resolveSystemPrompt, "resolveSystemPrompt");
 function messagesContainImage(messages) {
   if (!Array.isArray(messages)) return false;
   return messages.some(
@@ -2899,14 +3161,14 @@ function messagesContainImage(messages) {
   );
 }
 __name(messagesContainImage, "messagesContainImage");
-async function computeCacheKey({ messages, taskType, requestedModel }) {
+async function computeCacheKey({ messages, taskType, requestedModel, personaId = "general", deepThinking = false }) {
   const nonSys = (messages || []).filter((m) => m.role !== "system");
   if (nonSys.length !== 1 || nonSys[0].role !== "user" || typeof nonSys[0].content !== "string") {
     return null;
   }
   const prompt = nonSys[0].content.trim();
   if (prompt.length < 4 || prompt.length > 600) return null;
-  return sha256Hex(`v2|${taskType}|${requestedModel}|${prompt.toLowerCase()}`);
+  return sha256Hex(`v3|${taskType}|${requestedModel}|${personaId}|${deepThinking ? "1" : "0"}|${prompt.toLowerCase()}`);
 }
 __name(computeCacheKey, "computeCacheKey");
 async function routeChatCompletion({
@@ -2915,6 +3177,9 @@ async function routeChatCompletion({
   messages,
   requestedModel = "auto",
   taskType = "chat",
+  personaId = "general",
+  deepThinking = false,
+  webContextBlock = "",
   temperature = GATEWAY_CONFIG.defaultTemperature,
   maxTokens = GATEWAY_CONFIG.defaultMaxTokens,
   allowFallbackOnManual = true,
@@ -2924,8 +3189,8 @@ async function routeChatCompletion({
   const startedAt = Date.now();
   const hasImageAttachment = messagesContainImage(messages);
   let cacheKey = null;
-  if (enableCache && !hasImageAttachment) {
-    cacheKey = await computeCacheKey({ messages, taskType, requestedModel });
+  if (enableCache && !hasImageAttachment && !webContextBlock) {
+    cacheKey = await computeCacheKey({ messages, taskType, requestedModel, personaId, deepThinking });
     if (cacheKey) {
       const cached = await db.getCachedResponse(cacheKey);
       if (cached && cached.content) {
@@ -2970,8 +3235,10 @@ async function routeChatCompletion({
   }
   let preparedMessages = Array.isArray(messages) ? [...messages] : [];
   if (injectStudioSystemPrompt && !preparedMessages.some((m) => m.role === "system")) {
-    const sysPrompt = STUDIO_SYSTEM_PROMPTS[taskType] || STUDIO_SYSTEM_PROMPTS.chat;
+    const sysPrompt = resolveSystemPrompt(taskType, personaId, webContextBlock);
     preparedMessages = [{ role: "system", content: sysPrompt }, ...preparedMessages];
+  } else if (webContextBlock) {
+    preparedMessages = [{ role: "system", content: webContextBlock }, ...preparedMessages];
   }
   const attempts = [];
   for (const model of candidates) {
@@ -2981,7 +3248,7 @@ async function routeChatCompletion({
       const result = await invokeTextModel(
         model,
         preparedMessages,
-        { temperature, maxTokens, timeoutMs: model.timeoutMs },
+        { temperature, maxTokens, timeoutMs: model.timeoutMs, deepThinking },
         env
       );
       const latencyMs = Date.now() - t0;
@@ -3052,6 +3319,9 @@ async function routeChatCompletionStream({
   messages,
   requestedModel = "auto",
   taskType = "chat",
+  personaId = "general",
+  deepThinking = false,
+  webContextBlock = "",
   temperature = GATEWAY_CONFIG.defaultTemperature,
   maxTokens = GATEWAY_CONFIG.defaultMaxTokens,
   allowFallbackOnManual = true,
@@ -3060,8 +3330,8 @@ async function routeChatCompletionStream({
 }) {
   const startedAt = Date.now();
   const hasImageAttachment = messagesContainImage(messages);
-  if (enableCache && !hasImageAttachment) {
-    const cacheKey = await computeCacheKey({ messages, taskType, requestedModel });
+  if (enableCache && !hasImageAttachment && !webContextBlock) {
+    const cacheKey = await computeCacheKey({ messages, taskType, requestedModel, personaId, deepThinking });
     if (cacheKey) {
       const cached = await db.getCachedResponse(cacheKey);
       if (cached && cached.content) {
@@ -3106,8 +3376,10 @@ async function routeChatCompletionStream({
   }
   let preparedMessages = Array.isArray(messages) ? [...messages] : [];
   if (injectStudioSystemPrompt && !preparedMessages.some((m) => m.role === "system")) {
-    const sysPrompt = STUDIO_SYSTEM_PROMPTS[taskType] || STUDIO_SYSTEM_PROMPTS.chat;
+    const sysPrompt = resolveSystemPrompt(taskType, personaId, webContextBlock);
     preparedMessages = [{ role: "system", content: sysPrompt }, ...preparedMessages];
+  } else if (webContextBlock) {
+    preparedMessages = [{ role: "system", content: webContextBlock }, ...preparedMessages];
   }
   const attempts = [];
   const promptTokens = estimateTokens(preparedMessages);
@@ -3118,7 +3390,7 @@ async function routeChatCompletionStream({
       const tokenIterator = await invokeTextModelStream(
         model,
         preparedMessages,
-        { temperature, maxTokens, timeoutMs: model.timeoutMs },
+        { temperature, maxTokens, timeoutMs: model.timeoutMs, deepThinking },
         env
       );
       attempts.push({
@@ -3197,7 +3469,18 @@ function extractInteractiveArtifact(content, taskType = "chat") {
   };
 }
 __name(extractInteractiveArtifact, "extractInteractiveArtifact");
-async function generateSmartImage({ env, db, media, prompt, steps = 4, userId = "owner-admin" }) {
+async function generateSmartImage({
+  env,
+  db,
+  media,
+  prompt,
+  engine = "auto",
+  style = "auto",
+  aspectRatio = "1:1",
+  steps = 4,
+  negativePrompt = "",
+  userId = "owner-admin"
+}) {
   const startedAt = Date.now();
   const intentInfo = classifyIntent(prompt, "image");
   let enhancedPrompt = String(prompt || "").trim();
@@ -3208,13 +3491,13 @@ async function generateSmartImage({ env, db, media, prompt, steps = 4, userId = 
       db,
       taskType: "chat",
       requestedModel: "auto",
-      maxTokens: 300,
+      maxTokens: 280,
       temperature: 0.4,
       enableCache: false,
       messages: [
         {
           role: "system",
-          content: 'You convert user image requests (Arabic or English) into a strict JSON object with two keys: {"prompt_en": "vivid photographic or design prompt in English for FLUX.1, with NO text or letters rendered inside the image", "overlay_ar": "exact short Arabic brand/title text the user asked to write on the image, or null if none"}. Output ONLY valid JSON.'
+          content: 'Convert user image requests (Arabic or English) into a strict JSON object with two keys: {"prompt_en": "vivid visual art direction prompt in English with NO embedded letters or words", "overlay_ar": "exact short Arabic brand/title text the user explicitly asked to write on the image, or null if none"}. Output ONLY valid JSON.'
         },
         { role: "user", content: prompt }
       ]
@@ -3227,14 +3510,20 @@ async function generateSmartImage({ env, db, media, prompt, steps = 4, userId = 
     }
   } catch {
   }
-  const fluxPrompt = overlayText ? `${enhancedPrompt}, clean minimalist composition, leave generous clean empty negative space at bottom for typography, strictly NO text, NO letters, NO words, NO watermark` : enhancedPrompt;
-  const img = await invokeFluxImage(fluxPrompt, { steps }, env);
+  const stylePreset = IMAGE_STYLE_PRESETS[style] || IMAGE_STYLE_PRESETS.auto;
+  const styledPrompt = `${enhancedPrompt}, ${stylePreset.suffix}`;
+  const finalPrompt = overlayText ? `${styledPrompt}, clean minimalist composition, generous negative space at bottom for typography, strictly NO text, NO letters, NO words, NO watermark` : styledPrompt;
+  const img = await invokeImageEngine(
+    finalPrompt,
+    { engine, aspectRatio, steps, negativePrompt },
+    env
+  );
   const stored = await media.save({
     bytes: img.bytes,
     contentType: img.contentType,
     extension: img.extension,
     prefix: `images/${userId}`,
-    customMeta: { model: MEDIA_MODELS.image.id, userId }
+    customMeta: { model: img.engineId || MEDIA_MODELS.image.id, userId }
   });
   const signedUrl = stored.key ? await signMediaUrl(stored.key, userId, getMasterSigningSecret(env), 3600) : stored.url;
   await db.incrementUsage(MEDIA_MODELS.image.id, 1);
@@ -3243,15 +3532,70 @@ async function generateSmartImage({ env, db, media, prompt, steps = 4, userId = 
     imageUrl: signedUrl,
     mediaKey: stored.key,
     storedInR2: stored.storedInR2,
-    enhancedPrompt: fluxPrompt,
+    enhancedPrompt: finalPrompt,
     overlayText: overlayText || null,
-    model: MEDIA_MODELS.image.id,
-    modelLabel: MEDIA_MODELS.image.label,
+    aspectRatio,
+    style,
+    model: img.engineId || MEDIA_MODELS.image.id,
+    modelLabel: img.engineLabel || MEDIA_MODELS.image.label,
     providerLabel: MEDIA_MODELS.image.providerLabel,
     latencyMs: Date.now() - startedAt
   };
 }
 __name(generateSmartImage, "generateSmartImage");
+async function runArenaComparison({
+  env,
+  db,
+  prompt,
+  modelA = "cf-gemma-4-26b",
+  modelB = "cf-gpt-oss-120b",
+  personaId = "general",
+  deepThinking = false,
+  imageDataUrl = null
+}) {
+  const userContent = imageDataUrl ? [
+    { type: "text", text: prompt || "حلّل هذه الصورة بالتفصيل." },
+    { type: "image_url", image_url: { url: imageDataUrl } }
+  ] : prompt;
+  const messages = [{ role: "user", content: userContent }];
+  const runSide = /* @__PURE__ */ __name(async (requestedModel) => {
+    try {
+      const res = await routeChatCompletion({
+        env,
+        db,
+        messages,
+        requestedModel,
+        taskType: "chat",
+        personaId,
+        deepThinking,
+        allowFallbackOnManual: true,
+        injectStudioSystemPrompt: true,
+        enableCache: false
+      });
+      return {
+        ok: true,
+        model: res.model,
+        modelLabel: res.modelLabel,
+        providerLabel: res.providerLabel,
+        content: res.content,
+        reasoning: res.reasoning || null,
+        latencyMs: res.latencyMs,
+        tokens: res.usage?.total_tokens || 0,
+        artifact: res.artifact || null
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        model: requestedModel,
+        modelLabel: requestedModel,
+        error: sanitizeErrorMessage(err?.message || "Model call failed", env)
+      };
+    }
+  }, "runSide");
+  const [left, right] = await Promise.all([runSide(modelA), runSide(modelB)]);
+  return { left, right };
+}
+__name(runArenaComparison, "runArenaComparison");
 async function generateSmartVideo({ env, db, media, prompt, withVoiceover = null, userId = "owner-admin" }) {
   const startedAt = Date.now();
   const intentInfo = classifyIntent(prompt, "video");
@@ -3356,6 +3700,169 @@ async function generateArabicVoiceover({ env, db, media, text, voiceName, userId
   };
 }
 __name(generateArabicVoiceover, "generateArabicVoiceover");
+
+// src/core/websearch.js
+async function fetchJsonSafe(url, timeoutMs = 4500) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, {
+      headers: { "User-Agent": "FreeAIGateway/3.0 (Yasser Abbas Haroon)" },
+      signal: ctrl.signal
+    });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+__name(fetchJsonSafe, "fetchJsonSafe");
+async function fetchTextSafe(url, timeoutMs = 4500) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, {
+      headers: {
+        "User-Agent": "Mozilla/5.0 (compatible; FreeAIGateway/3.0)",
+        Accept: "text/html,application/xhtml+xml"
+      },
+      signal: ctrl.signal
+    });
+    if (!res.ok) return "";
+    return await res.text();
+  } catch {
+    return "";
+  } finally {
+    clearTimeout(timer);
+  }
+}
+__name(fetchTextSafe, "fetchTextSafe");
+function stripTags(html) {
+  return String(html || "").replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/\s+/g, " ").trim();
+}
+__name(stripTags, "stripTags");
+function extractDomain(url) {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return "web";
+  }
+}
+__name(extractDomain, "extractDomain");
+async function searchWikipedia(query, lang) {
+  const url = `https://${lang}.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(
+    query
+  )}&srlimit=3&utf8=1&format=json`;
+  const data = await fetchJsonSafe(url, 4e3);
+  const items = data?.query?.search || [];
+  return items.map((item) => ({
+    title: item.title,
+    url: `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(item.title.replace(/ /g, "_"))}`,
+    snippet: stripTags(item.snippet).slice(0, 260),
+    domain: `${lang}.wikipedia.org`
+  }));
+}
+__name(searchWikipedia, "searchWikipedia");
+async function searchDuckDuckGoInstant(query) {
+  const url = `https://api.duckduckgo.com/?q=${encodeURIComponent(query)}&format=json&no_html=1&skip_disambig=1`;
+  const data = await fetchJsonSafe(url, 4e3);
+  if (!data) return [];
+  const out = [];
+  if (data.AbstractText && data.AbstractURL) {
+    out.push({
+      title: data.Heading || query,
+      url: data.AbstractURL,
+      snippet: String(data.AbstractText).slice(0, 280),
+      domain: extractDomain(data.AbstractURL)
+    });
+  }
+  const topics = Array.isArray(data.RelatedTopics) ? data.RelatedTopics : [];
+  for (const t of topics) {
+    if (out.length >= 3) break;
+    if (t?.FirstURL && t?.Text) {
+      out.push({
+        title: String(t.Text).split(" - ")[0].slice(0, 90),
+        url: t.FirstURL,
+        snippet: String(t.Text).slice(0, 240),
+        domain: extractDomain(t.FirstURL)
+      });
+    }
+  }
+  return out;
+}
+__name(searchDuckDuckGoInstant, "searchDuckDuckGoInstant");
+async function searchDuckDuckGoHtml(query) {
+  const url = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`;
+  const html = await fetchTextSafe(url, 4500);
+  if (!html) return [];
+  const results = [];
+  const blockRegex = /<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>[\s\S]*?(?:class="result__snippet"[^>]*>([\s\S]*?)<\/a>|class="result__snippet"[^>]*>([\s\S]*?)<\/div>)/gi;
+  let match;
+  while ((match = blockRegex.exec(html)) && results.length < 5) {
+    let href = match[1] || "";
+    const uddg = href.match(/uddg=([^&]+)/);
+    if (uddg) {
+      try {
+        href = decodeURIComponent(uddg[1]);
+      } catch {
+      }
+    }
+    if (!href.startsWith("http")) continue;
+    const title = stripTags(match[2]).slice(0, 120);
+    const snippet = stripTags(match[3] || match[4] || "").slice(0, 260);
+    if (title) {
+      results.push({ title, url: href, snippet, domain: extractDomain(href) });
+    }
+  }
+  return results;
+}
+__name(searchDuckDuckGoHtml, "searchDuckDuckGoHtml");
+async function performLiveWebSearch(rawQuery, maxResults = 5) {
+  const query = String(rawQuery || "").replace(/\s+/g, " ").trim().slice(0, 220);
+  if (!query) return { sources: [], contextBlock: "" };
+  const hasArabic = /[\u0600-\u06FF]/.test(query);
+  const [ddgHtml, ddgApi, wikiPrimary, wikiSecondary] = await Promise.all([
+    searchDuckDuckGoHtml(query),
+    searchDuckDuckGoInstant(query),
+    searchWikipedia(query, hasArabic ? "ar" : "en"),
+    hasArabic ? searchWikipedia(query, "en") : Promise.resolve([])
+  ]);
+  const combined = [...ddgHtml, ...ddgApi, ...wikiPrimary, ...wikiSecondary];
+  const seen = /* @__PURE__ */ new Set();
+  const sources = [];
+  for (const item of combined) {
+    if (!item?.url || !item?.title) continue;
+    const norm = item.url.replace(/\/$/, "").toLowerCase();
+    if (seen.has(norm)) continue;
+    seen.add(norm);
+    sources.push({
+      index: sources.length + 1,
+      title: item.title,
+      url: item.url,
+      snippet: item.snippet || "",
+      domain: item.domain || extractDomain(item.url)
+    });
+    if (sources.length >= maxResults) break;
+  }
+  if (sources.length === 0) {
+    return { sources: [], contextBlock: "" };
+  }
+  const lines = [
+    `[نتائج بحث الويب الحي بتاريخ ${(/* @__PURE__ */ new Date()).toISOString().slice(0, 10)}]`,
+    "استخدم المصادر التالية للإجابة بدقة واستشهد برقم المصدر مثل [1] أو [2] عند الاقتباس:",
+    ...sources.map((s) => `[${s.index}] ${s.title} (${s.domain})
+الرابط: ${s.url}
+الملخص: ${s.snippet}`),
+    "[نهاية نتائج البحث]"
+  ];
+  return {
+    sources,
+    contextBlock: lines.join("\n\n")
+  };
+}
+__name(performLiveWebSearch, "performLiveWebSearch");
 
 // src/ui/icons.js
 var ICON_180_PNG_B64 = "iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAYAAAA9zQYyAAAEGklEQVR42u3cWW4TURBA0f5jCo6HJE4IYRVskGWwFNbBgsCAQIoU1HN3VfVp6X7Grrw6fvKXmybws//25Yfi1XiABR5gAQ6x4AZZYIOs8rAtSCVQz/WP7j49KGClYUOrKbGnw2zpgIdDDbLKwAZZS8IOg3n39CD9t9VRw6xSqGHWmqgXx7x7upcGtxhqmFUGNcwqhRpmRUTtdta2b2mYVQo1zCrz1QNmlULd9gLvL28iLdUo0K2YP95LizcYNdDaDGgHq6io3c6qf0vDrFK3NNDaEOiztHqdQbd/f3aYig36GWqYVeqWBlpAS0BLa4N+PEthAlpAA620oGFWKdRAC+gN9fn713ABvTHQU6LIDLrqhwNooIEGGuhyoK8e71LWZZFTvtbSrXEOkQIaaKCBBroe6A93KRqEYsbXnh10gHNZM6CBBhpooIEGGmig5wdd5cNV7ayABhpooIEGGmiggQYaaKCBBhpooIEGGmigrx5uU9S6pECzRJ8vw76BBhpooIEGGmiggQYaaKCBBhpooIEGGug6oN9d/jhDbUuKNEv0+TLsG2iggQYaaKCBBjo06PvbFLUuKdAs0efLsG+ggQYaaKALgr5JUfuS4swSfb4M+wYaaKCBBhpooIEGGmiggQYaaKCBBlrFQFcoNegxv6MMdJ1znQb0+Wb1Rh18knmda7+ABhpooIEG2sEDDTTQzhVooIHuD/rt+bR6Yw4+y7zOtV9AAw000EAD7eCBBhpo5wo00EAPAH13Wr1RB59kXufaL6CBBjoK6GxlBJKt8qAjgYkOusKHC2iggQYaaKCBBhpooIEGGmigh4A+pqh9SXFmiT5fhn0DDTTQQANdD/TtMUWtSwo0S/T5MuwbaKCBBhpooIEGOjLoN5c/zlDbkiLNEn2+DPsGGmiggQYaaKCBBhpooIEGGmiggQYaaKALgb45pKh1SYFmiT5fhn0DDTTQQAMNNNBAAw000EADDTTQQAMNNNBAAw000EERjfkd5bmq8uECGmiggQYa6L+gT4cUDVrcjK89O+gA57Jm5UEPWSTQeQADDTTQL/X6tE9Zl0VO+VpLt8Y5RApooIEGGmiggQYa6Pwfjqigqwa0tgP61wO1ymAGWkBLaUEf91KYgBbQQAtoKQNoqJUB8zPQbmmVuZ27gb6WVg9oAQ21smF+EbRbWmVuZ7e0yt3OQKsc6E6oD9fSYo3C3AX0q8ubSEs1GjTUKoW5C2iotTbmXqChVinMvnqoxFcNt7TK3s5QqxxmqFUOcx/Uf2DvpM51ddVM/XR9Y6g1NeZZQEOtUpiHoP4Ne7+T/tXXT7PE03cosDXETLP0A7ZKQB6LGnCAQ2KeCjXs20IbGvMSsFW7JvJjQSqDGWyVgwy2SkKGWyURAw6wB3hgBz4/AQX8OwRdJa28AAAAAElFTkSuQmCC";
@@ -3925,6 +4432,243 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
     .install-step-num { width: 24px; height: 24px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-hover); font-weight: 800; font-size: 12px; display: grid; place-items: center; flex-shrink: 0; }
     .install-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: var(--success-soft); color: var(--success); font-size: 12px; font-weight: 700; align-self: flex-start; }
 
+    /* ---------------- v3.0 WORKSPACE SWITCHER, PERSONAS, SOURCES, IMAGE STUDIO & ARENA ---------------- */
+    .view-switcher {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 3px;
+      border-radius: 11px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+    }
+    .view-tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text-secondary);
+      transition: all 0.16s ease;
+      white-space: nowrap;
+    }
+    .view-tab:hover { color: var(--text-primary); }
+    .view-tab.active {
+      background: var(--accent);
+      color: #fff;
+      box-shadow: 0 2px 10px rgba(16, 185, 129, 0.25);
+    }
+    .view-tab svg { width: 15px; height: 15px; flex-shrink: 0; }
+
+    .workspace-view { flex: 1; display: none; min-height: 0; overflow: hidden; }
+    .workspace-view.active { display: flex; }
+
+    .persona-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 18px;
+      border-bottom: 1px solid var(--border-subtle);
+      background: var(--bg-surface);
+      overflow-x: auto;
+      flex-shrink: 0;
+    }
+    .persona-chip {
+      padding: 4px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      white-space: nowrap;
+      transition: all 0.15s;
+    }
+    .persona-chip:hover { color: var(--text-primary); border-color: var(--border-strong); }
+    .persona-chip.active {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: var(--accent-hover);
+    }
+
+    .composer-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .composer-toggles { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .toggle-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      transition: all 0.15s;
+    }
+    .toggle-pill:hover { color: var(--text-primary); border-color: var(--border-strong); }
+    .toggle-pill.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent-hover);
+    }
+    .toggle-pill svg { width: 14px; height: 14px; }
+
+    .inline-img-opts {
+      display: none;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      margin-bottom: 8px;
+      border-radius: 11px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      font-size: 12px;
+    }
+    .inline-img-opts.visible { display: flex; }
+    .inline-img-opts select {
+      height: 30px;
+      padding: 0 8px;
+      border-radius: 7px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-strong);
+      font-size: 12px;
+    }
+
+    .sources-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin-bottom: 12px;
+    }
+    .source-card {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 9px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      text-decoration: none;
+      color: var(--text-primary);
+      font-size: 12px;
+      max-width: 240px;
+      transition: border-color 0.15s;
+    }
+    .source-card:hover { border-color: var(--accent); }
+    .source-num {
+      width: 18px; height: 18px; border-radius: 50%;
+      background: var(--accent-soft); color: var(--accent-hover);
+      font-family: var(--font-mono); font-size: 10.5px; font-weight: 700;
+      display: grid; place-items: center; flex-shrink: 0;
+    }
+    .source-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    .chat-pane { position: relative; }
+    .drop-overlay {
+      position: absolute; inset: 12px; z-index: 80;
+      border-radius: 18px;
+      border: 2px dashed var(--accent);
+      background: rgba(7, 16, 14, 0.86);
+      display: none; align-items: center; justify-content: center;
+      flex-direction: column; gap: 8px;
+      color: var(--accent-hover); font-weight: 800; font-size: 16px;
+      pointer-events: none;
+    }
+    .chat-pane.drag-over .drop-overlay { display: flex; }
+
+    /* Dedicated Pro Image Studio */
+    .studio-scroll { flex: 1; overflow-y: auto; padding: 20px; width: 100%; }
+    .studio-grid { max-width: 1160px; margin: 0 auto; display: grid; grid-template-columns: 380px minmax(0, 1fr); gap: 18px; align-items: start; }
+    .panel-box {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+    }
+    .panel-box h3 { font-size: 15.5px; font-weight: 800; }
+    .chip-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+    .ratio-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+    .opt-btn {
+      padding: 7px 8px;
+      border-radius: 9px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-secondary);
+      text-align: center;
+      transition: all 0.15s;
+    }
+    .opt-btn:hover { color: var(--text-primary); border-color: var(--border-strong); }
+    .opt-btn.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-hover); }
+
+    .studio-stage {
+      min-height: 420px;
+      border-radius: var(--radius-lg);
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .studio-canvas-wrap {
+      flex: 1;
+      min-height: 360px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: #050b09;
+    }
+    .studio-canvas-wrap img, .studio-canvas-wrap canvas {
+      max-width: 100%; max-height: 520px; border-radius: 10px; object-fit: contain; display: block;
+    }
+    .gallery-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+      gap: 10px;
+    }
+    .gallery-thumb {
+      border-radius: 10px; overflow: hidden; border: 1px solid var(--border-subtle);
+      cursor: pointer; background: #050b09; aspect-ratio: 1 / 1; position: relative;
+    }
+    .gallery-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gallery-thumb:hover { border-color: var(--accent); }
+
+    /* Dual-Model Battle Arena */
+    .arena-wrap { max-width: 1160px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; width: 100%; }
+    .arena-controls { display: grid; grid-template-columns: 1fr 1fr auto; gap: 10px; align-items: end; }
+    .arena-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .arena-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-height: 260px;
+    }
+    .arena-card.winner { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+    .arena-card-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding-bottom: 10px; border-bottom: 1px solid var(--border-subtle);
+    }
+
     .sidebar-scrim { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 45; }
 
     @media (max-width: 960px) {
@@ -3935,6 +4679,10 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
       .starter-grid { grid-template-columns: 1fr; }
       .analytics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .artifact-drawer.open { position: fixed; inset: 0; width: 100%; min-width: 0; z-index: 200; }
+      .studio-grid { grid-template-columns: 1fr; }
+      .arena-controls, .arena-columns { grid-template-columns: 1fr; }
+      .topbar { padding: 0 10px; height: auto; min-height: 56px; flex-wrap: wrap; padding-top: 6px; padding-bottom: 6px; }
+      .view-tab span { display: none; }
     }
   </style>
 </head>
@@ -3945,7 +4693,7 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
     <div class="login-card">
       <div class="brand-mark">{I}</div>
       <h1>Free AI Gateway</h1>
-      <p class="lead">منصة الذكاء الاصطناعي الموحّدة متعددة المستخدمين · v2.0 Enterprise</p>
+      <p class="lead">منصة الذكاء الاصطناعي المتقدمة · v3.0 · Vision · FLUX · Web Search · Arena</p>
 
       <div class="auth-tabs" id="authTabs">
         <button type="button" class="auth-tab active" data-auth-tab="login">دخول حساب</button>
@@ -4065,6 +4813,20 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
       <header class="topbar">
         <div class="topbar-right">
           <button id="mobileMenuBtn" class="mobile-menu-btn" type="button" aria-label="القائمة">☰</button>
+          <div class="view-switcher" id="workspaceSwitcher" role="tablist">
+            <button type="button" class="view-tab active" data-view="chat" title="المحادثة والوكلاء">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+              <span>المحادثة</span>
+            </button>
+            <button type="button" class="view-tab" data-view="imageStudio" title="استوديو الصور الاحترافي">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+              <span>استوديو الصور</span>
+            </button>
+            <button type="button" class="view-tab" data-view="arena" title="مقارنة نموذجين جنباً إلى جنب">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v18M3 12h18M5 5l14 14M19 5L5 19"/></svg>
+              <span>ساحة المقارنة</span>
+            </button>
+          </div>
           <button id="openQuotaModalBtn" class="quota-trigger" type="button">
             <span class="status-dot"></span>
             <span id="activeRoutingLabel">Auto · جاري التحميل...</span>
@@ -4075,77 +4837,273 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
           <button id="projectSysPromptBtn" class="btn-ghost-sm" type="button" style="display:none;">شخصية المشروع</button>
           <button id="exportProjectMdBtn" class="btn-ghost-sm" type="button" style="display:none;">تصدير MD</button>
           <button id="topVaultBtn" class="btn-ghost-sm" type="button">مفاتيحي و BYOK</button>
-          <button id="topApiBtn" class="btn-ghost-sm" type="button">OpenAI API</button>
+          <button id="topApiBtn" class="btn-ghost-sm" type="button">API</button>
           <button id="themeToggleBtn" class="btn-ghost-sm" type="button" title="تبديل الوضع الليلي / النهاري">☀️</button>
         </div>
       </header>
 
-      <div class="split-area">
-        <section class="chat-pane">
-          <div id="messagesScroll" class="messages-scroll">
-            <div id="messagesContainer" class="messages-inner"></div>
-          </div>
+      <!-- VIEW 1: UNIFIED CHAT, VISION, WEB SEARCH, AGENTS & LIVE CANVAS -->
+      <div id="viewChat" class="workspace-view active">
+        <div class="split-area" style="width:100%;">
+          <section class="chat-pane" id="chatDropZone">
+            <div class="drop-overlay">
+              <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              <div>أفلت الصورة أو الملف هنا للتحليل الفوري (Vision / Document)</div>
+            </div>
 
-          <!-- COMPOSER -->
-          <div class="composer-wrap">
-            <div class="composer-inner">
-              <div class="mode-chips" id="taskModeChips">
-                <button type="button" class="mode-chip active" data-mode="auto">✨ ذكي تلقائي (بث حي)</button>
-                <button type="button" class="mode-chip" data-mode="code">💻 برمجة وتطبيقات</button>
-                <button type="button" class="mode-chip" data-mode="document">📄 سيرة ذاتية / PDF</button>
-                <button type="button" class="mode-chip" data-mode="image">🎨 صورة FLUX</button>
-                <button type="button" class="mode-chip" data-mode="video">🎬 فيديو + تعليق صوتي</button>
-              </div>
+            <div class="persona-bar" id="personaBar">
+              <button type="button" class="persona-chip active" data-persona="general">المساعد الشامل</button>
+              <button type="button" class="persona-chip" data-persona="architect">مهندس برمجيات</button>
+              <button type="button" class="persona-chip" data-persona="researcher">باحث علمي</button>
+              <button type="button" class="persona-chip" data-persona="designer">مدير إبداعي</button>
+              <button type="button" class="persona-chip" data-persona="security">أمن سيبراني</button>
+              <button type="button" class="persona-chip" data-persona="translator">مترجم محترف</button>
+            </div>
 
-              <div class="attach-preview-row">
-                <div id="visionPreviewBar" class="attach-chip">
-                  <img id="visionPreviewImg" src="" alt="صورة" />
-                  <span>صورة للتحليل (Vision)</span>
-                  <button id="clearVisionBtn" type="button" class="btn-ghost-sm">✕</button>
+            <div id="messagesScroll" class="messages-scroll">
+              <div id="messagesContainer" class="messages-inner"></div>
+            </div>
+
+            <!-- COMPOSER -->
+            <div class="composer-wrap">
+              <div class="composer-inner">
+                <div class="composer-toolbar">
+                  <div class="mode-chips" id="taskModeChips" style="margin-bottom:0;">
+                    <button type="button" class="mode-chip active" data-mode="auto">تلقائي ذكي</button>
+                    <button type="button" class="mode-chip" data-mode="code">برمجة وتطبيقات</button>
+                    <button type="button" class="mode-chip" data-mode="document">سيرة ذاتية / PDF</button>
+                    <button type="button" class="mode-chip" data-mode="image">توليد صورة</button>
+                    <button type="button" class="mode-chip" data-mode="video">فيديو + صوت</button>
+                  </div>
+                  <div class="composer-toggles">
+                    <button type="button" id="webSearchToggle" class="toggle-pill" title="بحث حي على الإنترنت مع استشهاد بالمصادر">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+                      <span>بحث الويب</span>
+                    </button>
+                    <button type="button" id="deepThinkingToggle" class="toggle-pill" title="تفعيل التحليل والاستدلال العميق (Deep Thinking)">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.44 2.5 2.5 0 0 1-2.96-3.08 3 3 0 0 1-.34-5.58 2.5 2.5 0 0 1 1.32-4.24 2.5 2.5 0 0 1 4.44-1.54z"/><path d="M14.5 2A2.5 2.5 0 0 0 12 4.5v15a2.5 2.5 0 0 0 4.96.44 2.5 2.5 0 0 0 2.96-3.08 3 3 0 0 0 .34-5.58 2.5 2.5 0 0 0-1.32-4.24 2.5 2.5 0 0 0-4.44-1.54z"/></svg>
+                      <span>تفكير عميق</span>
+                    </button>
+                  </div>
                 </div>
-                <div id="filePreviewBar" class="attach-chip">
-                  <span>📄 <strong id="filePreviewName">file.txt</strong></span>
-                  <button id="clearFileBtn" type="button" class="btn-ghost-sm">✕</button>
+
+                <div id="inlineImageOpts" class="inline-img-opts">
+                  <span style="color:var(--text-secondary); font-weight:700;">إعدادات الصورة:</span>
+                  <select id="chatImgEngine">
+                    <option value="auto">المحرك: تلقائي</option>
+                    <option value="flux-1-schnell">FLUX.1 Schnell (12B)</option>
+                    <option value="leonardo-lucid">Leonardo Lucid HD</option>
+                    <option value="leonardo-phoenix">Leonardo Phoenix 1.0</option>
+                  </select>
+                  <select id="chatImgStyle">
+                    <option value="auto">النمط: تلقائي</option>
+                    <option value="photo">واقعي سينمائي</option>
+                    <option value="logo">شعار وهوية</option>
+                    <option value="render3d">ثلاثي الأبعاد 3D</option>
+                    <option value="arch">تصميم معماري</option>
+                    <option value="art">لوحة فنية</option>
+                  </select>
+                  <select id="chatImgRatio">
+                    <option value="1:1">1:1 مربع</option>
+                    <option value="16:9">16:9 عريض</option>
+                    <option value="9:16">9:16 طولي</option>
+                    <option value="4:3">4:3 قياسي</option>
+                  </select>
+                </div>
+
+                <div class="attach-preview-row">
+                  <div id="visionPreviewBar" class="attach-chip">
+                    <img id="visionPreviewImg" src="" alt="صورة" />
+                    <span id="visionPreviewLabel">صورة جاهزة للتحليل البصري (Vision)</span>
+                    <button id="clearVisionBtn" type="button" class="btn-ghost-sm">✕</button>
+                  </div>
+                  <div id="filePreviewBar" class="attach-chip">
+                    <span>ملف: <strong id="filePreviewName">file.txt</strong></span>
+                    <button id="clearFileBtn" type="button" class="btn-ghost-sm">✕</button>
+                  </div>
+                </div>
+
+                <div class="composer-box">
+                  <input id="visionFileInput" type="file" accept="image/*" style="display:none;" />
+                  <input id="docFileInput" type="file" accept=".txt,.md,.csv,.json,.js,.ts,.py,.html,.css,.sql,.xml,.pdf" style="display:none;" />
+                  <button id="attachImageBtn" class="btn-tool" type="button" title="رفع أو التقاط صورة للتحليل البصري (Vision) — يدعم السحب واللصق Ctrl+V">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+                  </button>
+                  <button id="attachDocBtn" class="btn-tool" type="button" title="إرفاق ملف كود أو نص أو CSV أو PDF">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+                  </button>
+                  <textarea id="promptInput" rows="1" placeholder="اكتب سؤالك، أرفق أو الصق صورة (Ctrl+V)، فعّل بحث الويب، أو اطلب تطبيقاً أو صورة عالية الدقة..."></textarea>
+                  <button id="micBtn" class="btn-tool" type="button" title="إملاء صوتي بالمايك">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+                  </button>
+                  <button id="sendBtn" class="btn-send" type="button" title="إرسال">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
+                  </button>
+                </div>
+
+                <div class="composer-footer">
+                  <span>© 2026 Yasser Abbas Haroon · Gemma 4 Vision · Qwen 3.8 · GPT-OSS 120B · FLUX &amp; Leonardo HD</span>
+                  <span id="bindingStatusFoot">D1 · AI · R2</span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- LIVE ARTIFACT PREVIEW DRAWER -->
+          <aside id="artifactDrawer" class="artifact-drawer">
+            <div class="drawer-header">
+              <div id="drawerTitle" class="drawer-title">معاينة حية</div>
+              <div class="drawer-actions">
+                <button id="tabPreviewBtn" class="btn-ghost-sm" type="button">معاينة</button>
+                <button id="tabCodeBtn" class="btn-ghost-sm" type="button">الكود</button>
+                <button id="copyArtifactBtn" class="btn-ghost-sm" type="button">نسخ</button>
+                <button id="downloadHtmlBtn" class="btn-ghost-sm" type="button">HTML</button>
+                <button id="exportPdfBtn" class="btn-ghost-sm" type="button" style="background:var(--accent); color:#fff; border-color:transparent;">PDF</button>
+                <button id="fullscreenDrawerBtn" class="btn-ghost-sm" type="button" title="ملء الشاشة">⛶</button>
+                <button id="closeDrawerBtn" class="btn-ghost-sm" type="button">✕</button>
+              </div>
+            </div>
+            <div id="drawerBody" class="drawer-body">
+              <iframe id="artifactIframe" sandbox="allow-scripts allow-forms allow-modals"></iframe>
+              <pre id="artifactCodePre" class="drawer-code"></pre>
+            </div>
+          </aside>
+        </div>
+      </div>
+
+      <!-- VIEW 2: DEDICATED PRO IMAGE STUDIO -->
+      <div id="viewImageStudio" class="workspace-view">
+        <div class="studio-scroll">
+          <div class="studio-grid">
+            <div class="panel-box">
+              <h3>استوديو الصور الاحترافي (FLUX &amp; Leonardo)</h3>
+              <div class="field-wrap" style="margin-bottom:0;">
+                <label for="studioImgPrompt">وصف الصورة (بالعربية أو الإنجليزية)</label>
+                <textarea id="studioImgPrompt" rows="4" class="field-input" style="height:auto; padding:10px 12px; resize:vertical;" placeholder="مثال: أسد ذهبي ملكي وسط صحراء مضيئة وقت الغروب بتفاصيل سينمائية دقيقة..."></textarea>
+              </div>
+              <div class="field-wrap" style="margin-bottom:0;">
+                <label for="studioImgEngine">محرك التوليد</label>
+                <select id="studioImgEngine" class="field-input" style="height:38px;">
+                  <option value="auto">تلقائي ذكي (أفضل محرك للأبعاد)</option>
+                  <option value="flux-1-schnell">FLUX.1 Schnell (12B — سريع وواقعي)</option>
+                  <option value="leonardo-lucid">Leonardo Lucid Origin HD (جرافيك Full-HD)</option>
+                  <option value="leonardo-phoenix">Leonardo Phoenix 1.0 (تفاصيل دقيقة)</option>
+                </select>
+              </div>
+              <div>
+                <div style="font-size:12px; color:var(--text-secondary); font-weight:600; margin-bottom:6px;">النمط الفني</div>
+                <div class="chip-grid" id="studioStyleGrid">
+                  <button type="button" class="opt-btn active" data-img-style="auto">تلقائي ذكي</button>
+                  <button type="button" class="opt-btn" data-img-style="photo">واقعي سينمائي</button>
+                  <button type="button" class="opt-btn" data-img-style="logo">شعار وهوية</button>
+                  <button type="button" class="opt-btn" data-img-style="render3d">ثلاثي الأبعاد 3D</button>
+                  <button type="button" class="opt-btn" data-img-style="arch">تصميم معماري</button>
+                  <button type="button" class="opt-btn" data-img-style="art">لوحة فنية</button>
+                </div>
+              </div>
+              <div>
+                <div style="font-size:12px; color:var(--text-secondary); font-weight:600; margin-bottom:6px;">الأبعاد (Aspect Ratio)</div>
+                <div class="ratio-grid" id="studioRatioGrid">
+                  <button type="button" class="opt-btn active" data-img-ratio="1:1">1:1</button>
+                  <button type="button" class="opt-btn" data-img-ratio="16:9">16:9</button>
+                  <button type="button" class="opt-btn" data-img-ratio="9:16">9:16</button>
+                  <button type="button" class="opt-btn" data-img-ratio="4:3">4:3</button>
+                </div>
+              </div>
+              <div class="field-wrap" style="margin-bottom:0;">
+                <label for="studioOverlayText">نص عربي نقي فوق الصورة (اختياري — خط Cairo)</label>
+                <div style="display:flex; gap:6px;">
+                  <input id="studioOverlayText" class="field-input" style="height:36px;" placeholder="مثال: ياسر للذكاء الاصطناعي" />
+                  <select id="studioOverlayPos" class="field-input" style="height:36px; width:100px;">
+                    <option value="bottom">أسفل</option>
+                    <option value="center">وسط</option>
+                    <option value="top">أعلى</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field-wrap" style="margin-bottom:0;">
+                <label for="studioNegPrompt">عناصر مستبعدة (Negative Prompt — اختياري)</label>
+                <input id="studioNegPrompt" class="field-input" style="height:36px;" placeholder="مثال: ضبابي، نص مشوّه، إضاءة ضعيفة" />
+              </div>
+              <button type="button" id="studioGenerateImgBtn" class="btn-primary">توليد الصورة عالية الدقة</button>
+              <div id="studioImgErr" style="font-size:12.5px; color:var(--danger); min-height:18px;"></div>
+            </div>
+
+            <div style="display:flex; flex-direction:column; gap:16px;">
+              <div class="studio-stage">
+                <div class="studio-canvas-wrap" id="studioStageArea">
+                  <div style="text-align:center; color:var(--text-muted); padding:24px;">
+                    <div style="font-size:15px; font-weight:700; color:var(--text-secondary); margin-bottom:6px;">منصة العرض الفوري للصور</div>
+                    <div style="font-size:12.5px;">اكتب وصفاً بالعربية أو الإنجليزية واختر المحرك والنمط لتوليد صورتك خلال ثوانٍ.</div>
+                  </div>
+                </div>
+                <div class="media-controls" id="studioStageControls" style="display:none;">
+                  <span id="studioStageMeta" class="meta-pill">FLUX.1 Schnell</span>
+                  <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                    <button type="button" id="studioSendToVisionBtn" class="btn-ghost-sm">إرسال للتحليل (Vision)</button>
+                    <button type="button" id="studioDownloadBtn" class="btn-open-artifact">تحميل PNG</button>
+                  </div>
                 </div>
               </div>
 
-              <div class="composer-box">
-                <input id="visionFileInput" type="file" accept="image/jpeg,image/png,image/webp" style="display:none;" />
-                <input id="docFileInput" type="file" accept=".txt,.md,.csv,.json,.js,.ts,.py,.html,.css,.sql,.xml,.pdf" style="display:none;" />
-                <button id="attachImageBtn" class="btn-tool" type="button" title="إرفاق صورة للتحليل البصري (Vision)">🖼️</button>
-                <button id="attachDocBtn" class="btn-tool" type="button" title="إرفاق ملف نصي / كود / CSV / PDF للتحليل">📎</button>
-                <textarea id="promptInput" rows="1" placeholder="اسأل أي شيء، أرفق صورة أو ملفاً، اطلب كوداً، سيرة ذاتية PDF، صورة FLUX، أو فيديو بتعليق صوتي..."></textarea>
-                <button id="micBtn" class="btn-tool" type="button" title="إملاء صوتي بالمايك">🎙️</button>
-                <button id="sendBtn" class="btn-send" type="button" title="إرسال">⬆</button>
-              </div>
-
-              <div class="composer-footer">
-                <span>© 2026 Yasser Abbas Haroon · Multi-Tenant SaaS · BYOK AES-256-GCM · Live SSE Streaming</span>
-                <span id="bindingStatusFoot">D1 · R2</span>
+              <div class="panel-box">
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                  <h3>معرض صور الجلسة</h3>
+                  <span id="studioGalleryCount" class="meta-pill">0 صورة</span>
+                </div>
+                <div id="studioGalleryGrid" class="gallery-grid">
+                  <div style="font-size:12.5px; color:var(--text-muted);">ستظهر الصور المولّدة هنا للوصول السريع.</div>
+                </div>
               </div>
             </div>
           </div>
-        </section>
+        </div>
+      </div>
 
-        <!-- LIVE ARTIFACT PREVIEW DRAWER -->
-        <aside id="artifactDrawer" class="artifact-drawer">
-          <div class="drawer-header">
-            <div id="drawerTitle" class="drawer-title">معاينة حية</div>
-            <div class="drawer-actions">
-              <button id="tabPreviewBtn" class="btn-ghost-sm" type="button">معاينة</button>
-              <button id="tabCodeBtn" class="btn-ghost-sm" type="button">الكود</button>
-              <button id="copyArtifactBtn" class="btn-ghost-sm" type="button">نسخ</button>
-              <button id="downloadHtmlBtn" class="btn-ghost-sm" type="button">HTML</button>
-              <button id="exportPdfBtn" class="btn-ghost-sm" type="button" style="background:var(--accent); color:#fff; border-color:transparent;">PDF</button>
-              <button id="fullscreenDrawerBtn" class="btn-ghost-sm" type="button" title="ملء الشاشة">⛶</button>
-              <button id="closeDrawerBtn" class="btn-ghost-sm" type="button">✕</button>
+      <!-- VIEW 3: DUAL-MODEL BATTLE ARENA -->
+      <div id="viewArena" class="workspace-view">
+        <div class="studio-scroll">
+          <div class="arena-wrap">
+            <div class="panel-box">
+              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                <div>
+                  <h3>ساحة المقارنة الحية (Dual-Model Arena)</h3>
+                  <p style="font-size:12.5px; color:var(--text-secondary);">اختبر نموذجين عالميين في نفس اللحظة على نفس السؤال أو الصورة وقارن الدقة والسرعة.</p>
+                </div>
+                <button type="button" id="arenaDeepToggle" class="toggle-pill">تفكير عميق</button>
+              </div>
+              <div class="arena-controls">
+                <div class="field-wrap" style="margin-bottom:0;">
+                  <label for="arenaModelA">النموذج الأول (A)</label>
+                  <select id="arenaModelA" class="field-input" style="height:38px;"></select>
+                </div>
+                <div class="field-wrap" style="margin-bottom:0;">
+                  <label for="arenaModelB">النموذج الثاني (B)</label>
+                  <select id="arenaModelB" class="field-input" style="height:38px;"></select>
+                </div>
+                <button type="button" id="arenaRunBtn" class="btn-primary" style="height:38px; padding:0 20px; width:auto;">بدء المقارنة</button>
+              </div>
+              <textarea id="arenaPromptInput" rows="3" class="field-input" style="height:auto; padding:10px 12px; resize:vertical;" placeholder="اكتب تحدياً برمجياً أو علمياً أو تحليلياً لمقارنة النموذجين جنباً إلى جنب..."></textarea>
+            </div>
+
+            <div class="arena-columns">
+              <div class="arena-card" id="arenaCardA">
+                <div class="arena-card-head">
+                  <div><strong id="arenaTitleA">النموذج الأول</strong> <span id="arenaMetaA" class="meta-pill">--</span></div>
+                  <button type="button" class="btn-ghost-sm accent" data-arena-vote="A">اختيار كأفضل</button>
+                </div>
+                <div id="arenaBodyA" class="md-content" style="color:var(--text-muted); font-size:13.5px;">بانتظار بدء المقارنة...</div>
+              </div>
+              <div class="arena-card" id="arenaCardB">
+                <div class="arena-card-head">
+                  <div><strong id="arenaTitleB">النموذج الثاني</strong> <span id="arenaMetaB" class="meta-pill">--</span></div>
+                  <button type="button" class="btn-ghost-sm accent" data-arena-vote="B">اختيار كأفضل</button>
+                </div>
+                <div id="arenaBodyB" class="md-content" style="color:var(--text-muted); font-size:13.5px;">بانتظار بدء المقارنة...</div>
+              </div>
             </div>
           </div>
-          <div id="drawerBody" class="drawer-body">
-            <iframe id="artifactIframe" sandbox="allow-scripts allow-forms allow-modals"></iframe>
-            <pre id="artifactCodePre" class="drawer-code"></pre>
-          </div>
-        </aside>
+        </div>
       </div>
     </main>
   </div>
@@ -4246,6 +5204,15 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
         authTab: 'login',
         turnstileToken: '',
         turnstileWidgetId: null,
+        workspaceView: 'chat',
+        personaId: 'general',
+        webSearch: false,
+        deepThinking: false,
+        studioStyle: 'auto',
+        studioRatio: '1:1',
+        studioGallery: [],
+        studioActiveImage: null,
+        arenaDeep: false,
         projects: [],
         activeProjectId: null,
         projectSearchQuery: '',
@@ -4509,10 +5476,15 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
       });
 
       async function init() {
-        // Apply PWA shortcut mode (?mode=image|document|code|video|auto)
-        const qsMode = new URLSearchParams(window.location.search).get('mode');
+        // Apply PWA shortcut mode (?mode=image|document|code|video|auto) or ?view=imageStudio|arena
+        const qs = new URLSearchParams(window.location.search);
+        const qsMode = qs.get('mode');
         if (qsMode && ['auto', 'code', 'document', 'image', 'video'].includes(qsMode)) {
           setTaskMode(qsMode);
+        }
+        const qsView = qs.get('view');
+        if (qsView && ['chat', 'imageStudio', 'arena'].includes(qsView)) {
+          switchWorkspace(qsView);
         }
         try {
           const me = await apiFetch('/api/auth/me');
@@ -4681,54 +5653,94 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
         setTimeout(() => URL.revokeObjectURL(url), 3000);
       });
 
-      // ---------------- VISION & DOCUMENT ATTACHMENTS ----------------
-      $('attachImageBtn').addEventListener('click', () => $('visionFileInput').click());
-      $('clearVisionBtn').addEventListener('click', () => {
-        state.pendingImageDataUrl = null;
-        $('visionFileInput').value = '';
-        $('visionPreviewBar').classList.remove('visible');
+      // ---------------- v3.0 WORKSPACE SWITCHER, PERSONAS & FRONTIER TOGGLES ----------------
+      function switchWorkspace(view) {
+        state.workspaceView = view;
+        document.querySelectorAll('#workspaceSwitcher .view-tab').forEach((b) => {
+          b.classList.toggle('active', b.getAttribute('data-view') === view);
+        });
+        $('viewChat').classList.toggle('active', view === 'chat');
+        $('viewImageStudio').classList.toggle('active', view === 'imageStudio');
+        $('viewArena').classList.toggle('active', view === 'arena');
+      }
+      $('workspaceSwitcher').addEventListener('click', (e) => {
+        const tab = e.target.closest('[data-view]');
+        if (tab) switchWorkspace(tab.getAttribute('data-view'));
       });
-      $('visionFileInput').addEventListener('change', (e) => {
-        const file = e.target.files?.[0];
+
+      $('personaBar').addEventListener('click', (e) => {
+        const chip = e.target.closest('[data-persona]');
+        if (!chip) return;
+        state.personaId = chip.getAttribute('data-persona') || 'general';
+        document.querySelectorAll('#personaBar .persona-chip').forEach((c) => {
+          c.classList.toggle('active', c.getAttribute('data-persona') === state.personaId);
+        });
+      });
+
+      $('webSearchToggle').addEventListener('click', () => {
+        state.webSearch = !state.webSearch;
+        $('webSearchToggle').classList.toggle('active', state.webSearch);
+      });
+
+      $('deepThinkingToggle').addEventListener('click', () => {
+        state.deepThinking = !state.deepThinking;
+        $('deepThinkingToggle').classList.toggle('active', state.deepThinking);
+      });
+
+      // ---------------- VISION (PICKER + DRAG/DROP + PASTE) & DOCUMENT ATTACHMENTS ----------------
+      function setPendingVisionDataUrl(dataUrl, label) {
+        state.pendingImageDataUrl = dataUrl;
+        $('visionPreviewImg').src = dataUrl;
+        $('visionPreviewLabel').textContent = label || 'صورة جاهزة للتحليل البصري (Vision)';
+        $('visionPreviewBar').classList.add('visible');
+      }
+
+      function attachVisionImageFile(file) {
         if (!file) return;
         const reader = new FileReader();
         reader.onload = () => {
+          const rawUrl = String(reader.result || '');
           const img = new Image();
           img.onload = () => {
-            const maxDim = 1280;
-            let w = img.width, h = img.height;
-            if (w > maxDim || h > maxDim) {
-              const r = Math.min(maxDim / w, maxDim / h);
-              w = Math.round(w * r);
-              h = Math.round(h * r);
+            try {
+              const maxDim = 1280;
+              let w = img.width, h = img.height;
+              if (w > maxDim || h > maxDim) {
+                const r = Math.min(maxDim / w, maxDim / h);
+                w = Math.round(w * r);
+                h = Math.round(h * r);
+              }
+              const c = document.createElement('canvas');
+              c.width = w;
+              c.height = h;
+              c.getContext('2d').drawImage(img, 0, 0, w, h);
+              const compressed = c.toDataURL('image/jpeg', 0.85);
+              setPendingVisionDataUrl(compressed, 'صورة Vision (' + w + '×' + h + ')');
+            } catch {
+              if (/^data:image\\/(jpeg|jpg|png|webp);base64,/i.test(rawUrl)) {
+                setPendingVisionDataUrl(rawUrl, 'صورة جاهزة للتحليل البصري (Vision)');
+              } else {
+                alert('يرجى اختيار صورة بصيغة JPG أو PNG أو WebP.');
+              }
             }
-            const c = document.createElement('canvas');
-            c.width = w;
-            c.height = h;
-            c.getContext('2d').drawImage(img, 0, 0, w, h);
-            const dataUrl = c.toDataURL('image/jpeg', 0.85);
-            state.pendingImageDataUrl = dataUrl;
-            $('visionPreviewImg').src = dataUrl;
-            $('visionPreviewBar').classList.add('visible');
           };
-          img.src = String(reader.result || '');
+          img.onerror = () => {
+            if (/^data:image\\/(jpeg|jpg|png|webp);base64,/i.test(rawUrl)) {
+              setPendingVisionDataUrl(rawUrl, 'صورة جاهزة للتحليل البصري (Vision)');
+            } else {
+              alert('تعذر قراءة هذه الصورة؛ جرب حفظها بصيغة JPG أو PNG.');
+            }
+          };
+          img.src = rawUrl;
         };
         reader.readAsDataURL(file);
-      });
+      }
 
-      $('attachDocBtn').addEventListener('click', () => $('docFileInput').click());
-      $('clearFileBtn').addEventListener('click', () => {
-        state.pendingFile = null;
-        $('docFileInput').value = '';
-        $('filePreviewBar').classList.remove('visible');
-      });
-      $('docFileInput').addEventListener('change', async (e) => {
-        const file = e.target.files?.[0];
+      async function attachDocumentFile(file) {
         if (!file) return;
         try {
           let content = '';
           if (file.name.toLowerCase().endsWith('.pdf')) {
-            // Lightweight UTF-8/ASCII text extractor for searchable PDFs
             const buf = new Uint8Array(await file.arrayBuffer());
             const raw = new TextDecoder('latin1').decode(buf);
             const chunks = raw.match(/\\(([^()]{3,200})\\)/g) || [];
@@ -4742,6 +5754,236 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
           $('filePreviewBar').classList.add('visible');
         } catch {
           alert('تعذر قراءة الملف المحدد.');
+        }
+      }
+
+      $('attachImageBtn').addEventListener('click', () => $('visionFileInput').click());
+      $('clearVisionBtn').addEventListener('click', () => {
+        state.pendingImageDataUrl = null;
+        $('visionFileInput').value = '';
+        $('visionPreviewBar').classList.remove('visible');
+      });
+      $('visionFileInput').addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (file) attachVisionImageFile(file);
+      });
+
+      $('attachDocBtn').addEventListener('click', () => $('docFileInput').click());
+      $('clearFileBtn').addEventListener('click', () => {
+        state.pendingFile = null;
+        $('docFileInput').value = '';
+        $('filePreviewBar').classList.remove('visible');
+      });
+      $('docFileInput').addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (file) attachDocumentFile(file);
+      });
+
+      // Drag & drop + Ctrl+V screenshot paste onto chat workspace
+      const dropZone = $('chatDropZone');
+      if (dropZone) {
+        dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+        dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+        dropZone.addEventListener('drop', (e) => {
+          e.preventDefault();
+          dropZone.classList.remove('drag-over');
+          const file = e.dataTransfer?.files?.[0];
+          if (!file) return;
+          if ((file.type || '').startsWith('image/')) attachVisionImageFile(file);
+          else attachDocumentFile(file);
+        });
+      }
+      promptInput.addEventListener('paste', (e) => {
+        const items = e.clipboardData?.items || [];
+        for (let i = 0; i < items.length; i++) {
+          if (items[i].type && items[i].type.startsWith('image/')) {
+            const blob = items[i].getAsFile();
+            if (blob) { attachVisionImageFile(blob); e.preventDefault(); break; }
+          }
+        }
+      });
+
+      // ---------------- DEDICATED PRO IMAGE STUDIO CONTROLLER ----------------
+      $('studioStyleGrid').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-img-style]');
+        if (!btn) return;
+        state.studioStyle = btn.getAttribute('data-img-style');
+        document.querySelectorAll('#studioStyleGrid .opt-btn').forEach((b) => b.classList.toggle('active', b === btn));
+      });
+      $('studioRatioGrid').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-img-ratio]');
+        if (!btn) return;
+        state.studioRatio = btn.getAttribute('data-img-ratio');
+        document.querySelectorAll('#studioRatioGrid .opt-btn').forEach((b) => b.classList.toggle('active', b === btn));
+      });
+
+      function renderStudioStage(item) {
+        state.studioActiveImage = item;
+        const stage = $('studioStageArea');
+        stage.innerHTML =
+          '<canvas id="studioOverlayCanvas" style="display:none;"></canvas>' +
+          '<img id="studioRawImg" src="' + escapeAttr(item.imageUrl) + '" alt="Generated art" crossorigin="anonymous" />';
+        $('studioStageControls').style.display = 'flex';
+        $('studioStageMeta').textContent = (item.modelLabel || 'Image AI') + ' · ' + (item.aspectRatio || '1:1') + (item.latencyMs ? ' · ' + (item.latencyMs / 1000).toFixed(1) + 's' : '');
+
+        const rawImg = $('studioRawImg');
+        const redrawStudio = () => {
+          const txt = ($('studioOverlayText')?.value || '').trim();
+          const pos = $('studioOverlayPos')?.value || 'bottom';
+          const canvas = $('studioOverlayCanvas');
+          if (!rawImg || !canvas || !rawImg.naturalWidth) return;
+          if (!txt) { canvas.style.display = 'none'; rawImg.style.display = 'block'; return; }
+          const w = rawImg.naturalWidth, h = rawImg.naturalHeight;
+          canvas.width = w; canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(rawImg, 0, 0, w, h);
+          const bandH = Math.round(h * 0.22);
+          let yBand = h - bandH, yText = h - Math.round(bandH * 0.44);
+          if (pos === 'top') { yBand = 0; yText = Math.round(bandH * 0.56); }
+          else if (pos === 'center') { yBand = Math.round((h - bandH) / 2); yText = Math.round(h / 2); }
+          const grad = ctx.createLinearGradient(0, yBand, 0, yBand + bandH);
+          grad.addColorStop(0, 'rgba(6,10,18,0.08)'); grad.addColorStop(0.5, 'rgba(6,10,18,0.72)'); grad.addColorStop(1, 'rgba(6,10,18,0.86)');
+          ctx.fillStyle = grad; ctx.fillRect(0, yBand, w, bandH);
+          ctx.font = '800 ' + Math.max(28, Math.round(w * 0.072)) + 'px Cairo, sans-serif';
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.direction = 'rtl';
+          ctx.shadowColor = 'rgba(0,0,0,0.65)'; ctx.shadowBlur = 14; ctx.fillStyle = '#ffffff';
+          ctx.fillText(txt, w / 2, yText, w * 0.88);
+          rawImg.style.display = 'none'; canvas.style.display = 'block';
+        };
+        if (rawImg.complete && rawImg.naturalWidth > 0) redrawStudio();
+        else rawImg.addEventListener('load', redrawStudio, { once: true });
+        $('studioOverlayText').oninput = redrawStudio;
+        $('studioOverlayPos').onchange = redrawStudio;
+      }
+
+      function renderStudioGallery() {
+        $('studioGalleryCount').textContent = state.studioGallery.length + ' صورة';
+        if (!state.studioGallery.length) return;
+        $('studioGalleryGrid').innerHTML = state.studioGallery.map((g, i) =>
+          '<div class="gallery-thumb" data-gal-idx="' + i + '" title="' + escapeAttr(g.modelLabel || '') + '">' +
+            '<img src="' + escapeAttr(g.imageUrl) + '" alt="Gallery" />' +
+          '</div>'
+        ).join('');
+      }
+      $('studioGalleryGrid').addEventListener('click', (e) => {
+        const el = e.target.closest('[data-gal-idx]');
+        if (el) {
+          const item = state.studioGallery[Number(el.getAttribute('data-gal-idx'))];
+          if (item) renderStudioStage(item);
+        }
+      });
+
+      $('studioGenerateImgBtn').addEventListener('click', async () => {
+        const prompt = $('studioImgPrompt').value.trim();
+        if (!prompt) { $('studioImgErr').textContent = 'اكتب وصفاً للصورة أولاً.'; return; }
+        $('studioImgErr').textContent = '';
+        const btn = $('studioGenerateImgBtn');
+        btn.disabled = true;
+        btn.textContent = 'جاري توليد الصورة...';
+        $('studioStageArea').innerHTML = '<div style="text-align:center; color:var(--accent-hover); font-weight:700; padding:32px;">جاري المعالجة والرسم عبر محركات Cloudflare AI...</div>';
+        try {
+          const res = await apiFetch('/api/media/image', {
+            method: 'POST',
+            body: JSON.stringify({
+              prompt,
+              engine: $('studioImgEngine').value,
+              style: state.studioStyle,
+              aspectRatio: state.studioRatio,
+              negativePrompt: $('studioNegPrompt').value.trim(),
+            }),
+          });
+          if (res.overlayText && !$('studioOverlayText').value.trim()) {
+            $('studioOverlayText').value = res.overlayText;
+          }
+          state.studioGallery.unshift(res);
+          renderStudioStage(res);
+          renderStudioGallery();
+          loadStatus();
+        } catch (err) {
+          $('studioImgErr').textContent = err.message || 'تعذر توليد الصورة.';
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'توليد الصورة عالية الدقة';
+        }
+      });
+
+      $('studioDownloadBtn').addEventListener('click', () => {
+        const canvas = $('studioOverlayCanvas');
+        const img = $('studioRawImg');
+        const txt = ($('studioOverlayText')?.value || '').trim();
+        const a = document.createElement('a');
+        a.download = 'studio-yasser-' + Date.now() + '.png';
+        a.href = (txt && canvas && canvas.width > 0) ? canvas.toDataURL('image/png') : (img?.src || '');
+        a.click();
+      });
+
+      $('studioSendToVisionBtn').addEventListener('click', () => {
+        const img = $('studioRawImg');
+        if (!img?.src) return;
+        if (img.src.startsWith('data:image/')) {
+          setPendingVisionDataUrl(img.src, 'صورة من الاستوديو للتحليل (Vision)');
+        } else {
+          const c = document.createElement('canvas');
+          c.width = img.naturalWidth || 512; c.height = img.naturalHeight || 512;
+          c.getContext('2d').drawImage(img, 0, 0);
+          setPendingVisionDataUrl(c.toDataURL('image/jpeg', 0.88), 'صورة من الاستوديو للتحليل (Vision)');
+        }
+        switchWorkspace('chat');
+        promptInput.focus();
+      });
+
+      // ---------------- DUAL-MODEL BATTLE ARENA CONTROLLER ----------------
+      $('arenaDeepToggle').addEventListener('click', () => {
+        state.arenaDeep = !state.arenaDeep;
+        $('arenaDeepToggle').classList.toggle('active', state.arenaDeep);
+      });
+      $('viewArena').addEventListener('click', (e) => {
+        const vote = e.target.closest('[data-arena-vote]')?.getAttribute('data-arena-vote');
+        if (!vote) return;
+        $('arenaCardA').classList.toggle('winner', vote === 'A');
+        $('arenaCardB').classList.toggle('winner', vote === 'B');
+      });
+      $('arenaRunBtn').addEventListener('click', async () => {
+        const prompt = $('arenaPromptInput').value.trim();
+        if (!prompt) return;
+        const btn = $('arenaRunBtn');
+        btn.disabled = true;
+        btn.textContent = 'جاري المقارنة...';
+        $('arenaCardA').classList.remove('winner');
+        $('arenaCardB').classList.remove('winner');
+        $('arenaBodyA').innerHTML = '<span style="color:var(--text-secondary);">جاري تشغيل النموذج الأول...</span>';
+        $('arenaBodyB').innerHTML = '<span style="color:var(--text-secondary);">جاري تشغيل النموذج الثاني...</span>';
+        try {
+          const res = await apiFetch('/api/arena', {
+            method: 'POST',
+            body: JSON.stringify({
+              prompt,
+              modelA: $('arenaModelA').value,
+              modelB: $('arenaModelB').value,
+              personaId: state.personaId,
+              deepThinking: state.arenaDeep,
+              imageDataUrl: state.pendingImageDataUrl || undefined,
+            }),
+          });
+          const renderSide = (side, titleEl, metaEl, bodyEl) => {
+            titleEl.textContent = side.modelLabel || side.model;
+            if (!side.ok) {
+              metaEl.textContent = 'خطأ';
+              bodyEl.innerHTML = '<span style="color:var(--danger);">' + escapeHtml(side.error || 'تعذر التشغيل') + '</span>';
+              return;
+            }
+            metaEl.textContent = (side.latencyMs ? (side.latencyMs / 1000).toFixed(1) + 's' : '') + (side.tokens ? ' · ' + side.tokens + ' tok' : '');
+            const think = side.reasoning ? '<details class="think-box"><summary>مسار التفكير</summary><pre>' + escapeHtml(side.reasoning) + '</pre></details>' : '';
+            bodyEl.innerHTML = think + renderMarkdown(side.content);
+          };
+          renderSide(res.left, $('arenaTitleA'), $('arenaMetaA'), $('arenaBodyA'));
+          renderSide(res.right, $('arenaTitleB'), $('arenaMetaB'), $('arenaBodyB'));
+          loadStatus();
+        } catch (err) {
+          $('arenaBodyA').textContent = err.message || 'تعذر تشغيل المقارنة.';
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'بدء المقارنة';
         }
       });
 
@@ -4769,14 +6011,29 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
         $('modeAutoBtn').classList.toggle('active', state.routingMode === 'auto');
         $('modeManualBtn').classList.toggle('active', state.routingMode === 'manual');
 
+        // Populate Dual-Model Arena selects once
+        const selA = $('arenaModelA'), selB = $('arenaModelB');
+        if (selA && selB && selA.options.length === 0) {
+          const ready = st.models.filter((m) => m.configured);
+          const list = ready.length >= 2 ? ready : st.models;
+          const optsHtml = list.map((m) => '<option value="' + escapeAttr(m.id) + '">' + escapeHtml(m.label + ' (' + m.providerLabel + ')') + '</option>').join('');
+          selA.innerHTML = optsHtml;
+          selB.innerHTML = optsHtml;
+          if (list.length >= 2) {
+            selA.value = list[0].id;
+            selB.value = list[1].id;
+          }
+        }
+
         sidebarModelsList.innerHTML = st.models.map((m) => {
           const isSel = state.routingMode === 'manual' && state.selectedModel === m.id;
           const dim = !m.configured || m.status === 'exhausted' ? ' dimmed' : '';
           const barClass = m.status === 'cooldown' || m.percentLeft < 25 ? ' warn' : m.status === 'exhausted' ? ' danger' : '';
           const rightText = !m.configured ? 'غير مفعّل' : m.status === 'cooldown' ? 'تهدئة' : m.remaining.toLocaleString('en-US') + ' left';
+          const visTag = m.supportsVision ? ' · Vision' : '';
           return '<div class="model-row' + (isSel ? ' selected' : '') + dim + '" data-model-id="' + escapeAttr(m.id) + '">' +
             '<div class="model-row-top"><span class="model-name">' + escapeHtml(m.label) + '</span><span class="model-quota-num">' + escapeHtml(rightText) + '</span></div>' +
-            '<div class="model-row-top" style="margin-top:2px;"><span class="model-provider-tag">' + escapeHtml(m.providerLabel) + '</span><span style="font-size:10px; color:var(--text-muted);">' + m.percentLeft + '%</span></div>' +
+            '<div class="model-row-top" style="margin-top:2px;"><span class="model-provider-tag">' + escapeHtml(m.providerLabel + visTag) + '</span><span style="font-size:10px; color:var(--text-muted);">' + m.percentLeft + '%</span></div>' +
             '<div class="quota-bar"><div class="quota-bar-fill' + barClass + '" style="width:' + (m.configured ? m.percentLeft : 0) + '%"></div></div>' +
           '</div>';
         }).join('');
@@ -5081,18 +6338,30 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
       });
 
       // ---------------- MESSAGES & TRUE STREAMING RENDER ----------------
+      function renderSourcesStrip(sources) {
+        if (!Array.isArray(sources) || !sources.length) return '';
+        return '<div class="sources-strip">' + sources.map((s, i) =>
+          '<a class="source-pill" href="' + escapeAttr(s.url) + '" target="_blank" rel="noopener noreferrer" title="' + escapeAttr(s.snippet || s.title) + '">' +
+            '<span class="source-idx">' + (s.index || (i + 1)) + '</span>' +
+            '<span>' + escapeHtml(s.domain || s.title || 'مصدر') + '</span>' +
+          '</a>'
+        ).join('') + '</div>';
+      }
+
       function renderMessages() {
         if (!state.messages.length) {
           messagesContainer.innerHTML =
             '<div class="welcome-box">' +
               '<div class="brand-mark" style="margin-bottom:14px;">{I}</div>' +
-              '<h2>مساعدك الذكي الموحّد · بث حي بدون توقّف</h2>' +
-              '<p>منصة متعددة المستخدمين بمعزل كامل، بث فوري حرفاً بحرف، خزنة BYOK مشفّرة، تحليل الصور والملفات، معاينة الأكواد وPDF، وتوليد صور FLUX وفيديو LTX بالتعليق الصوتي.</p>' +
+              '<h2>بوابة الذكاء الاصطناعي v3.0 · رؤية وتفكير وتوليد فوري</h2>' +
+              '<p>نماذج الجيل الجديد (Gemma 4 26B Vision · Qwen 3.8 27B · GPT-OSS 120B · Llama 4 Scout) مع بحث ويب حي بالمصادر، تحليل الصور بالسحب أو اللصق، استوديو صور FLUX و Leonardo HD، وساحة المقارنة الحية.</p>' +
               '<div class="starter-grid">' +
-                '<button type="button" class="starter-card" data-starter-mode="code" data-starter="اكتب لي صفحة HTML كاملة فيها آلة حاسبة احترافية بتصميم عصري ودعم لوحة المفاتيح"><span class="starter-tag">💻 تطبيق حي ومعاينة فورية</span><span class="starter-text">آلة حاسبة احترافية بملف HTML حي</span></button>' +
-                '<button type="button" class="starter-card" data-starter-mode="document" data-starter="اعمل لي سيرة ذاتية احترافية لمصمم جرافيك اسمه سامي بخبرة 5 سنوات جاهزة للتصدير PDF"><span class="starter-tag">📄 سيرة ذاتية PDF</span><span class="starter-text">سيرة ذاتية احترافية جاهزة للطباعة A4</span></button>' +
-                '<button type="button" class="starter-card" data-starter-mode="image" data-starter="ارسم شعار مقهى عربي عصري مع كوب قهوة ذهبي واكتب عليه باسم &quot;نجمة&quot;"><span class="starter-tag">🎨 صورة FLUX + خط عربي سليم</span><span class="starter-text">شعار مقهى عربي باسم "نجمة"</span></button>' +
-                '<button type="button" class="starter-card" data-starter-mode="video" data-starter="اعمل لي فيديو جمل ماشي بالصحراء وقت الغروب مع تعليق صوتي عربي"><span class="starter-tag">🎬 LTX-Video + Gemini TTS</span><span class="starter-text">فيديو جمل بالصحراء مع تعليق صوتي</span></button>' +
+                '<button type="button" class="starter-card" data-jump-view="imageStudio"><span class="starter-tag">استوديو الصور HD</span><span class="starter-text">افتح محركات FLUX.1 Schnell و Leonardo Lucid و Phoenix بأبعاد وأنماط فنية</span></button>' +
+                '<button type="button" class="starter-card" data-jump-view="arena"><span class="starter-tag">ساحة المقارنة الحية</span><span class="starter-text">اختبر نموذجين عالميين معاً على نفس السؤال وقارن الدقة والسرعة</span></button>' +
+                '<button type="button" class="starter-card" data-starter-mode="code" data-starter="اكتب لي لوحة متابعة مالية تفاعلية بملف HTML كامل تتضمن رسوماً بيانية وتبديل الوضع الليلي والنهاري"><span class="starter-tag">تطبيق حي ومعاينة فورية</span><span class="starter-text">لوحة متابعة مالية تفاعلية جاهزة للتشغيل الفوري</span></button>' +
+                '<button type="button" class="starter-card" data-starter-web="1" data-starter-mode="auto" data-starter="ما أبرز مستجدات الذكاء الاصطناعي والنماذج المفتوحة حالياً؟ اذكر المصادر"><span class="starter-tag">بحث ويب حي بالمصادر</span><span class="starter-text">تقرير محدث من الإنترنت مع روابط المصادر الموثقة</span></button>' +
+                '<button type="button" class="starter-card" data-starter-mode="document" data-starter="اعمل لي سيرة ذاتية احترافية لمهندس برمجيات أول بخبرة 6 سنوات جاهزة للطباعة A4 والتصدير PDF"><span class="starter-tag">مستند A4 جاهز PDF</span><span class="starter-text">سيرة ذاتية عصرية منسقة للطباعة المباشرة</span></button>' +
+                '<button type="button" class="starter-card" data-starter-mode="image" data-starter="ارسم شعار مقهى عربي فاخر مع كوب قهوة ذهبي بإضاءة سينمائية واكتب عليه باسم &quot;نجمة&quot;"><span class="starter-tag">توليد صورة داخل الدردشة</span><span class="starter-text">شعار مقهى عربي باسم "نجمة" بخط عربي نقي</span></button>' +
               '</div>' +
             '</div>';
           return;
@@ -5106,14 +6375,15 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
         if (m.role === 'user') {
           const thumbUrl = m.mediaMeta?.imageUrl || m.mediaMeta?.imageDataUrl || '';
           const thumbHtml = thumbUrl ? '<img class="user-vision-thumb" src="' + escapeAttr(thumbUrl) + '" alt="صورة مرفقة" />' : '';
-          const fileTag = m.mediaMeta?.fileName ? '<div class="meta-pill" style="margin-bottom:6px;">📄 ' + escapeHtml(m.mediaMeta.fileName) + '</div>' : '';
+          const fileTag = m.mediaMeta?.fileName ? '<div class="meta-pill" style="margin-bottom:6px;">ملف: ' + escapeHtml(m.mediaMeta.fileName) + '</div>' : '';
           const displayContent = m.mediaMeta?.fileName ? String(m.content || '').split('[محتوى الملف المرفق:')[0].trim() : m.content;
           return '<div class="msg user"><div class="msg-bubble">' + thumbHtml + fileTag + escapeHtml(displayContent) + '</div></div>';
         }
 
         const fo = m.failover || {};
+        const sourcesHtml = renderSourcesStrip(fo.webSources);
         const reasoningHtml = fo.reasoning
-          ? '<details class="think-box"><summary>سلسلة التفكير الاستدلالي</summary><pre>' + escapeHtml(fo.reasoning) + '</pre></details>'
+          ? '<details class="think-box"><summary>مسار التفكير والتحليل العميق</summary><pre>' + escapeHtml(fo.reasoning) + '</pre></details>'
           : '';
 
         const artifact = fo.artifact || null;
@@ -5125,11 +6395,12 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
         if (m.mediaType === 'image' && m.mediaMeta?.imageUrl) {
           const imgUrl = m.mediaMeta.imageUrl;
           const overlayText = m.mediaMeta.overlayText || '';
+          const imgBadge = (m.mediaMeta.modelLabel || 'FLUX & Leonardo HD') + (m.mediaMeta.aspectRatio ? ' · ' + m.mediaMeta.aspectRatio : '');
           mediaHtml =
             '<div class="media-card" data-image-widget="' + idx + '" data-src="' + escapeAttr(imgUrl) + '">' +
               '<div class="media-stage"><canvas id="imgCanvas-' + idx + '" style="display:none;"></canvas><img id="imgRaw-' + idx + '" src="' + escapeAttr(imgUrl) + '" alt="Generated image" crossorigin="anonymous" /></div>' +
               '<div class="overlay-controls"><span style="color:var(--text-secondary); font-weight:600;">نص عربي:</span><input type="text" id="overlayInput-' + idx + '" value="' + escapeAttr(overlayText) + '" placeholder="أضف اسماً بخط عربي سليم..." /><select id="overlayPos-' + idx + '"><option value="bottom">أسفل</option><option value="center">وسط</option><option value="top">أعلى</option></select></div>' +
-              '<div class="media-controls"><span class="meta-pill">FLUX.1 schnell · Signed R2</span><button type="button" class="btn-open-artifact" data-dl-image="' + idx + '">تحميل الصورة</button></div>' +
+              '<div class="media-controls"><span class="meta-pill">' + escapeHtml(imgBadge) + '</span><button type="button" class="btn-open-artifact" data-dl-image="' + idx + '">تحميل الصورة</button></div>' +
             '</div>';
         } else if (m.mediaType === 'video' && m.mediaMeta?.videoUrl) {
           const vidUrl = m.mediaMeta.videoUrl;
@@ -5155,22 +6426,38 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
           '<div class="msg-meta">' +
             '<span class="meta-pill">' + escapeHtml(modelLabel) + '</span>' +
             (fo.usedByok ? '<span class="meta-pill byok">BYOK</span>' : '') +
-            (fo.cacheHit ? '<span class="meta-pill byok">⚡ فوري</span>' : '') +
+            (fo.cacheHit ? '<span class="meta-pill byok">فوري</span>' : '') +
+            (Array.isArray(fo.webSources) && fo.webSources.length ? '<span class="meta-pill byok">ويب حي · ' + fo.webSources.length + '</span>' : '') +
             (latencyLabel ? '<span class="meta-pill">' + latencyLabel + '</span>' : '') +
             (skipped > 0 ? '<button type="button" class="meta-pill failover" data-toggle-trace="trace-' + idx + '">تخطّى ' + skipped + ' ▾</button>' : '') +
             '<button type="button" class="meta-action-btn" data-copy-text="' + escapeAttr(m.content) + '">نسخ</button>' +
-            (m.mediaType !== 'video' ? '<button type="button" class="meta-action-btn" data-tts-msg="' + idx + '">🔊 استماع</button>' : '') +
+            (m.mediaType !== 'video' ? '<button type="button" class="meta-action-btn" data-tts-msg="' + idx + '">استماع</button>' : '') +
             (isLastAssistant && state.activeProjectId ? '<button type="button" class="meta-action-btn" data-regenerate="1">↻ إعادة التوليد</button>' : '') +
           '</div>' +
           (skipped > 0 ? '<div id="trace-' + idx + '" class="failover-trace">' + escapeHtml(traceText) + '</div>' : '');
 
-        return '<div class="msg assistant"><div class="msg-bubble">' + reasoningHtml + '<div class="md-content">' + renderMarkdown(m.content) + '</div>' + artifactHtml + mediaHtml + '</div>' + metaHtml + '</div>';
+        return '<div class="msg assistant"><div class="msg-bubble">' + sourcesHtml + reasoningHtml + '<div class="md-content">' + renderMarkdown(m.content) + '</div>' + artifactHtml + mediaHtml + '</div>' + metaHtml + '</div>';
       }
 
       messagesContainer.addEventListener('click', async (e) => {
+        const jumpView = e.target.closest('[data-jump-view]')?.getAttribute('data-jump-view');
+        if (jumpView) {
+          switchWorkspace(jumpView);
+          return;
+        }
+        const previewBtn = e.target.closest('[data-preview-code]');
+        if (previewBtn) {
+          const code = previewBtn.getAttribute('data-preview-code') || '';
+          if (code) openArtifactDrawer({ title: 'معاينة الكود الحية', code, printable: false });
+          return;
+        }
         const starter = e.target.closest('[data-starter]');
         if (starter) {
           setTaskMode(starter.getAttribute('data-starter-mode') || 'auto');
+          if (starter.getAttribute('data-starter-web') === '1') {
+            state.webSearch = true;
+            $('webSearchToggle').classList.add('active');
+          }
           promptInput.value = starter.getAttribute('data-starter');
           autoResizeTextarea();
           await sendMessage();
@@ -5335,6 +6622,8 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
       function setTaskMode(mode) {
         state.taskMode = mode;
         document.querySelectorAll('#taskModeChips .mode-chip').forEach((c) => c.classList.toggle('active', c.getAttribute('data-mode') === mode));
+        const inlineOpts = $('inlineImageOpts');
+        if (inlineOpts) inlineOpts.classList.toggle('visible', mode === 'image');
       }
       $('taskModeChips').addEventListener('click', (e) => { const c = e.target.closest('[data-mode]'); if (c) setTaskMode(c.getAttribute('data-mode')); });
 
@@ -5387,12 +6676,25 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
         }
         renderMessages();
 
-        // Create live streaming assistant placeholder
+        const initStatusText = state.taskMode === 'image'
+          ? 'جاري توليد الصورة عالية الدقة عبر FLUX / Leonardo...'
+          : state.webSearch
+            ? 'جاري البحث في الويب الحي وجمع المصادر...'
+            : attachedImage
+              ? 'جاري تحليل الصورة عبر نموذج الرؤية (Vision)...'
+              : state.deepThinking
+                ? 'جاري التفكير العميق وتحليل السؤال...'
+                : 'جاري اختيار أسرع نموذج متاح...';
+
         const liveWrap = document.createElement('div');
         liveWrap.id = 'liveStreamMsg';
         liveWrap.className = 'msg assistant';
         liveWrap.innerHTML =
-          '<div class="msg-bubble"><div id="liveStreamContent" class="md-content"><span style="color:var(--text-secondary);">جاري اختيار أسرع نموذج متاح...</span><span class="stream-cursor"></span></div></div>' +
+          '<div class="msg-bubble">' +
+            '<div id="liveStreamSources"></div>' +
+            '<div id="liveStreamThinkWrap"></div>' +
+            '<div id="liveStreamContent" class="md-content"><span style="color:var(--text-secondary);">' + escapeHtml(initStatusText) + '</span><span class="stream-cursor"></span></div>' +
+          '</div>' +
           '<div id="liveStreamMeta" class="msg-meta"></div>';
         messagesContainer.appendChild(liveWrap);
         scrollToBottom();
@@ -5406,6 +6708,12 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
             regenerate: isRegenerate,
             mode: state.taskMode,
             model: state.routingMode === 'manual' ? state.selectedModel : 'auto',
+            personaId: state.personaId,
+            webSearch: state.webSearch,
+            deepThinking: state.deepThinking,
+            imageEngine: $('chatImgEngine')?.value || 'auto',
+            imageStyle: $('chatImgStyle')?.value || 'auto',
+            imageAspect: $('chatImgRatio')?.value || '1:1',
             withVoiceover: state.taskMode === 'video' ? true : null,
           };
 
@@ -5425,6 +6733,7 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
           const decoder = new TextDecoder();
           let buf = '';
           let streamedText = '';
+          let streamedReasoning = '';
           let currentEvent = '';
           let finalData = null;
 
@@ -5443,8 +6752,20 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
                 const rawJson = line.slice(5).trim();
                 if (!rawJson) continue;
                 const evData = JSON.parse(rawJson);
-                if (currentEvent === 'meta') {
+                if (currentEvent === 'sources') {
+                  $('liveStreamSources').innerHTML = renderSourcesStrip(evData.sources || []);
+                  scrollToBottom();
+                } else if (currentEvent === 'meta') {
                   $('liveStreamMeta').innerHTML = '<span class="meta-pill">' + escapeHtml(evData.modelLabel || evData.model) + ' · بث حي</span>';
+                } else if (currentEvent === 'reasoning') {
+                  streamedReasoning += evData.delta || '';
+                  let thinkPre = $('liveStreamThink');
+                  if (!thinkPre) {
+                    $('liveStreamThinkWrap').innerHTML = '<details class="think-box" open><summary>جاري التفكير العميق...</summary><pre id="liveStreamThink"></pre></details>';
+                    thinkPre = $('liveStreamThink');
+                  }
+                  thinkPre.textContent = streamedReasoning;
+                  scrollToBottom();
                 } else if (currentEvent === 'token') {
                   streamedText += evData.delta || '';
                   $('liveStreamContent').innerHTML = renderMarkdown(streamedText) + '<span class="stream-cursor"></span>';
@@ -5473,7 +6794,7 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
           }
         } catch (err) {
           $('liveStreamMsg')?.remove();
-          state.messages.push({ role: 'assistant', content: '⚠️ ' + (err.message || 'تعذر إتمام الطلب'), model: 'gateway' });
+          state.messages.push({ role: 'assistant', content: 'تعذر إتمام الطلب: ' + (err.message || 'خطأ غير متوقع'), model: 'gateway' });
           renderMessages();
         } finally {
           state.sending = false;
@@ -5512,7 +6833,9 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
         let src = String(md || '').replace(/\\r\\n/g, '\\n');
         src = src.replace(/\`\`\`([a-zA-Z0-9_-]*)\\n([\\s\\S]*?)\`\`\`/g, (_, lang, code) => {
           const idx = blocks.length;
-          blocks.push('<div class="code-block-wrap"><div class="code-block-head"><span>' + escapeHtml(lang || 'code') + '</span><button type="button" class="btn-ghost-sm" data-copy-text="' + escapeAttr(code) + '">نسخ</button></div><pre><code>' + escapeHtml(code) + '</code></pre></div>');
+          const isHtml = /^(html|htm)$/i.test(lang || '') && code.trim().length > 40;
+          const previewBtn = isHtml ? '<button type="button" class="btn-ghost-sm accent" data-preview-code="' + escapeAttr(code) + '">معاينة حية</button>' : '';
+          blocks.push('<div class="code-block-wrap"><div class="code-block-head"><span>' + escapeHtml(lang || 'code') + '</span><div style="display:flex; gap:6px;">' + previewBtn + '<button type="button" class="btn-ghost-sm" data-copy-text="' + escapeAttr(code) + '">نسخ</button></div></div><pre><code>' + escapeHtml(code) + '</code></pre></div>');
           return '@@CODEBLOCK_' + idx + '@@';
         });
         let html = escapeHtml(src);
@@ -5707,7 +7030,7 @@ self.addEventListener('fetch', (e) => {
         service: GATEWAY_CONFIG.brandName,
         author: GATEWAY_CONFIG.author,
         copyright: GATEWAY_CONFIG.copyright,
-        version: "2.0.0-enterprise",
+        version: GATEWAY_CONFIG.version,
         utcDay: getUtcDayString(),
         multiTenant: true,
         allowPublicSignup: env?.ALLOW_PUBLIC_SIGNUP !== "false",
@@ -6213,6 +7536,7 @@ self.addEventListener('fetch', (e) => {
           apiModel: m.apiModel,
           configured,
           supportsVision: Boolean(m.supportsVision),
+          supportsReasoning: Boolean(m.supportsReasoning),
           dailyLimit: m.dailyLimit,
           rpmLimit: m.rpmLimit,
           currentRpm: getCurrentRpmCount(m.id, nowMs),
@@ -6250,6 +7574,7 @@ self.addEventListener('fetch', (e) => {
       return jsonResponse(
         {
           utcDay: day,
+          version: GATEWAY_CONFIG.version,
           author: GATEWAY_CONFIG.author,
           user: currentUser,
           userUsage,
@@ -6269,7 +7594,11 @@ self.addEventListener('fetch', (e) => {
             media: media.isPersistent
           },
           models,
-          media: mediaStatus
+          media: mediaStatus,
+          personas: AGENT_PERSONAS.map(({ id, label, shortDesc }) => ({ id, label, shortDesc })),
+          imageEngines: IMAGE_ENGINES.map(({ id, label, notes }) => ({ id, label, notes })),
+          imageStyles: Object.entries(IMAGE_STYLE_PRESETS).map(([id, v]) => ({ id, label: v.label })),
+          imageRatios: Object.entries(IMAGE_ASPECT_RATIOS).map(([id, v]) => ({ id, label: v.label }))
         },
         200,
         corsHeaders
@@ -6453,11 +7782,15 @@ ${fileAttachment.content}
           db,
           media,
           prompt: effectivePrompt,
+          engine: body?.imageEngine || "auto",
+          style: body?.imageStyle || "auto",
+          aspectRatio: body?.imageAspect || "1:1",
           steps: body?.steps || 4,
+          negativePrompt: body?.negativePrompt || "",
           userId: currentUser.id
         });
         await db.incrementUserUsage(currentUser.id, "image", 0);
-        const caption = imgResult.overlayText ? `تم توليد الصورة بنجاح عبر **${imgResult.modelLabel}** مع تجهيز النص العربي «${imgResult.overlayText}» بخط عربي واضح قابل للتحميل.` : `تم توليد الصورة بنجاح عبر **${imgResult.modelLabel}** (Cloudflare Workers AI).`;
+        const caption = imgResult.overlayText ? `تم توليد الصورة بنجاح عبر **${imgResult.modelLabel}** (${imgResult.aspectRatio}) مع تجهيز النص العربي «${imgResult.overlayText}» بخط عربي نقي.` : `تم توليد الصورة بنجاح عبر **${imgResult.modelLabel}** (${imgResult.aspectRatio}).`;
         const assistantMessage2 = await db.addMessage({
           projectId: project.id,
           userId: currentUser.id,
@@ -6472,6 +7805,9 @@ ${fileAttachment.content}
             imageUrl: imgResult.imageUrl,
             enhancedPrompt: imgResult.enhancedPrompt,
             overlayText: imgResult.overlayText,
+            aspectRatio: imgResult.aspectRatio,
+            style: imgResult.style,
+            modelLabel: imgResult.modelLabel,
             storedInR2: imgResult.storedInR2
           }
         });
@@ -6517,6 +7853,16 @@ ${fileAttachment.content}
       }
       const quota = await db.checkUserQuota(currentUser, "text", hasByok);
       if (!quota.allowed) return errorResponse(quota.message, 429, "quota_exceeded", corsHeaders);
+      const personaId = String(body?.personaId || "general");
+      const deepThinking = Boolean(body?.deepThinking);
+      const wantWebSearch = Boolean(body?.webSearch) && !storedVision;
+      let webSources = [];
+      let webContextBlock = "";
+      if (wantWebSearch && messageText) {
+        const searchRes = await performLiveWebSearch(messageText, 5);
+        webSources = searchRes.sources;
+        webContextBlock = searchRes.contextBlock;
+      }
       const contextMessages = await db.getContextMessages(project.id, currentUser.id);
       if (storedVision && contextMessages.length > 0) {
         const lastIdx = contextMessages.length - 1;
@@ -6540,6 +7886,9 @@ ${fileAttachment.content}
           messages: contextMessages,
           requestedModel,
           taskType: intentInfo.intent,
+          personaId,
+          deepThinking,
+          webContextBlock,
           temperature: body?.temperature,
           maxTokens: body?.maxTokens,
           allowFallbackOnManual: body?.allowFallback !== false,
@@ -6562,12 +7911,19 @@ data: ${JSON.stringify({
                     providerLabel: streamMeta.providerLabel,
                     skippedCount: streamMeta.skippedCount,
                     attempts: streamMeta.attempts,
-                    usedByok: hasByok
+                    usedByok: hasByok,
+                    webSources
                   })}
 
 `
                 )
               );
+              if (webSources.length > 0) {
+                controller.enqueue(enc2.encode(`event: sources
+data: ${JSON.stringify({ sources: webSources })}
+
+`));
+              }
               for await (const tok of streamMeta.tokenIterator) {
                 if (tok.reasoningDelta) {
                   rawReasoning += tok.reasoningDelta;
@@ -6604,6 +7960,7 @@ data: ${JSON.stringify({ delta: tok.delta })}
                   attempts: streamMeta.attempts,
                   reasoning: parsed.reasoning,
                   artifact,
+                  webSources,
                   usedByok: hasByok
                 }
               });
@@ -6629,7 +7986,8 @@ data: ${JSON.stringify({
                     project,
                     userMessage,
                     assistantMessage: assistantMessage2,
-                    artifact
+                    artifact,
+                    webSources
                   })}
 
 `
@@ -6668,11 +8026,14 @@ data: ${JSON.stringify({
         messages: contextMessages,
         requestedModel,
         taskType: intentInfo.intent,
+        personaId,
+        deepThinking,
+        webContextBlock,
         temperature: body?.temperature,
         maxTokens: body?.maxTokens,
         allowFallbackOnManual: body?.allowFallback !== false,
         injectStudioSystemPrompt: !project.system_prompt,
-        enableCache: !regenerate && !project.system_prompt
+        enableCache: !regenerate && !project.system_prompt && !wantWebSearch
       });
       const assistantMessage = await db.addMessage({
         projectId: project.id,
@@ -6690,6 +8051,7 @@ data: ${JSON.stringify({
           attempts: completion.attempts,
           reasoning: completion.reasoning,
           artifact: completion.artifact,
+          webSources,
           cacheHit: Boolean(completion.cacheHit),
           usedByok: hasByok
         }
@@ -6716,6 +8078,7 @@ data: ${JSON.stringify({
           userMessage,
           assistantMessage,
           artifact: completion.artifact,
+          webSources,
           failover: {
             model: completion.model,
             modelLabel: completion.modelLabel,
@@ -6733,12 +8096,51 @@ data: ${JSON.stringify({
         corsHeaders
       );
     }
+    if (method === "POST" && path === "/api/arena") {
+      const quota = await db.checkUserQuota(currentUser, "text", hasByok);
+      if (!quota.allowed) return errorResponse(quota.message, 429, "quota_exceeded", corsHeaders);
+      const body = await parseJsonBody(request);
+      const prompt = String(body?.prompt || "").trim();
+      let imageDataUrl = null;
+      if (body?.imageDataUrl) {
+        const check = validateVisionDataUrl(body.imageDataUrl);
+        if (!check.ok) return errorResponse(check.error, 400, "invalid_image", corsHeaders);
+        imageDataUrl = body.imageDataUrl;
+      }
+      if (!prompt && !imageDataUrl) {
+        return errorResponse("Prompt or image is required for Arena comparison.", 400, "invalid_request_error", corsHeaders);
+      }
+      const arena = await runArenaComparison({
+        env: effectiveEnv,
+        db,
+        prompt,
+        modelA: body?.modelA || "cf-gemma-4-26b",
+        modelB: body?.modelB || "cf-gpt-oss-120b",
+        personaId: body?.personaId || "general",
+        deepThinking: Boolean(body?.deepThinking),
+        imageDataUrl
+      });
+      const totalTokens = (arena.left?.tokens || 0) + (arena.right?.tokens || 0);
+      await db.incrementUserUsage(currentUser.id, "text", totalTokens);
+      return jsonResponse(arena, 200, corsHeaders);
+    }
     if (method === "POST" && path === "/api/media/image") {
       const quota = await db.checkUserQuota(currentUser, "image", false);
       if (!quota.allowed) return errorResponse(quota.message, 429, "quota_exceeded", corsHeaders);
       const body = await parseJsonBody(request);
       if (!body?.prompt) return errorResponse('Field "prompt" is required.', 400, "invalid_request_error", corsHeaders);
-      const res = await generateSmartImage({ env: effectiveEnv, db, media, prompt: body.prompt, steps: body.steps || 4, userId: currentUser.id });
+      const res = await generateSmartImage({
+        env: effectiveEnv,
+        db,
+        media,
+        prompt: body.prompt,
+        engine: body.engine || "auto",
+        style: body.style || "auto",
+        aspectRatio: body.aspectRatio || "1:1",
+        steps: body.steps || 4,
+        negativePrompt: body.negativePrompt || "",
+        userId: currentUser.id
+      });
       await db.incrementUserUsage(currentUser.id, "image", 0);
       return jsonResponse(res, 200, corsHeaders);
     }

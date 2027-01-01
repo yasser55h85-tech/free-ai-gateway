@@ -569,6 +569,243 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
     .install-step-num { width: 24px; height: 24px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-hover); font-weight: 800; font-size: 12px; display: grid; place-items: center; flex-shrink: 0; }
     .install-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: var(--success-soft); color: var(--success); font-size: 12px; font-weight: 700; align-self: flex-start; }
 
+    /* ---------------- v3.0 WORKSPACE SWITCHER, PERSONAS, SOURCES, IMAGE STUDIO & ARENA ---------------- */
+    .view-switcher {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 3px;
+      border-radius: 11px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+    }
+    .view-tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text-secondary);
+      transition: all 0.16s ease;
+      white-space: nowrap;
+    }
+    .view-tab:hover { color: var(--text-primary); }
+    .view-tab.active {
+      background: var(--accent);
+      color: #fff;
+      box-shadow: 0 2px 10px rgba(16, 185, 129, 0.25);
+    }
+    .view-tab svg { width: 15px; height: 15px; flex-shrink: 0; }
+
+    .workspace-view { flex: 1; display: none; min-height: 0; overflow: hidden; }
+    .workspace-view.active { display: flex; }
+
+    .persona-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 18px;
+      border-bottom: 1px solid var(--border-subtle);
+      background: var(--bg-surface);
+      overflow-x: auto;
+      flex-shrink: 0;
+    }
+    .persona-chip {
+      padding: 4px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      white-space: nowrap;
+      transition: all 0.15s;
+    }
+    .persona-chip:hover { color: var(--text-primary); border-color: var(--border-strong); }
+    .persona-chip.active {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: var(--accent-hover);
+    }
+
+    .composer-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .composer-toggles { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .toggle-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      transition: all 0.15s;
+    }
+    .toggle-pill:hover { color: var(--text-primary); border-color: var(--border-strong); }
+    .toggle-pill.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent-hover);
+    }
+    .toggle-pill svg { width: 14px; height: 14px; }
+
+    .inline-img-opts {
+      display: none;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      margin-bottom: 8px;
+      border-radius: 11px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      font-size: 12px;
+    }
+    .inline-img-opts.visible { display: flex; }
+    .inline-img-opts select {
+      height: 30px;
+      padding: 0 8px;
+      border-radius: 7px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-strong);
+      font-size: 12px;
+    }
+
+    .sources-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin-bottom: 12px;
+    }
+    .source-card {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 9px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      text-decoration: none;
+      color: var(--text-primary);
+      font-size: 12px;
+      max-width: 240px;
+      transition: border-color 0.15s;
+    }
+    .source-card:hover { border-color: var(--accent); }
+    .source-num {
+      width: 18px; height: 18px; border-radius: 50%;
+      background: var(--accent-soft); color: var(--accent-hover);
+      font-family: var(--font-mono); font-size: 10.5px; font-weight: 700;
+      display: grid; place-items: center; flex-shrink: 0;
+    }
+    .source-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    .chat-pane { position: relative; }
+    .drop-overlay {
+      position: absolute; inset: 12px; z-index: 80;
+      border-radius: 18px;
+      border: 2px dashed var(--accent);
+      background: rgba(7, 16, 14, 0.86);
+      display: none; align-items: center; justify-content: center;
+      flex-direction: column; gap: 8px;
+      color: var(--accent-hover); font-weight: 800; font-size: 16px;
+      pointer-events: none;
+    }
+    .chat-pane.drag-over .drop-overlay { display: flex; }
+
+    /* Dedicated Pro Image Studio */
+    .studio-scroll { flex: 1; overflow-y: auto; padding: 20px; width: 100%; }
+    .studio-grid { max-width: 1160px; margin: 0 auto; display: grid; grid-template-columns: 380px minmax(0, 1fr); gap: 18px; align-items: start; }
+    .panel-box {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+    }
+    .panel-box h3 { font-size: 15.5px; font-weight: 800; }
+    .chip-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+    .ratio-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+    .opt-btn {
+      padding: 7px 8px;
+      border-radius: 9px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-secondary);
+      text-align: center;
+      transition: all 0.15s;
+    }
+    .opt-btn:hover { color: var(--text-primary); border-color: var(--border-strong); }
+    .opt-btn.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-hover); }
+
+    .studio-stage {
+      min-height: 420px;
+      border-radius: var(--radius-lg);
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .studio-canvas-wrap {
+      flex: 1;
+      min-height: 360px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: #050b09;
+    }
+    .studio-canvas-wrap img, .studio-canvas-wrap canvas {
+      max-width: 100%; max-height: 520px; border-radius: 10px; object-fit: contain; display: block;
+    }
+    .gallery-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+      gap: 10px;
+    }
+    .gallery-thumb {
+      border-radius: 10px; overflow: hidden; border: 1px solid var(--border-subtle);
+      cursor: pointer; background: #050b09; aspect-ratio: 1 / 1; position: relative;
+    }
+    .gallery-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gallery-thumb:hover { border-color: var(--accent); }
+
+    /* Dual-Model Battle Arena */
+    .arena-wrap { max-width: 1160px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; width: 100%; }
+    .arena-controls { display: grid; grid-template-columns: 1fr 1fr auto; gap: 10px; align-items: end; }
+    .arena-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .arena-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-height: 260px;
+    }
+    .arena-card.winner { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+    .arena-card-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding-bottom: 10px; border-bottom: 1px solid var(--border-subtle);
+    }
+
     .sidebar-scrim { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 45; }
 
     @media (max-width: 960px) {
@@ -579,6 +816,10 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
       .starter-grid { grid-template-columns: 1fr; }
       .analytics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .artifact-drawer.open { position: fixed; inset: 0; width: 100%; min-width: 0; z-index: 200; }
+      .studio-grid { grid-template-columns: 1fr; }
+      .arena-controls, .arena-columns { grid-template-columns: 1fr; }
+      .topbar { padding: 0 10px; height: auto; min-height: 56px; flex-wrap: wrap; padding-top: 6px; padding-bottom: 6px; }
+      .view-tab span { display: none; }
     }
   </style>
 </head>
@@ -589,7 +830,7 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
     <div class="login-card">
       <div class="brand-mark">{I}</div>
       <h1>Free AI Gateway</h1>
-      <p class="lead">منصة الذكاء الاصطناعي الموحّدة متعددة المستخدمين · v2.0 Enterprise</p>
+      <p class="lead">منصة الذكاء الاصطناعي المتقدمة · v3.0 · Vision · FLUX · Web Search · Arena</p>
 
       <div class="auth-tabs" id="authTabs">
         <button type="button" class="auth-tab active" data-auth-tab="login">دخول حساب</button>
@@ -709,6 +950,20 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
       <header class="topbar">
         <div class="topbar-right">
           <button id="mobileMenuBtn" class="mobile-menu-btn" type="button" aria-label="القائمة">☰</button>
+          <div class="view-switcher" id="workspaceSwitcher" role="tablist">
+            <button type="button" class="view-tab active" data-view="chat" title="المحادثة والوكلاء">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+              <span>المحادثة</span>
+            </button>
+            <button type="button" class="view-tab" data-view="imageStudio" title="استوديو الصور الاحترافي">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+              <span>استوديو الصور</span>
+            </button>
+            <button type="button" class="view-tab" data-view="arena" title="مقارنة نموذجين جنباً إلى جنب">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v18M3 12h18M5 5l14 14M19 5L5 19"/></svg>
+              <span>ساحة المقارنة</span>
+            </button>
+          </div>
           <button id="openQuotaModalBtn" class="quota-trigger" type="button">
             <span class="status-dot"></span>
             <span id="activeRoutingLabel">Auto · جاري التحميل...</span>
@@ -719,77 +974,273 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
           <button id="projectSysPromptBtn" class="btn-ghost-sm" type="button" style="display:none;">شخصية المشروع</button>
           <button id="exportProjectMdBtn" class="btn-ghost-sm" type="button" style="display:none;">تصدير MD</button>
           <button id="topVaultBtn" class="btn-ghost-sm" type="button">مفاتيحي و BYOK</button>
-          <button id="topApiBtn" class="btn-ghost-sm" type="button">OpenAI API</button>
+          <button id="topApiBtn" class="btn-ghost-sm" type="button">API</button>
           <button id="themeToggleBtn" class="btn-ghost-sm" type="button" title="تبديل الوضع الليلي / النهاري">☀️</button>
         </div>
       </header>
 
-      <div class="split-area">
-        <section class="chat-pane">
-          <div id="messagesScroll" class="messages-scroll">
-            <div id="messagesContainer" class="messages-inner"></div>
-          </div>
+      <!-- VIEW 1: UNIFIED CHAT, VISION, WEB SEARCH, AGENTS & LIVE CANVAS -->
+      <div id="viewChat" class="workspace-view active">
+        <div class="split-area" style="width:100%;">
+          <section class="chat-pane" id="chatDropZone">
+            <div class="drop-overlay">
+              <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              <div>أفلت الصورة أو الملف هنا للتحليل الفوري (Vision / Document)</div>
+            </div>
 
-          <!-- COMPOSER -->
-          <div class="composer-wrap">
-            <div class="composer-inner">
-              <div class="mode-chips" id="taskModeChips">
-                <button type="button" class="mode-chip active" data-mode="auto">✨ ذكي تلقائي (بث حي)</button>
-                <button type="button" class="mode-chip" data-mode="code">💻 برمجة وتطبيقات</button>
-                <button type="button" class="mode-chip" data-mode="document">📄 سيرة ذاتية / PDF</button>
-                <button type="button" class="mode-chip" data-mode="image">🎨 صورة FLUX</button>
-                <button type="button" class="mode-chip" data-mode="video">🎬 فيديو + تعليق صوتي</button>
-              </div>
+            <div class="persona-bar" id="personaBar">
+              <button type="button" class="persona-chip active" data-persona="general">المساعد الشامل</button>
+              <button type="button" class="persona-chip" data-persona="architect">مهندس برمجيات</button>
+              <button type="button" class="persona-chip" data-persona="researcher">باحث علمي</button>
+              <button type="button" class="persona-chip" data-persona="designer">مدير إبداعي</button>
+              <button type="button" class="persona-chip" data-persona="security">أمن سيبراني</button>
+              <button type="button" class="persona-chip" data-persona="translator">مترجم محترف</button>
+            </div>
 
-              <div class="attach-preview-row">
-                <div id="visionPreviewBar" class="attach-chip">
-                  <img id="visionPreviewImg" src="" alt="صورة" />
-                  <span>صورة للتحليل (Vision)</span>
-                  <button id="clearVisionBtn" type="button" class="btn-ghost-sm">✕</button>
+            <div id="messagesScroll" class="messages-scroll">
+              <div id="messagesContainer" class="messages-inner"></div>
+            </div>
+
+            <!-- COMPOSER -->
+            <div class="composer-wrap">
+              <div class="composer-inner">
+                <div class="composer-toolbar">
+                  <div class="mode-chips" id="taskModeChips" style="margin-bottom:0;">
+                    <button type="button" class="mode-chip active" data-mode="auto">تلقائي ذكي</button>
+                    <button type="button" class="mode-chip" data-mode="code">برمجة وتطبيقات</button>
+                    <button type="button" class="mode-chip" data-mode="document">سيرة ذاتية / PDF</button>
+                    <button type="button" class="mode-chip" data-mode="image">توليد صورة</button>
+                    <button type="button" class="mode-chip" data-mode="video">فيديو + صوت</button>
+                  </div>
+                  <div class="composer-toggles">
+                    <button type="button" id="webSearchToggle" class="toggle-pill" title="بحث حي على الإنترنت مع استشهاد بالمصادر">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+                      <span>بحث الويب</span>
+                    </button>
+                    <button type="button" id="deepThinkingToggle" class="toggle-pill" title="تفعيل التحليل والاستدلال العميق (Deep Thinking)">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.44 2.5 2.5 0 0 1-2.96-3.08 3 3 0 0 1-.34-5.58 2.5 2.5 0 0 1 1.32-4.24 2.5 2.5 0 0 1 4.44-1.54z"/><path d="M14.5 2A2.5 2.5 0 0 0 12 4.5v15a2.5 2.5 0 0 0 4.96.44 2.5 2.5 0 0 0 2.96-3.08 3 3 0 0 0 .34-5.58 2.5 2.5 0 0 0-1.32-4.24 2.5 2.5 0 0 0-4.44-1.54z"/></svg>
+                      <span>تفكير عميق</span>
+                    </button>
+                  </div>
                 </div>
-                <div id="filePreviewBar" class="attach-chip">
-                  <span>📄 <strong id="filePreviewName">file.txt</strong></span>
-                  <button id="clearFileBtn" type="button" class="btn-ghost-sm">✕</button>
+
+                <div id="inlineImageOpts" class="inline-img-opts">
+                  <span style="color:var(--text-secondary); font-weight:700;">إعدادات الصورة:</span>
+                  <select id="chatImgEngine">
+                    <option value="auto">المحرك: تلقائي</option>
+                    <option value="flux-1-schnell">FLUX.1 Schnell (12B)</option>
+                    <option value="leonardo-lucid">Leonardo Lucid HD</option>
+                    <option value="leonardo-phoenix">Leonardo Phoenix 1.0</option>
+                  </select>
+                  <select id="chatImgStyle">
+                    <option value="auto">النمط: تلقائي</option>
+                    <option value="photo">واقعي سينمائي</option>
+                    <option value="logo">شعار وهوية</option>
+                    <option value="render3d">ثلاثي الأبعاد 3D</option>
+                    <option value="arch">تصميم معماري</option>
+                    <option value="art">لوحة فنية</option>
+                  </select>
+                  <select id="chatImgRatio">
+                    <option value="1:1">1:1 مربع</option>
+                    <option value="16:9">16:9 عريض</option>
+                    <option value="9:16">9:16 طولي</option>
+                    <option value="4:3">4:3 قياسي</option>
+                  </select>
+                </div>
+
+                <div class="attach-preview-row">
+                  <div id="visionPreviewBar" class="attach-chip">
+                    <img id="visionPreviewImg" src="" alt="صورة" />
+                    <span id="visionPreviewLabel">صورة جاهزة للتحليل البصري (Vision)</span>
+                    <button id="clearVisionBtn" type="button" class="btn-ghost-sm">✕</button>
+                  </div>
+                  <div id="filePreviewBar" class="attach-chip">
+                    <span>ملف: <strong id="filePreviewName">file.txt</strong></span>
+                    <button id="clearFileBtn" type="button" class="btn-ghost-sm">✕</button>
+                  </div>
+                </div>
+
+                <div class="composer-box">
+                  <input id="visionFileInput" type="file" accept="image/*" style="display:none;" />
+                  <input id="docFileInput" type="file" accept=".txt,.md,.csv,.json,.js,.ts,.py,.html,.css,.sql,.xml,.pdf" style="display:none;" />
+                  <button id="attachImageBtn" class="btn-tool" type="button" title="رفع أو التقاط صورة للتحليل البصري (Vision) — يدعم السحب واللصق Ctrl+V">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+                  </button>
+                  <button id="attachDocBtn" class="btn-tool" type="button" title="إرفاق ملف كود أو نص أو CSV أو PDF">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+                  </button>
+                  <textarea id="promptInput" rows="1" placeholder="اكتب سؤالك، أرفق أو الصق صورة (Ctrl+V)، فعّل بحث الويب، أو اطلب تطبيقاً أو صورة عالية الدقة..."></textarea>
+                  <button id="micBtn" class="btn-tool" type="button" title="إملاء صوتي بالمايك">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+                  </button>
+                  <button id="sendBtn" class="btn-send" type="button" title="إرسال">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
+                  </button>
+                </div>
+
+                <div class="composer-footer">
+                  <span>© 2026 Yasser Abbas Haroon · Gemma 4 Vision · Qwen 3.8 · GPT-OSS 120B · FLUX &amp; Leonardo HD</span>
+                  <span id="bindingStatusFoot">D1 · AI · R2</span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- LIVE ARTIFACT PREVIEW DRAWER -->
+          <aside id="artifactDrawer" class="artifact-drawer">
+            <div class="drawer-header">
+              <div id="drawerTitle" class="drawer-title">معاينة حية</div>
+              <div class="drawer-actions">
+                <button id="tabPreviewBtn" class="btn-ghost-sm" type="button">معاينة</button>
+                <button id="tabCodeBtn" class="btn-ghost-sm" type="button">الكود</button>
+                <button id="copyArtifactBtn" class="btn-ghost-sm" type="button">نسخ</button>
+                <button id="downloadHtmlBtn" class="btn-ghost-sm" type="button">HTML</button>
+                <button id="exportPdfBtn" class="btn-ghost-sm" type="button" style="background:var(--accent); color:#fff; border-color:transparent;">PDF</button>
+                <button id="fullscreenDrawerBtn" class="btn-ghost-sm" type="button" title="ملء الشاشة">⛶</button>
+                <button id="closeDrawerBtn" class="btn-ghost-sm" type="button">✕</button>
+              </div>
+            </div>
+            <div id="drawerBody" class="drawer-body">
+              <iframe id="artifactIframe" sandbox="allow-scripts allow-forms allow-modals"></iframe>
+              <pre id="artifactCodePre" class="drawer-code"></pre>
+            </div>
+          </aside>
+        </div>
+      </div>
+
+      <!-- VIEW 2: DEDICATED PRO IMAGE STUDIO -->
+      <div id="viewImageStudio" class="workspace-view">
+        <div class="studio-scroll">
+          <div class="studio-grid">
+            <div class="panel-box">
+              <h3>استوديو الصور الاحترافي (FLUX &amp; Leonardo)</h3>
+              <div class="field-wrap" style="margin-bottom:0;">
+                <label for="studioImgPrompt">وصف الصورة (بالعربية أو الإنجليزية)</label>
+                <textarea id="studioImgPrompt" rows="4" class="field-input" style="height:auto; padding:10px 12px; resize:vertical;" placeholder="مثال: أسد ذهبي ملكي وسط صحراء مضيئة وقت الغروب بتفاصيل سينمائية دقيقة..."></textarea>
+              </div>
+              <div class="field-wrap" style="margin-bottom:0;">
+                <label for="studioImgEngine">محرك التوليد</label>
+                <select id="studioImgEngine" class="field-input" style="height:38px;">
+                  <option value="auto">تلقائي ذكي (أفضل محرك للأبعاد)</option>
+                  <option value="flux-1-schnell">FLUX.1 Schnell (12B — سريع وواقعي)</option>
+                  <option value="leonardo-lucid">Leonardo Lucid Origin HD (جرافيك Full-HD)</option>
+                  <option value="leonardo-phoenix">Leonardo Phoenix 1.0 (تفاصيل دقيقة)</option>
+                </select>
+              </div>
+              <div>
+                <div style="font-size:12px; color:var(--text-secondary); font-weight:600; margin-bottom:6px;">النمط الفني</div>
+                <div class="chip-grid" id="studioStyleGrid">
+                  <button type="button" class="opt-btn active" data-img-style="auto">تلقائي ذكي</button>
+                  <button type="button" class="opt-btn" data-img-style="photo">واقعي سينمائي</button>
+                  <button type="button" class="opt-btn" data-img-style="logo">شعار وهوية</button>
+                  <button type="button" class="opt-btn" data-img-style="render3d">ثلاثي الأبعاد 3D</button>
+                  <button type="button" class="opt-btn" data-img-style="arch">تصميم معماري</button>
+                  <button type="button" class="opt-btn" data-img-style="art">لوحة فنية</button>
+                </div>
+              </div>
+              <div>
+                <div style="font-size:12px; color:var(--text-secondary); font-weight:600; margin-bottom:6px;">الأبعاد (Aspect Ratio)</div>
+                <div class="ratio-grid" id="studioRatioGrid">
+                  <button type="button" class="opt-btn active" data-img-ratio="1:1">1:1</button>
+                  <button type="button" class="opt-btn" data-img-ratio="16:9">16:9</button>
+                  <button type="button" class="opt-btn" data-img-ratio="9:16">9:16</button>
+                  <button type="button" class="opt-btn" data-img-ratio="4:3">4:3</button>
+                </div>
+              </div>
+              <div class="field-wrap" style="margin-bottom:0;">
+                <label for="studioOverlayText">نص عربي نقي فوق الصورة (اختياري — خط Cairo)</label>
+                <div style="display:flex; gap:6px;">
+                  <input id="studioOverlayText" class="field-input" style="height:36px;" placeholder="مثال: ياسر للذكاء الاصطناعي" />
+                  <select id="studioOverlayPos" class="field-input" style="height:36px; width:100px;">
+                    <option value="bottom">أسفل</option>
+                    <option value="center">وسط</option>
+                    <option value="top">أعلى</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field-wrap" style="margin-bottom:0;">
+                <label for="studioNegPrompt">عناصر مستبعدة (Negative Prompt — اختياري)</label>
+                <input id="studioNegPrompt" class="field-input" style="height:36px;" placeholder="مثال: ضبابي، نص مشوّه، إضاءة ضعيفة" />
+              </div>
+              <button type="button" id="studioGenerateImgBtn" class="btn-primary">توليد الصورة عالية الدقة</button>
+              <div id="studioImgErr" style="font-size:12.5px; color:var(--danger); min-height:18px;"></div>
+            </div>
+
+            <div style="display:flex; flex-direction:column; gap:16px;">
+              <div class="studio-stage">
+                <div class="studio-canvas-wrap" id="studioStageArea">
+                  <div style="text-align:center; color:var(--text-muted); padding:24px;">
+                    <div style="font-size:15px; font-weight:700; color:var(--text-secondary); margin-bottom:6px;">منصة العرض الفوري للصور</div>
+                    <div style="font-size:12.5px;">اكتب وصفاً بالعربية أو الإنجليزية واختر المحرك والنمط لتوليد صورتك خلال ثوانٍ.</div>
+                  </div>
+                </div>
+                <div class="media-controls" id="studioStageControls" style="display:none;">
+                  <span id="studioStageMeta" class="meta-pill">FLUX.1 Schnell</span>
+                  <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                    <button type="button" id="studioSendToVisionBtn" class="btn-ghost-sm">إرسال للتحليل (Vision)</button>
+                    <button type="button" id="studioDownloadBtn" class="btn-open-artifact">تحميل PNG</button>
+                  </div>
                 </div>
               </div>
 
-              <div class="composer-box">
-                <input id="visionFileInput" type="file" accept="image/jpeg,image/png,image/webp" style="display:none;" />
-                <input id="docFileInput" type="file" accept=".txt,.md,.csv,.json,.js,.ts,.py,.html,.css,.sql,.xml,.pdf" style="display:none;" />
-                <button id="attachImageBtn" class="btn-tool" type="button" title="إرفاق صورة للتحليل البصري (Vision)">🖼️</button>
-                <button id="attachDocBtn" class="btn-tool" type="button" title="إرفاق ملف نصي / كود / CSV / PDF للتحليل">📎</button>
-                <textarea id="promptInput" rows="1" placeholder="اسأل أي شيء، أرفق صورة أو ملفاً، اطلب كوداً، سيرة ذاتية PDF، صورة FLUX، أو فيديو بتعليق صوتي..."></textarea>
-                <button id="micBtn" class="btn-tool" type="button" title="إملاء صوتي بالمايك">🎙️</button>
-                <button id="sendBtn" class="btn-send" type="button" title="إرسال">⬆</button>
-              </div>
-
-              <div class="composer-footer">
-                <span>© 2026 Yasser Abbas Haroon · Multi-Tenant SaaS · BYOK AES-256-GCM · Live SSE Streaming</span>
-                <span id="bindingStatusFoot">D1 · R2</span>
+              <div class="panel-box">
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                  <h3>معرض صور الجلسة</h3>
+                  <span id="studioGalleryCount" class="meta-pill">0 صورة</span>
+                </div>
+                <div id="studioGalleryGrid" class="gallery-grid">
+                  <div style="font-size:12.5px; color:var(--text-muted);">ستظهر الصور المولّدة هنا للوصول السريع.</div>
+                </div>
               </div>
             </div>
           </div>
-        </section>
+        </div>
+      </div>
 
-        <!-- LIVE ARTIFACT PREVIEW DRAWER -->
-        <aside id="artifactDrawer" class="artifact-drawer">
-          <div class="drawer-header">
-            <div id="drawerTitle" class="drawer-title">معاينة حية</div>
-            <div class="drawer-actions">
-              <button id="tabPreviewBtn" class="btn-ghost-sm" type="button">معاينة</button>
-              <button id="tabCodeBtn" class="btn-ghost-sm" type="button">الكود</button>
-              <button id="copyArtifactBtn" class="btn-ghost-sm" type="button">نسخ</button>
-              <button id="downloadHtmlBtn" class="btn-ghost-sm" type="button">HTML</button>
-              <button id="exportPdfBtn" class="btn-ghost-sm" type="button" style="background:var(--accent); color:#fff; border-color:transparent;">PDF</button>
-              <button id="fullscreenDrawerBtn" class="btn-ghost-sm" type="button" title="ملء الشاشة">⛶</button>
-              <button id="closeDrawerBtn" class="btn-ghost-sm" type="button">✕</button>
+      <!-- VIEW 3: DUAL-MODEL BATTLE ARENA -->
+      <div id="viewArena" class="workspace-view">
+        <div class="studio-scroll">
+          <div class="arena-wrap">
+            <div class="panel-box">
+              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                <div>
+                  <h3>ساحة المقارنة الحية (Dual-Model Arena)</h3>
+                  <p style="font-size:12.5px; color:var(--text-secondary);">اختبر نموذجين عالميين في نفس اللحظة على نفس السؤال أو الصورة وقارن الدقة والسرعة.</p>
+                </div>
+                <button type="button" id="arenaDeepToggle" class="toggle-pill">تفكير عميق</button>
+              </div>
+              <div class="arena-controls">
+                <div class="field-wrap" style="margin-bottom:0;">
+                  <label for="arenaModelA">النموذج الأول (A)</label>
+                  <select id="arenaModelA" class="field-input" style="height:38px;"></select>
+                </div>
+                <div class="field-wrap" style="margin-bottom:0;">
+                  <label for="arenaModelB">النموذج الثاني (B)</label>
+                  <select id="arenaModelB" class="field-input" style="height:38px;"></select>
+                </div>
+                <button type="button" id="arenaRunBtn" class="btn-primary" style="height:38px; padding:0 20px; width:auto;">بدء المقارنة</button>
+              </div>
+              <textarea id="arenaPromptInput" rows="3" class="field-input" style="height:auto; padding:10px 12px; resize:vertical;" placeholder="اكتب تحدياً برمجياً أو علمياً أو تحليلياً لمقارنة النموذجين جنباً إلى جنب..."></textarea>
+            </div>
+
+            <div class="arena-columns">
+              <div class="arena-card" id="arenaCardA">
+                <div class="arena-card-head">
+                  <div><strong id="arenaTitleA">النموذج الأول</strong> <span id="arenaMetaA" class="meta-pill">--</span></div>
+                  <button type="button" class="btn-ghost-sm accent" data-arena-vote="A">اختيار كأفضل</button>
+                </div>
+                <div id="arenaBodyA" class="md-content" style="color:var(--text-muted); font-size:13.5px;">بانتظار بدء المقارنة...</div>
+              </div>
+              <div class="arena-card" id="arenaCardB">
+                <div class="arena-card-head">
+                  <div><strong id="arenaTitleB">النموذج الثاني</strong> <span id="arenaMetaB" class="meta-pill">--</span></div>
+                  <button type="button" class="btn-ghost-sm accent" data-arena-vote="B">اختيار كأفضل</button>
+                </div>
+                <div id="arenaBodyB" class="md-content" style="color:var(--text-muted); font-size:13.5px;">بانتظار بدء المقارنة...</div>
+              </div>
             </div>
           </div>
-          <div id="drawerBody" class="drawer-body">
-            <iframe id="artifactIframe" sandbox="allow-scripts allow-forms allow-modals"></iframe>
-            <pre id="artifactCodePre" class="drawer-code"></pre>
-          </div>
-        </aside>
+        </div>
       </div>
     </main>
   </div>
@@ -890,6 +1341,15 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
         authTab: 'login',
         turnstileToken: '',
         turnstileWidgetId: null,
+        workspaceView: 'chat',
+        personaId: 'general',
+        webSearch: false,
+        deepThinking: false,
+        studioStyle: 'auto',
+        studioRatio: '1:1',
+        studioGallery: [],
+        studioActiveImage: null,
+        arenaDeep: false,
         projects: [],
         activeProjectId: null,
         projectSearchQuery: '',
@@ -1153,10 +1613,15 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
       });
 
       async function init() {
-        // Apply PWA shortcut mode (?mode=image|document|code|video|auto)
-        const qsMode = new URLSearchParams(window.location.search).get('mode');
+        // Apply PWA shortcut mode (?mode=image|document|code|video|auto) or ?view=imageStudio|arena
+        const qs = new URLSearchParams(window.location.search);
+        const qsMode = qs.get('mode');
         if (qsMode && ['auto', 'code', 'document', 'image', 'video'].includes(qsMode)) {
           setTaskMode(qsMode);
+        }
+        const qsView = qs.get('view');
+        if (qsView && ['chat', 'imageStudio', 'arena'].includes(qsView)) {
+          switchWorkspace(qsView);
         }
         try {
           const me = await apiFetch('/api/auth/me');
@@ -1325,54 +1790,94 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
         setTimeout(() => URL.revokeObjectURL(url), 3000);
       });
 
-      // ---------------- VISION & DOCUMENT ATTACHMENTS ----------------
-      $('attachImageBtn').addEventListener('click', () => $('visionFileInput').click());
-      $('clearVisionBtn').addEventListener('click', () => {
-        state.pendingImageDataUrl = null;
-        $('visionFileInput').value = '';
-        $('visionPreviewBar').classList.remove('visible');
+      // ---------------- v3.0 WORKSPACE SWITCHER, PERSONAS & FRONTIER TOGGLES ----------------
+      function switchWorkspace(view) {
+        state.workspaceView = view;
+        document.querySelectorAll('#workspaceSwitcher .view-tab').forEach((b) => {
+          b.classList.toggle('active', b.getAttribute('data-view') === view);
+        });
+        $('viewChat').classList.toggle('active', view === 'chat');
+        $('viewImageStudio').classList.toggle('active', view === 'imageStudio');
+        $('viewArena').classList.toggle('active', view === 'arena');
+      }
+      $('workspaceSwitcher').addEventListener('click', (e) => {
+        const tab = e.target.closest('[data-view]');
+        if (tab) switchWorkspace(tab.getAttribute('data-view'));
       });
-      $('visionFileInput').addEventListener('change', (e) => {
-        const file = e.target.files?.[0];
+
+      $('personaBar').addEventListener('click', (e) => {
+        const chip = e.target.closest('[data-persona]');
+        if (!chip) return;
+        state.personaId = chip.getAttribute('data-persona') || 'general';
+        document.querySelectorAll('#personaBar .persona-chip').forEach((c) => {
+          c.classList.toggle('active', c.getAttribute('data-persona') === state.personaId);
+        });
+      });
+
+      $('webSearchToggle').addEventListener('click', () => {
+        state.webSearch = !state.webSearch;
+        $('webSearchToggle').classList.toggle('active', state.webSearch);
+      });
+
+      $('deepThinkingToggle').addEventListener('click', () => {
+        state.deepThinking = !state.deepThinking;
+        $('deepThinkingToggle').classList.toggle('active', state.deepThinking);
+      });
+
+      // ---------------- VISION (PICKER + DRAG/DROP + PASTE) & DOCUMENT ATTACHMENTS ----------------
+      function setPendingVisionDataUrl(dataUrl, label) {
+        state.pendingImageDataUrl = dataUrl;
+        $('visionPreviewImg').src = dataUrl;
+        $('visionPreviewLabel').textContent = label || 'صورة جاهزة للتحليل البصري (Vision)';
+        $('visionPreviewBar').classList.add('visible');
+      }
+
+      function attachVisionImageFile(file) {
         if (!file) return;
         const reader = new FileReader();
         reader.onload = () => {
+          const rawUrl = String(reader.result || '');
           const img = new Image();
           img.onload = () => {
-            const maxDim = 1280;
-            let w = img.width, h = img.height;
-            if (w > maxDim || h > maxDim) {
-              const r = Math.min(maxDim / w, maxDim / h);
-              w = Math.round(w * r);
-              h = Math.round(h * r);
+            try {
+              const maxDim = 1280;
+              let w = img.width, h = img.height;
+              if (w > maxDim || h > maxDim) {
+                const r = Math.min(maxDim / w, maxDim / h);
+                w = Math.round(w * r);
+                h = Math.round(h * r);
+              }
+              const c = document.createElement('canvas');
+              c.width = w;
+              c.height = h;
+              c.getContext('2d').drawImage(img, 0, 0, w, h);
+              const compressed = c.toDataURL('image/jpeg', 0.85);
+              setPendingVisionDataUrl(compressed, 'صورة Vision (' + w + '×' + h + ')');
+            } catch {
+              if (/^data:image\\/(jpeg|jpg|png|webp);base64,/i.test(rawUrl)) {
+                setPendingVisionDataUrl(rawUrl, 'صورة جاهزة للتحليل البصري (Vision)');
+              } else {
+                alert('يرجى اختيار صورة بصيغة JPG أو PNG أو WebP.');
+              }
             }
-            const c = document.createElement('canvas');
-            c.width = w;
-            c.height = h;
-            c.getContext('2d').drawImage(img, 0, 0, w, h);
-            const dataUrl = c.toDataURL('image/jpeg', 0.85);
-            state.pendingImageDataUrl = dataUrl;
-            $('visionPreviewImg').src = dataUrl;
-            $('visionPreviewBar').classList.add('visible');
           };
-          img.src = String(reader.result || '');
+          img.onerror = () => {
+            if (/^data:image\\/(jpeg|jpg|png|webp);base64,/i.test(rawUrl)) {
+              setPendingVisionDataUrl(rawUrl, 'صورة جاهزة للتحليل البصري (Vision)');
+            } else {
+              alert('تعذر قراءة هذه الصورة؛ جرب حفظها بصيغة JPG أو PNG.');
+            }
+          };
+          img.src = rawUrl;
         };
         reader.readAsDataURL(file);
-      });
+      }
 
-      $('attachDocBtn').addEventListener('click', () => $('docFileInput').click());
-      $('clearFileBtn').addEventListener('click', () => {
-        state.pendingFile = null;
-        $('docFileInput').value = '';
-        $('filePreviewBar').classList.remove('visible');
-      });
-      $('docFileInput').addEventListener('change', async (e) => {
-        const file = e.target.files?.[0];
+      async function attachDocumentFile(file) {
         if (!file) return;
         try {
           let content = '';
           if (file.name.toLowerCase().endsWith('.pdf')) {
-            // Lightweight UTF-8/ASCII text extractor for searchable PDFs
             const buf = new Uint8Array(await file.arrayBuffer());
             const raw = new TextDecoder('latin1').decode(buf);
             const chunks = raw.match(/\\(([^()]{3,200})\\)/g) || [];
@@ -1386,6 +1891,236 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
           $('filePreviewBar').classList.add('visible');
         } catch {
           alert('تعذر قراءة الملف المحدد.');
+        }
+      }
+
+      $('attachImageBtn').addEventListener('click', () => $('visionFileInput').click());
+      $('clearVisionBtn').addEventListener('click', () => {
+        state.pendingImageDataUrl = null;
+        $('visionFileInput').value = '';
+        $('visionPreviewBar').classList.remove('visible');
+      });
+      $('visionFileInput').addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (file) attachVisionImageFile(file);
+      });
+
+      $('attachDocBtn').addEventListener('click', () => $('docFileInput').click());
+      $('clearFileBtn').addEventListener('click', () => {
+        state.pendingFile = null;
+        $('docFileInput').value = '';
+        $('filePreviewBar').classList.remove('visible');
+      });
+      $('docFileInput').addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (file) attachDocumentFile(file);
+      });
+
+      // Drag & drop + Ctrl+V screenshot paste onto chat workspace
+      const dropZone = $('chatDropZone');
+      if (dropZone) {
+        dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+        dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+        dropZone.addEventListener('drop', (e) => {
+          e.preventDefault();
+          dropZone.classList.remove('drag-over');
+          const file = e.dataTransfer?.files?.[0];
+          if (!file) return;
+          if ((file.type || '').startsWith('image/')) attachVisionImageFile(file);
+          else attachDocumentFile(file);
+        });
+      }
+      promptInput.addEventListener('paste', (e) => {
+        const items = e.clipboardData?.items || [];
+        for (let i = 0; i < items.length; i++) {
+          if (items[i].type && items[i].type.startsWith('image/')) {
+            const blob = items[i].getAsFile();
+            if (blob) { attachVisionImageFile(blob); e.preventDefault(); break; }
+          }
+        }
+      });
+
+      // ---------------- DEDICATED PRO IMAGE STUDIO CONTROLLER ----------------
+      $('studioStyleGrid').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-img-style]');
+        if (!btn) return;
+        state.studioStyle = btn.getAttribute('data-img-style');
+        document.querySelectorAll('#studioStyleGrid .opt-btn').forEach((b) => b.classList.toggle('active', b === btn));
+      });
+      $('studioRatioGrid').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-img-ratio]');
+        if (!btn) return;
+        state.studioRatio = btn.getAttribute('data-img-ratio');
+        document.querySelectorAll('#studioRatioGrid .opt-btn').forEach((b) => b.classList.toggle('active', b === btn));
+      });
+
+      function renderStudioStage(item) {
+        state.studioActiveImage = item;
+        const stage = $('studioStageArea');
+        stage.innerHTML =
+          '<canvas id="studioOverlayCanvas" style="display:none;"></canvas>' +
+          '<img id="studioRawImg" src="' + escapeAttr(item.imageUrl) + '" alt="Generated art" crossorigin="anonymous" />';
+        $('studioStageControls').style.display = 'flex';
+        $('studioStageMeta').textContent = (item.modelLabel || 'Image AI') + ' · ' + (item.aspectRatio || '1:1') + (item.latencyMs ? ' · ' + (item.latencyMs / 1000).toFixed(1) + 's' : '');
+
+        const rawImg = $('studioRawImg');
+        const redrawStudio = () => {
+          const txt = ($('studioOverlayText')?.value || '').trim();
+          const pos = $('studioOverlayPos')?.value || 'bottom';
+          const canvas = $('studioOverlayCanvas');
+          if (!rawImg || !canvas || !rawImg.naturalWidth) return;
+          if (!txt) { canvas.style.display = 'none'; rawImg.style.display = 'block'; return; }
+          const w = rawImg.naturalWidth, h = rawImg.naturalHeight;
+          canvas.width = w; canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(rawImg, 0, 0, w, h);
+          const bandH = Math.round(h * 0.22);
+          let yBand = h - bandH, yText = h - Math.round(bandH * 0.44);
+          if (pos === 'top') { yBand = 0; yText = Math.round(bandH * 0.56); }
+          else if (pos === 'center') { yBand = Math.round((h - bandH) / 2); yText = Math.round(h / 2); }
+          const grad = ctx.createLinearGradient(0, yBand, 0, yBand + bandH);
+          grad.addColorStop(0, 'rgba(6,10,18,0.08)'); grad.addColorStop(0.5, 'rgba(6,10,18,0.72)'); grad.addColorStop(1, 'rgba(6,10,18,0.86)');
+          ctx.fillStyle = grad; ctx.fillRect(0, yBand, w, bandH);
+          ctx.font = '800 ' + Math.max(28, Math.round(w * 0.072)) + 'px Cairo, sans-serif';
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.direction = 'rtl';
+          ctx.shadowColor = 'rgba(0,0,0,0.65)'; ctx.shadowBlur = 14; ctx.fillStyle = '#ffffff';
+          ctx.fillText(txt, w / 2, yText, w * 0.88);
+          rawImg.style.display = 'none'; canvas.style.display = 'block';
+        };
+        if (rawImg.complete && rawImg.naturalWidth > 0) redrawStudio();
+        else rawImg.addEventListener('load', redrawStudio, { once: true });
+        $('studioOverlayText').oninput = redrawStudio;
+        $('studioOverlayPos').onchange = redrawStudio;
+      }
+
+      function renderStudioGallery() {
+        $('studioGalleryCount').textContent = state.studioGallery.length + ' صورة';
+        if (!state.studioGallery.length) return;
+        $('studioGalleryGrid').innerHTML = state.studioGallery.map((g, i) =>
+          '<div class="gallery-thumb" data-gal-idx="' + i + '" title="' + escapeAttr(g.modelLabel || '') + '">' +
+            '<img src="' + escapeAttr(g.imageUrl) + '" alt="Gallery" />' +
+          '</div>'
+        ).join('');
+      }
+      $('studioGalleryGrid').addEventListener('click', (e) => {
+        const el = e.target.closest('[data-gal-idx]');
+        if (el) {
+          const item = state.studioGallery[Number(el.getAttribute('data-gal-idx'))];
+          if (item) renderStudioStage(item);
+        }
+      });
+
+      $('studioGenerateImgBtn').addEventListener('click', async () => {
+        const prompt = $('studioImgPrompt').value.trim();
+        if (!prompt) { $('studioImgErr').textContent = 'اكتب وصفاً للصورة أولاً.'; return; }
+        $('studioImgErr').textContent = '';
+        const btn = $('studioGenerateImgBtn');
+        btn.disabled = true;
+        btn.textContent = 'جاري توليد الصورة...';
+        $('studioStageArea').innerHTML = '<div style="text-align:center; color:var(--accent-hover); font-weight:700; padding:32px;">جاري المعالجة والرسم عبر محركات Cloudflare AI...</div>';
+        try {
+          const res = await apiFetch('/api/media/image', {
+            method: 'POST',
+            body: JSON.stringify({
+              prompt,
+              engine: $('studioImgEngine').value,
+              style: state.studioStyle,
+              aspectRatio: state.studioRatio,
+              negativePrompt: $('studioNegPrompt').value.trim(),
+            }),
+          });
+          if (res.overlayText && !$('studioOverlayText').value.trim()) {
+            $('studioOverlayText').value = res.overlayText;
+          }
+          state.studioGallery.unshift(res);
+          renderStudioStage(res);
+          renderStudioGallery();
+          loadStatus();
+        } catch (err) {
+          $('studioImgErr').textContent = err.message || 'تعذر توليد الصورة.';
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'توليد الصورة عالية الدقة';
+        }
+      });
+
+      $('studioDownloadBtn').addEventListener('click', () => {
+        const canvas = $('studioOverlayCanvas');
+        const img = $('studioRawImg');
+        const txt = ($('studioOverlayText')?.value || '').trim();
+        const a = document.createElement('a');
+        a.download = 'studio-yasser-' + Date.now() + '.png';
+        a.href = (txt && canvas && canvas.width > 0) ? canvas.toDataURL('image/png') : (img?.src || '');
+        a.click();
+      });
+
+      $('studioSendToVisionBtn').addEventListener('click', () => {
+        const img = $('studioRawImg');
+        if (!img?.src) return;
+        if (img.src.startsWith('data:image/')) {
+          setPendingVisionDataUrl(img.src, 'صورة من الاستوديو للتحليل (Vision)');
+        } else {
+          const c = document.createElement('canvas');
+          c.width = img.naturalWidth || 512; c.height = img.naturalHeight || 512;
+          c.getContext('2d').drawImage(img, 0, 0);
+          setPendingVisionDataUrl(c.toDataURL('image/jpeg', 0.88), 'صورة من الاستوديو للتحليل (Vision)');
+        }
+        switchWorkspace('chat');
+        promptInput.focus();
+      });
+
+      // ---------------- DUAL-MODEL BATTLE ARENA CONTROLLER ----------------
+      $('arenaDeepToggle').addEventListener('click', () => {
+        state.arenaDeep = !state.arenaDeep;
+        $('arenaDeepToggle').classList.toggle('active', state.arenaDeep);
+      });
+      $('viewArena').addEventListener('click', (e) => {
+        const vote = e.target.closest('[data-arena-vote]')?.getAttribute('data-arena-vote');
+        if (!vote) return;
+        $('arenaCardA').classList.toggle('winner', vote === 'A');
+        $('arenaCardB').classList.toggle('winner', vote === 'B');
+      });
+      $('arenaRunBtn').addEventListener('click', async () => {
+        const prompt = $('arenaPromptInput').value.trim();
+        if (!prompt) return;
+        const btn = $('arenaRunBtn');
+        btn.disabled = true;
+        btn.textContent = 'جاري المقارنة...';
+        $('arenaCardA').classList.remove('winner');
+        $('arenaCardB').classList.remove('winner');
+        $('arenaBodyA').innerHTML = '<span style="color:var(--text-secondary);">جاري تشغيل النموذج الأول...</span>';
+        $('arenaBodyB').innerHTML = '<span style="color:var(--text-secondary);">جاري تشغيل النموذج الثاني...</span>';
+        try {
+          const res = await apiFetch('/api/arena', {
+            method: 'POST',
+            body: JSON.stringify({
+              prompt,
+              modelA: $('arenaModelA').value,
+              modelB: $('arenaModelB').value,
+              personaId: state.personaId,
+              deepThinking: state.arenaDeep,
+              imageDataUrl: state.pendingImageDataUrl || undefined,
+            }),
+          });
+          const renderSide = (side, titleEl, metaEl, bodyEl) => {
+            titleEl.textContent = side.modelLabel || side.model;
+            if (!side.ok) {
+              metaEl.textContent = 'خطأ';
+              bodyEl.innerHTML = '<span style="color:var(--danger);">' + escapeHtml(side.error || 'تعذر التشغيل') + '</span>';
+              return;
+            }
+            metaEl.textContent = (side.latencyMs ? (side.latencyMs / 1000).toFixed(1) + 's' : '') + (side.tokens ? ' · ' + side.tokens + ' tok' : '');
+            const think = side.reasoning ? '<details class="think-box"><summary>مسار التفكير</summary><pre>' + escapeHtml(side.reasoning) + '</pre></details>' : '';
+            bodyEl.innerHTML = think + renderMarkdown(side.content);
+          };
+          renderSide(res.left, $('arenaTitleA'), $('arenaMetaA'), $('arenaBodyA'));
+          renderSide(res.right, $('arenaTitleB'), $('arenaMetaB'), $('arenaBodyB'));
+          loadStatus();
+        } catch (err) {
+          $('arenaBodyA').textContent = err.message || 'تعذر تشغيل المقارنة.';
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'بدء المقارنة';
         }
       });
 
@@ -1413,14 +2148,29 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
         $('modeAutoBtn').classList.toggle('active', state.routingMode === 'auto');
         $('modeManualBtn').classList.toggle('active', state.routingMode === 'manual');
 
+        // Populate Dual-Model Arena selects once
+        const selA = $('arenaModelA'), selB = $('arenaModelB');
+        if (selA && selB && selA.options.length === 0) {
+          const ready = st.models.filter((m) => m.configured);
+          const list = ready.length >= 2 ? ready : st.models;
+          const optsHtml = list.map((m) => '<option value="' + escapeAttr(m.id) + '">' + escapeHtml(m.label + ' (' + m.providerLabel + ')') + '</option>').join('');
+          selA.innerHTML = optsHtml;
+          selB.innerHTML = optsHtml;
+          if (list.length >= 2) {
+            selA.value = list[0].id;
+            selB.value = list[1].id;
+          }
+        }
+
         sidebarModelsList.innerHTML = st.models.map((m) => {
           const isSel = state.routingMode === 'manual' && state.selectedModel === m.id;
           const dim = !m.configured || m.status === 'exhausted' ? ' dimmed' : '';
           const barClass = m.status === 'cooldown' || m.percentLeft < 25 ? ' warn' : m.status === 'exhausted' ? ' danger' : '';
           const rightText = !m.configured ? 'غير مفعّل' : m.status === 'cooldown' ? 'تهدئة' : m.remaining.toLocaleString('en-US') + ' left';
+          const visTag = m.supportsVision ? ' · Vision' : '';
           return '<div class="model-row' + (isSel ? ' selected' : '') + dim + '" data-model-id="' + escapeAttr(m.id) + '">' +
             '<div class="model-row-top"><span class="model-name">' + escapeHtml(m.label) + '</span><span class="model-quota-num">' + escapeHtml(rightText) + '</span></div>' +
-            '<div class="model-row-top" style="margin-top:2px;"><span class="model-provider-tag">' + escapeHtml(m.providerLabel) + '</span><span style="font-size:10px; color:var(--text-muted);">' + m.percentLeft + '%</span></div>' +
+            '<div class="model-row-top" style="margin-top:2px;"><span class="model-provider-tag">' + escapeHtml(m.providerLabel + visTag) + '</span><span style="font-size:10px; color:var(--text-muted);">' + m.percentLeft + '%</span></div>' +
             '<div class="quota-bar"><div class="quota-bar-fill' + barClass + '" style="width:' + (m.configured ? m.percentLeft : 0) + '%"></div></div>' +
           '</div>';
         }).join('');
@@ -1725,18 +2475,30 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
       });
 
       // ---------------- MESSAGES & TRUE STREAMING RENDER ----------------
+      function renderSourcesStrip(sources) {
+        if (!Array.isArray(sources) || !sources.length) return '';
+        return '<div class="sources-strip">' + sources.map((s, i) =>
+          '<a class="source-pill" href="' + escapeAttr(s.url) + '" target="_blank" rel="noopener noreferrer" title="' + escapeAttr(s.snippet || s.title) + '">' +
+            '<span class="source-idx">' + (s.index || (i + 1)) + '</span>' +
+            '<span>' + escapeHtml(s.domain || s.title || 'مصدر') + '</span>' +
+          '</a>'
+        ).join('') + '</div>';
+      }
+
       function renderMessages() {
         if (!state.messages.length) {
           messagesContainer.innerHTML =
             '<div class="welcome-box">' +
               '<div class="brand-mark" style="margin-bottom:14px;">{I}</div>' +
-              '<h2>مساعدك الذكي الموحّد · بث حي بدون توقّف</h2>' +
-              '<p>منصة متعددة المستخدمين بمعزل كامل، بث فوري حرفاً بحرف، خزنة BYOK مشفّرة، تحليل الصور والملفات، معاينة الأكواد وPDF، وتوليد صور FLUX وفيديو LTX بالتعليق الصوتي.</p>' +
+              '<h2>بوابة الذكاء الاصطناعي v3.0 · رؤية وتفكير وتوليد فوري</h2>' +
+              '<p>نماذج الجيل الجديد (Gemma 4 26B Vision · Qwen 3.8 27B · GPT-OSS 120B · Llama 4 Scout) مع بحث ويب حي بالمصادر، تحليل الصور بالسحب أو اللصق، استوديو صور FLUX و Leonardo HD، وساحة المقارنة الحية.</p>' +
               '<div class="starter-grid">' +
-                '<button type="button" class="starter-card" data-starter-mode="code" data-starter="اكتب لي صفحة HTML كاملة فيها آلة حاسبة احترافية بتصميم عصري ودعم لوحة المفاتيح"><span class="starter-tag">💻 تطبيق حي ومعاينة فورية</span><span class="starter-text">آلة حاسبة احترافية بملف HTML حي</span></button>' +
-                '<button type="button" class="starter-card" data-starter-mode="document" data-starter="اعمل لي سيرة ذاتية احترافية لمصمم جرافيك اسمه سامي بخبرة 5 سنوات جاهزة للتصدير PDF"><span class="starter-tag">📄 سيرة ذاتية PDF</span><span class="starter-text">سيرة ذاتية احترافية جاهزة للطباعة A4</span></button>' +
-                '<button type="button" class="starter-card" data-starter-mode="image" data-starter="ارسم شعار مقهى عربي عصري مع كوب قهوة ذهبي واكتب عليه باسم &quot;نجمة&quot;"><span class="starter-tag">🎨 صورة FLUX + خط عربي سليم</span><span class="starter-text">شعار مقهى عربي باسم "نجمة"</span></button>' +
-                '<button type="button" class="starter-card" data-starter-mode="video" data-starter="اعمل لي فيديو جمل ماشي بالصحراء وقت الغروب مع تعليق صوتي عربي"><span class="starter-tag">🎬 LTX-Video + Gemini TTS</span><span class="starter-text">فيديو جمل بالصحراء مع تعليق صوتي</span></button>' +
+                '<button type="button" class="starter-card" data-jump-view="imageStudio"><span class="starter-tag">استوديو الصور HD</span><span class="starter-text">افتح محركات FLUX.1 Schnell و Leonardo Lucid و Phoenix بأبعاد وأنماط فنية</span></button>' +
+                '<button type="button" class="starter-card" data-jump-view="arena"><span class="starter-tag">ساحة المقارنة الحية</span><span class="starter-text">اختبر نموذجين عالميين معاً على نفس السؤال وقارن الدقة والسرعة</span></button>' +
+                '<button type="button" class="starter-card" data-starter-mode="code" data-starter="اكتب لي لوحة متابعة مالية تفاعلية بملف HTML كامل تتضمن رسوماً بيانية وتبديل الوضع الليلي والنهاري"><span class="starter-tag">تطبيق حي ومعاينة فورية</span><span class="starter-text">لوحة متابعة مالية تفاعلية جاهزة للتشغيل الفوري</span></button>' +
+                '<button type="button" class="starter-card" data-starter-web="1" data-starter-mode="auto" data-starter="ما أبرز مستجدات الذكاء الاصطناعي والنماذج المفتوحة حالياً؟ اذكر المصادر"><span class="starter-tag">بحث ويب حي بالمصادر</span><span class="starter-text">تقرير محدث من الإنترنت مع روابط المصادر الموثقة</span></button>' +
+                '<button type="button" class="starter-card" data-starter-mode="document" data-starter="اعمل لي سيرة ذاتية احترافية لمهندس برمجيات أول بخبرة 6 سنوات جاهزة للطباعة A4 والتصدير PDF"><span class="starter-tag">مستند A4 جاهز PDF</span><span class="starter-text">سيرة ذاتية عصرية منسقة للطباعة المباشرة</span></button>' +
+                '<button type="button" class="starter-card" data-starter-mode="image" data-starter="ارسم شعار مقهى عربي فاخر مع كوب قهوة ذهبي بإضاءة سينمائية واكتب عليه باسم &quot;نجمة&quot;"><span class="starter-tag">توليد صورة داخل الدردشة</span><span class="starter-text">شعار مقهى عربي باسم "نجمة" بخط عربي نقي</span></button>' +
               '</div>' +
             '</div>';
           return;
@@ -1750,14 +2512,15 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
         if (m.role === 'user') {
           const thumbUrl = m.mediaMeta?.imageUrl || m.mediaMeta?.imageDataUrl || '';
           const thumbHtml = thumbUrl ? '<img class="user-vision-thumb" src="' + escapeAttr(thumbUrl) + '" alt="صورة مرفقة" />' : '';
-          const fileTag = m.mediaMeta?.fileName ? '<div class="meta-pill" style="margin-bottom:6px;">📄 ' + escapeHtml(m.mediaMeta.fileName) + '</div>' : '';
+          const fileTag = m.mediaMeta?.fileName ? '<div class="meta-pill" style="margin-bottom:6px;">ملف: ' + escapeHtml(m.mediaMeta.fileName) + '</div>' : '';
           const displayContent = m.mediaMeta?.fileName ? String(m.content || '').split('[محتوى الملف المرفق:')[0].trim() : m.content;
           return '<div class="msg user"><div class="msg-bubble">' + thumbHtml + fileTag + escapeHtml(displayContent) + '</div></div>';
         }
 
         const fo = m.failover || {};
+        const sourcesHtml = renderSourcesStrip(fo.webSources);
         const reasoningHtml = fo.reasoning
-          ? '<details class="think-box"><summary>سلسلة التفكير الاستدلالي</summary><pre>' + escapeHtml(fo.reasoning) + '</pre></details>'
+          ? '<details class="think-box"><summary>مسار التفكير والتحليل العميق</summary><pre>' + escapeHtml(fo.reasoning) + '</pre></details>'
           : '';
 
         const artifact = fo.artifact || null;
@@ -1769,11 +2532,12 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
         if (m.mediaType === 'image' && m.mediaMeta?.imageUrl) {
           const imgUrl = m.mediaMeta.imageUrl;
           const overlayText = m.mediaMeta.overlayText || '';
+          const imgBadge = (m.mediaMeta.modelLabel || 'FLUX & Leonardo HD') + (m.mediaMeta.aspectRatio ? ' · ' + m.mediaMeta.aspectRatio : '');
           mediaHtml =
             '<div class="media-card" data-image-widget="' + idx + '" data-src="' + escapeAttr(imgUrl) + '">' +
               '<div class="media-stage"><canvas id="imgCanvas-' + idx + '" style="display:none;"></canvas><img id="imgRaw-' + idx + '" src="' + escapeAttr(imgUrl) + '" alt="Generated image" crossorigin="anonymous" /></div>' +
               '<div class="overlay-controls"><span style="color:var(--text-secondary); font-weight:600;">نص عربي:</span><input type="text" id="overlayInput-' + idx + '" value="' + escapeAttr(overlayText) + '" placeholder="أضف اسماً بخط عربي سليم..." /><select id="overlayPos-' + idx + '"><option value="bottom">أسفل</option><option value="center">وسط</option><option value="top">أعلى</option></select></div>' +
-              '<div class="media-controls"><span class="meta-pill">FLUX.1 schnell · Signed R2</span><button type="button" class="btn-open-artifact" data-dl-image="' + idx + '">تحميل الصورة</button></div>' +
+              '<div class="media-controls"><span class="meta-pill">' + escapeHtml(imgBadge) + '</span><button type="button" class="btn-open-artifact" data-dl-image="' + idx + '">تحميل الصورة</button></div>' +
             '</div>';
         } else if (m.mediaType === 'video' && m.mediaMeta?.videoUrl) {
           const vidUrl = m.mediaMeta.videoUrl;
@@ -1799,22 +2563,38 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
           '<div class="msg-meta">' +
             '<span class="meta-pill">' + escapeHtml(modelLabel) + '</span>' +
             (fo.usedByok ? '<span class="meta-pill byok">BYOK</span>' : '') +
-            (fo.cacheHit ? '<span class="meta-pill byok">⚡ فوري</span>' : '') +
+            (fo.cacheHit ? '<span class="meta-pill byok">فوري</span>' : '') +
+            (Array.isArray(fo.webSources) && fo.webSources.length ? '<span class="meta-pill byok">ويب حي · ' + fo.webSources.length + '</span>' : '') +
             (latencyLabel ? '<span class="meta-pill">' + latencyLabel + '</span>' : '') +
             (skipped > 0 ? '<button type="button" class="meta-pill failover" data-toggle-trace="trace-' + idx + '">تخطّى ' + skipped + ' ▾</button>' : '') +
             '<button type="button" class="meta-action-btn" data-copy-text="' + escapeAttr(m.content) + '">نسخ</button>' +
-            (m.mediaType !== 'video' ? '<button type="button" class="meta-action-btn" data-tts-msg="' + idx + '">🔊 استماع</button>' : '') +
+            (m.mediaType !== 'video' ? '<button type="button" class="meta-action-btn" data-tts-msg="' + idx + '">استماع</button>' : '') +
             (isLastAssistant && state.activeProjectId ? '<button type="button" class="meta-action-btn" data-regenerate="1">↻ إعادة التوليد</button>' : '') +
           '</div>' +
           (skipped > 0 ? '<div id="trace-' + idx + '" class="failover-trace">' + escapeHtml(traceText) + '</div>' : '');
 
-        return '<div class="msg assistant"><div class="msg-bubble">' + reasoningHtml + '<div class="md-content">' + renderMarkdown(m.content) + '</div>' + artifactHtml + mediaHtml + '</div>' + metaHtml + '</div>';
+        return '<div class="msg assistant"><div class="msg-bubble">' + sourcesHtml + reasoningHtml + '<div class="md-content">' + renderMarkdown(m.content) + '</div>' + artifactHtml + mediaHtml + '</div>' + metaHtml + '</div>';
       }
 
       messagesContainer.addEventListener('click', async (e) => {
+        const jumpView = e.target.closest('[data-jump-view]')?.getAttribute('data-jump-view');
+        if (jumpView) {
+          switchWorkspace(jumpView);
+          return;
+        }
+        const previewBtn = e.target.closest('[data-preview-code]');
+        if (previewBtn) {
+          const code = previewBtn.getAttribute('data-preview-code') || '';
+          if (code) openArtifactDrawer({ title: 'معاينة الكود الحية', code, printable: false });
+          return;
+        }
         const starter = e.target.closest('[data-starter]');
         if (starter) {
           setTaskMode(starter.getAttribute('data-starter-mode') || 'auto');
+          if (starter.getAttribute('data-starter-web') === '1') {
+            state.webSearch = true;
+            $('webSearchToggle').classList.add('active');
+          }
           promptInput.value = starter.getAttribute('data-starter');
           autoResizeTextarea();
           await sendMessage();
@@ -1979,6 +2759,8 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
       function setTaskMode(mode) {
         state.taskMode = mode;
         document.querySelectorAll('#taskModeChips .mode-chip').forEach((c) => c.classList.toggle('active', c.getAttribute('data-mode') === mode));
+        const inlineOpts = $('inlineImageOpts');
+        if (inlineOpts) inlineOpts.classList.toggle('visible', mode === 'image');
       }
       $('taskModeChips').addEventListener('click', (e) => { const c = e.target.closest('[data-mode]'); if (c) setTaskMode(c.getAttribute('data-mode')); });
 
@@ -2031,12 +2813,25 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
         }
         renderMessages();
 
-        // Create live streaming assistant placeholder
+        const initStatusText = state.taskMode === 'image'
+          ? 'جاري توليد الصورة عالية الدقة عبر FLUX / Leonardo...'
+          : state.webSearch
+            ? 'جاري البحث في الويب الحي وجمع المصادر...'
+            : attachedImage
+              ? 'جاري تحليل الصورة عبر نموذج الرؤية (Vision)...'
+              : state.deepThinking
+                ? 'جاري التفكير العميق وتحليل السؤال...'
+                : 'جاري اختيار أسرع نموذج متاح...';
+
         const liveWrap = document.createElement('div');
         liveWrap.id = 'liveStreamMsg';
         liveWrap.className = 'msg assistant';
         liveWrap.innerHTML =
-          '<div class="msg-bubble"><div id="liveStreamContent" class="md-content"><span style="color:var(--text-secondary);">جاري اختيار أسرع نموذج متاح...</span><span class="stream-cursor"></span></div></div>' +
+          '<div class="msg-bubble">' +
+            '<div id="liveStreamSources"></div>' +
+            '<div id="liveStreamThinkWrap"></div>' +
+            '<div id="liveStreamContent" class="md-content"><span style="color:var(--text-secondary);">' + escapeHtml(initStatusText) + '</span><span class="stream-cursor"></span></div>' +
+          '</div>' +
           '<div id="liveStreamMeta" class="msg-meta"></div>';
         messagesContainer.appendChild(liveWrap);
         scrollToBottom();
@@ -2050,6 +2845,12 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
             regenerate: isRegenerate,
             mode: state.taskMode,
             model: state.routingMode === 'manual' ? state.selectedModel : 'auto',
+            personaId: state.personaId,
+            webSearch: state.webSearch,
+            deepThinking: state.deepThinking,
+            imageEngine: $('chatImgEngine')?.value || 'auto',
+            imageStyle: $('chatImgStyle')?.value || 'auto',
+            imageAspect: $('chatImgRatio')?.value || '1:1',
             withVoiceover: state.taskMode === 'video' ? true : null,
           };
 
@@ -2069,6 +2870,7 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
           const decoder = new TextDecoder();
           let buf = '';
           let streamedText = '';
+          let streamedReasoning = '';
           let currentEvent = '';
           let finalData = null;
 
@@ -2087,8 +2889,20 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
                 const rawJson = line.slice(5).trim();
                 if (!rawJson) continue;
                 const evData = JSON.parse(rawJson);
-                if (currentEvent === 'meta') {
+                if (currentEvent === 'sources') {
+                  $('liveStreamSources').innerHTML = renderSourcesStrip(evData.sources || []);
+                  scrollToBottom();
+                } else if (currentEvent === 'meta') {
                   $('liveStreamMeta').innerHTML = '<span class="meta-pill">' + escapeHtml(evData.modelLabel || evData.model) + ' · بث حي</span>';
+                } else if (currentEvent === 'reasoning') {
+                  streamedReasoning += evData.delta || '';
+                  let thinkPre = $('liveStreamThink');
+                  if (!thinkPre) {
+                    $('liveStreamThinkWrap').innerHTML = '<details class="think-box" open><summary>جاري التفكير العميق...</summary><pre id="liveStreamThink"></pre></details>';
+                    thinkPre = $('liveStreamThink');
+                  }
+                  thinkPre.textContent = streamedReasoning;
+                  scrollToBottom();
                 } else if (currentEvent === 'token') {
                   streamedText += evData.delta || '';
                   $('liveStreamContent').innerHTML = renderMarkdown(streamedText) + '<span class="stream-cursor"></span>';
@@ -2117,7 +2931,7 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
           }
         } catch (err) {
           $('liveStreamMsg')?.remove();
-          state.messages.push({ role: 'assistant', content: '⚠️ ' + (err.message || 'تعذر إتمام الطلب'), model: 'gateway' });
+          state.messages.push({ role: 'assistant', content: 'تعذر إتمام الطلب: ' + (err.message || 'خطأ غير متوقع'), model: 'gateway' });
           renderMessages();
         } finally {
           state.sending = false;
@@ -2156,7 +2970,9 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
         let src = String(md || '').replace(/\\r\\n/g, '\\n');
         src = src.replace(/\`\`\`([a-zA-Z0-9_-]*)\\n([\\s\\S]*?)\`\`\`/g, (_, lang, code) => {
           const idx = blocks.length;
-          blocks.push('<div class="code-block-wrap"><div class="code-block-head"><span>' + escapeHtml(lang || 'code') + '</span><button type="button" class="btn-ghost-sm" data-copy-text="' + escapeAttr(code) + '">نسخ</button></div><pre><code>' + escapeHtml(code) + '</code></pre></div>');
+          const isHtml = /^(html|htm)$/i.test(lang || '') && code.trim().length > 40;
+          const previewBtn = isHtml ? '<button type="button" class="btn-ghost-sm accent" data-preview-code="' + escapeAttr(code) + '">معاينة حية</button>' : '';
+          blocks.push('<div class="code-block-wrap"><div class="code-block-head"><span>' + escapeHtml(lang || 'code') + '</span><div style="display:flex; gap:6px;">' + previewBtn + '<button type="button" class="btn-ghost-sm" data-copy-text="' + escapeAttr(code) + '">نسخ</button></div></div><pre><code>' + escapeHtml(code) + '</code></pre></div>');
           return '@@CODEBLOCK_' + idx + '@@';
         });
         let html = escapeHtml(src);

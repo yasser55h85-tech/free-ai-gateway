@@ -4,7 +4,11 @@
  */
 
 import {
+  AGENT_PERSONAS,
   GATEWAY_CONFIG,
+  IMAGE_ASPECT_RATIOS,
+  IMAGE_ENGINES,
+  IMAGE_STYLE_PRESETS,
   MEDIA_MODELS,
   TEXT_MODELS,
   getTotalDailyTextQuota,
@@ -27,8 +31,10 @@ import {
   generateSmartVideo,
   routeChatCompletion,
   routeChatCompletionStream,
+  runArenaComparison,
   splitReasoningTags,
 } from '../core/router.js';
+import { performLiveWebSearch } from '../core/websearch.js';
 import {
   checkAuthLockout,
   clearAuthFailures,
@@ -247,7 +253,7 @@ self.addEventListener('fetch', (e) => {
         service: GATEWAY_CONFIG.brandName,
         author: GATEWAY_CONFIG.author,
         copyright: GATEWAY_CONFIG.copyright,
-        version: '2.0.0-enterprise',
+        version: GATEWAY_CONFIG.version,
         utcDay: getUtcDayString(),
         multiTenant: true,
         allowPublicSignup: env?.ALLOW_PUBLIC_SIGNUP !== 'false',
@@ -817,6 +823,7 @@ self.addEventListener('fetch', (e) => {
           apiModel: m.apiModel,
           configured,
           supportsVision: Boolean(m.supportsVision),
+          supportsReasoning: Boolean(m.supportsReasoning),
           dailyLimit: m.dailyLimit,
           rpmLimit: m.rpmLimit,
           currentRpm: getCurrentRpmCount(m.id, nowMs),
@@ -856,6 +863,7 @@ self.addEventListener('fetch', (e) => {
       return jsonResponse(
         {
           utcDay: day,
+          version: GATEWAY_CONFIG.version,
           author: GATEWAY_CONFIG.author,
           user: currentUser,
           userUsage,
@@ -876,6 +884,10 @@ self.addEventListener('fetch', (e) => {
           },
           models,
           media: mediaStatus,
+          personas: AGENT_PERSONAS.map(({ id, label, shortDesc }) => ({ id, label, shortDesc })),
+          imageEngines: IMAGE_ENGINES.map(({ id, label, notes }) => ({ id, label, notes })),
+          imageStyles: Object.entries(IMAGE_STYLE_PRESETS).map(([id, v]) => ({ id, label: v.label })),
+          imageRatios: Object.entries(IMAGE_ASPECT_RATIOS).map(([id, v]) => ({ id, label: v.label })),
         },
         200,
         corsHeaders
@@ -1086,7 +1098,7 @@ self.addEventListener('fetch', (e) => {
           ? { intent: 'chat', overlayText: null, wantsVoiceover: false }
           : classifyIntent(effectivePrompt, mode);
 
-      // Branch A: FLUX Image Generation (non-streaming JSON or SSE single done event)
+      // Branch A: Multi-Engine Image Generation Studio (FLUX.1 / Leonardo Lucid / Leonardo Phoenix)
       if (intentInfo.intent === 'image') {
         const quota = await db.checkUserQuota(currentUser, 'image', false);
         if (!quota.allowed) return errorResponse(quota.message, 429, 'quota_exceeded', corsHeaders);
@@ -1096,14 +1108,18 @@ self.addEventListener('fetch', (e) => {
           db,
           media,
           prompt: effectivePrompt,
+          engine: body?.imageEngine || 'auto',
+          style: body?.imageStyle || 'auto',
+          aspectRatio: body?.imageAspect || '1:1',
           steps: body?.steps || 4,
+          negativePrompt: body?.negativePrompt || '',
           userId: currentUser.id,
         });
         await db.incrementUserUsage(currentUser.id, 'image', 0);
 
         const caption = imgResult.overlayText
-          ? `تم توليد الصورة بنجاح عبر **${imgResult.modelLabel}** مع تجهيز النص العربي «${imgResult.overlayText}» بخط عربي واضح قابل للتحميل.`
-          : `تم توليد الصورة بنجاح عبر **${imgResult.modelLabel}** (Cloudflare Workers AI).`;
+          ? `تم توليد الصورة بنجاح عبر **${imgResult.modelLabel}** (${imgResult.aspectRatio}) مع تجهيز النص العربي «${imgResult.overlayText}» بخط عربي نقي.`
+          : `تم توليد الصورة بنجاح عبر **${imgResult.modelLabel}** (${imgResult.aspectRatio}).`;
 
         const assistantMessage = await db.addMessage({
           projectId: project.id,
@@ -1119,6 +1135,9 @@ self.addEventListener('fetch', (e) => {
             imageUrl: imgResult.imageUrl,
             enhancedPrompt: imgResult.enhancedPrompt,
             overlayText: imgResult.overlayText,
+            aspectRatio: imgResult.aspectRatio,
+            style: imgResult.style,
+            modelLabel: imgResult.modelLabel,
             storedInR2: imgResult.storedInR2,
           },
         });
@@ -1170,9 +1189,21 @@ self.addEventListener('fetch', (e) => {
         return wantStream ? singleEventSseResponse(payload, corsHeaders) : jsonResponse(payload, 200, corsHeaders);
       }
 
-      // Branch C: Text / Vision / Code / Document Completion
+      // Branch C: Text / Vision / Code / Document / Live Web Search Completion
       const quota = await db.checkUserQuota(currentUser, 'text', hasByok);
       if (!quota.allowed) return errorResponse(quota.message, 429, 'quota_exceeded', corsHeaders);
+
+      const personaId = String(body?.personaId || 'general');
+      const deepThinking = Boolean(body?.deepThinking);
+      const wantWebSearch = Boolean(body?.webSearch) && !storedVision;
+
+      let webSources = [];
+      let webContextBlock = '';
+      if (wantWebSearch && messageText) {
+        const searchRes = await performLiveWebSearch(messageText, 5);
+        webSources = searchRes.sources;
+        webContextBlock = searchRes.contextBlock;
+      }
 
       const contextMessages = await db.getContextMessages(project.id, currentUser.id);
       if (storedVision && contextMessages.length > 0) {
@@ -1200,6 +1231,9 @@ self.addEventListener('fetch', (e) => {
           messages: contextMessages,
           requestedModel,
           taskType: intentInfo.intent,
+          personaId,
+          deepThinking,
+          webContextBlock,
           temperature: body?.temperature,
           maxTokens: body?.maxTokens,
           allowFallbackOnManual: body?.allowFallback !== false,
@@ -1223,9 +1257,14 @@ self.addEventListener('fetch', (e) => {
                     skippedCount: streamMeta.skippedCount,
                     attempts: streamMeta.attempts,
                     usedByok: hasByok,
+                    webSources,
                   })}\n\n`
                 )
               );
+
+              if (webSources.length > 0) {
+                controller.enqueue(enc.encode(`event: sources\ndata: ${JSON.stringify({ sources: webSources })}\n\n`));
+              }
 
               for await (const tok of streamMeta.tokenIterator) {
                 if (tok.reasoningDelta) {
@@ -1259,6 +1298,7 @@ self.addEventListener('fetch', (e) => {
                   attempts: streamMeta.attempts,
                   reasoning: parsed.reasoning,
                   artifact,
+                  webSources,
                   usedByok: hasByok,
                 },
               });
@@ -1286,6 +1326,7 @@ self.addEventListener('fetch', (e) => {
                     userMessage,
                     assistantMessage,
                     artifact,
+                    webSources,
                   })}\n\n`
                 )
               );
@@ -1322,11 +1363,14 @@ self.addEventListener('fetch', (e) => {
         messages: contextMessages,
         requestedModel,
         taskType: intentInfo.intent,
+        personaId,
+        deepThinking,
+        webContextBlock,
         temperature: body?.temperature,
         maxTokens: body?.maxTokens,
         allowFallbackOnManual: body?.allowFallback !== false,
         injectStudioSystemPrompt: !project.system_prompt,
-        enableCache: !regenerate && !project.system_prompt,
+        enableCache: !regenerate && !project.system_prompt && !wantWebSearch,
       });
 
       const assistantMessage = await db.addMessage({
@@ -1345,6 +1389,7 @@ self.addEventListener('fetch', (e) => {
           attempts: completion.attempts,
           reasoning: completion.reasoning,
           artifact: completion.artifact,
+          webSources,
           cacheHit: Boolean(completion.cacheHit),
           usedByok: hasByok,
         },
@@ -1373,6 +1418,7 @@ self.addEventListener('fetch', (e) => {
           userMessage,
           assistantMessage,
           artifact: completion.artifact,
+          webSources,
           failover: {
             model: completion.model,
             modelLabel: completion.modelLabel,
@@ -1391,13 +1437,56 @@ self.addEventListener('fetch', (e) => {
       );
     }
 
-    // Direct Media Endpoints
+    // Dual-Model Battle Arena (/api/arena)
+    if (method === 'POST' && path === '/api/arena') {
+      const quota = await db.checkUserQuota(currentUser, 'text', hasByok);
+      if (!quota.allowed) return errorResponse(quota.message, 429, 'quota_exceeded', corsHeaders);
+      const body = await parseJsonBody(request);
+      const prompt = String(body?.prompt || '').trim();
+      let imageDataUrl = null;
+      if (body?.imageDataUrl) {
+        const check = validateVisionDataUrl(body.imageDataUrl);
+        if (!check.ok) return errorResponse(check.error, 400, 'invalid_image', corsHeaders);
+        imageDataUrl = body.imageDataUrl;
+      }
+      if (!prompt && !imageDataUrl) {
+        return errorResponse('Prompt or image is required for Arena comparison.', 400, 'invalid_request_error', corsHeaders);
+      }
+
+      const arena = await runArenaComparison({
+        env: effectiveEnv,
+        db,
+        prompt,
+        modelA: body?.modelA || 'cf-gemma-4-26b',
+        modelB: body?.modelB || 'cf-gpt-oss-120b',
+        personaId: body?.personaId || 'general',
+        deepThinking: Boolean(body?.deepThinking),
+        imageDataUrl,
+      });
+
+      const totalTokens = (arena.left?.tokens || 0) + (arena.right?.tokens || 0);
+      await db.incrementUserUsage(currentUser.id, 'text', totalTokens);
+      return jsonResponse(arena, 200, corsHeaders);
+    }
+
+    // Direct Media Endpoints (Pro Image Studio, Video, TTS)
     if (method === 'POST' && path === '/api/media/image') {
       const quota = await db.checkUserQuota(currentUser, 'image', false);
       if (!quota.allowed) return errorResponse(quota.message, 429, 'quota_exceeded', corsHeaders);
       const body = await parseJsonBody(request);
       if (!body?.prompt) return errorResponse('Field "prompt" is required.', 400, 'invalid_request_error', corsHeaders);
-      const res = await generateSmartImage({ env: effectiveEnv, db, media, prompt: body.prompt, steps: body.steps || 4, userId: currentUser.id });
+      const res = await generateSmartImage({
+        env: effectiveEnv,
+        db,
+        media,
+        prompt: body.prompt,
+        engine: body.engine || 'auto',
+        style: body.style || 'auto',
+        aspectRatio: body.aspectRatio || '1:1',
+        steps: body.steps || 4,
+        negativePrompt: body.negativePrompt || '',
+        userId: currentUser.id,
+      });
       await db.incrementUserUsage(currentUser.id, 'image', 0);
       return jsonResponse(res, 200, corsHeaders);
     }
