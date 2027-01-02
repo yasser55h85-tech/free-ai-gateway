@@ -3,10 +3,10 @@
 
 export const GATEWAY_CONFIG = {
   brandName: 'Free AI Gateway',
-  brandSubtitle: 'مركز القيادة الذكي ثلاثي الأبعاد · v5.0',
+  brandSubtitle: 'نظام القيادة الذكي ثلاثي الأبعاد · v6.0',
   author: 'Yasser Abbas Haroon',
   copyright: '© 2026 Yasser Abbas Haroon — جميع الحقوق محفوظة',
-  version: '5.0.0',
+  version: '6.0.0',
   defaultTimeoutMs: 28000,
   maxContextMessages: 24,
   maxContextChars: 56000,

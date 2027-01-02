@@ -35,6 +35,13 @@ import {
   runArenaComparison,
   splitReasoningTags,
 } from '../core/router.js';
+import {
+  decodePortableAppBundle,
+  encodePortableAppBundle,
+  renderHostedAppShell,
+  renderPresentationDeckHtml,
+  stripHostingExcuses,
+} from '../core/app-host.js';
 import { OFFLINE_KNOWLEDGE_PACK } from '../core/offline-pack.js';
 import { BUILTIN_SKILLS, resolveSlashSkill } from '../core/skills-engine.js';
 import { performLiveWebSearch } from '../core/websearch.js';
@@ -58,6 +65,7 @@ import {
   buildSessionCookie,
   cleanCredentialInput,
   errorResponse,
+  getCandidateSigningSecrets,
   getMasterSigningSecret,
   jsonResponse,
   parseCookies,
@@ -150,7 +158,7 @@ export async function handleRequest(request, env, ctx) {
       'chcp 65001 >nul',
       'title Free AI Gateway — Windows Installer (Yasser Abbas Haroon)',
       'echo ------------------------------------------------------------------------',
-      'echo   Free AI Gateway v2.0 — Windows Desktop App Installer',
+      'echo   Free AI Gateway v6.0 — Windows Desktop App Installer',
       'echo   Copyright (c) 2026 Yasser Abbas Haroon. All Rights Reserved.',
       'echo ------------------------------------------------------------------------',
       'echo.',
@@ -233,10 +241,66 @@ export async function handleRequest(request, env, ctx) {
     });
   }
 
+  if (method === 'GET' && path === '/presentation') {
+    return new Response(renderPresentationDeckHtml({ appOrigin: url.origin }), {
+      status: 200,
+      headers: {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Content-Security-Policy': buildHtmlCsp(false),
+        'Cache-Control': 'public, max-age=300',
+        ...secHeaders,
+      },
+    });
+  }
+
+  const hostedAppMatch = path.match(/^\/app\/([A-Za-z0-9_-]{3,48})$/);
+  if (method === 'GET' && hostedAppMatch) {
+    await db.init();
+    const appId = hostedAppMatch[1];
+    const portableParam = url.searchParams.get('p') || '';
+    let appRecord = await db.getPublishedApp(appId);
+    if (!appRecord && portableParam) {
+      const decoded = await decodePortableAppBundle(portableParam, getCandidateSigningSecrets(env));
+      if (decoded) {
+        appRecord = { id: appId, title: decoded.title, html_code: decoded.htmlCode };
+      }
+    }
+    if (!appRecord) {
+      return errorResponse('التطبيق المطلوب غير موجود أو انتهت صلاحية الرابط المؤقت.', 404, 'app_not_found', corsHeaders);
+    }
+    const appShellCsp = [
+      "default-src 'none'",
+      "script-src 'unsafe-inline'",
+      "style-src 'unsafe-inline'",
+      "img-src 'self' data: blob:",
+      "frame-src 'self' blob: data:",
+      "base-uri 'none'",
+      "frame-ancestors 'self'",
+    ].join('; ');
+    const { 'X-Frame-Options': _omitXfo, ...appSecHeaders } = secHeaders;
+    return new Response(
+      renderHostedAppShell({
+        appId: appRecord.id,
+        title: appRecord.title,
+        htmlCode: appRecord.html_code,
+      }),
+      {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Content-Security-Policy': appShellCsp,
+          'Referrer-Policy': 'no-referrer',
+          'Cache-Control': 'no-store',
+          ...appSecHeaders,
+        },
+      }
+    );
+  }
+
   if (method === 'GET' && path === '/sw.js') {
     const swCode = `
-const CACHE_NAME = 'fag-shell-v5.0';
-const SHELL_URLS = ['/', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png', '/favicon.ico', '/api/offline-pack'];
+const CACHE_NAME = 'fag-shell-v6.0';
+const SHELL_URLS = ['/', '/presentation', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png', '/favicon.ico', '/api/offline-pack', '/api/skills'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(SHELL_URLS)).catch(() => {}));
   self.skipWaiting();
@@ -248,7 +312,7 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET') return;
-  if (url.pathname === '/api/offline-pack') {
+  if (url.pathname === '/api/offline-pack' || url.pathname === '/api/skills') {
     e.respondWith(fetch(e.request).then((res) => { const clone = res.clone(); caches.open(CACHE_NAME).then((c) => c.put(e.request, clone)); return res; }).catch(() => caches.match(e.request)));
     return;
   }
@@ -407,6 +471,7 @@ self.addEventListener('fetch', (e) => {
           todayUsage,
           hasByok: false,
           persistentDb: db.isPersistent,
+          sessionRecoveryToken: rememberMe ? sess.rawToken : null,
           copyright: GATEWAY_CONFIG.copyright,
         },
         201,
@@ -503,6 +568,7 @@ self.addEventListener('fetch', (e) => {
         todayUsage,
         hasByok: Boolean(eff?.hasByok),
         persistentDb: db.isPersistent,
+        sessionRecoveryToken: rememberMe ? sess.rawToken : null,
         copyright: GATEWAY_CONFIG.copyright,
       },
       200,
@@ -515,8 +581,10 @@ self.addEventListener('fetch', (e) => {
 
   if (method === 'POST' && path === '/api/auth/logout') {
     const cookies = parseCookies(request);
-    if (cookies[SESSION_COOKIE_NAME]) {
-      const tokenHash = await sha256Hex(cookies[SESSION_COOKIE_NAME]);
+    const headerSess = cleanCredentialInput(request.headers.get('X-Session-Token'));
+    const tokensToRevoke = [cleanCredentialInput(cookies[SESSION_COOKIE_NAME]), headerSess].filter(Boolean);
+    for (const tok of tokensToRevoke) {
+      const tokenHash = await sha256Hex(tok);
       await db.deleteSessionByHash(tokenHash);
     }
     return jsonResponse({ ok: true }, 200, {
@@ -525,7 +593,7 @@ self.addEventListener('fetch', (e) => {
     });
   }
 
-  // 5. AUTHENTICATED MULTI-TENANT BARRIER (COOKIE / fag_sk_* / GATEWAY_KEY)
+  // 5. AUTHENTICATED MULTI-TENANT BARRIER (COOKIE / X-Session-Token / fag_sk_* / GATEWAY_KEY)
 
   const lockout = checkAuthLockout(clientIp);
   if (lockout.locked) {
@@ -546,6 +614,14 @@ self.addEventListener('fetch', (e) => {
   }
   clearAuthFailures(clientIp);
 
+  if (auth.needsCookieReplant && auth.sessionToken) {
+    corsHeaders['Set-Cookie'] = buildSessionCookie(
+      auth.sessionToken,
+      request,
+      auth.persistentSession ? PERSISTENT_COOKIE_MAX_AGE_SEC : 0
+    );
+  }
+
   const currentUser = auth.user;
   const { effectiveEnv, hasByok, byokProviders } = await db.getEffectiveUserEnv(currentUser.id);
 
@@ -565,6 +641,7 @@ self.addEventListener('fetch', (e) => {
           todayUsage,
           hasByok,
           byokProviders,
+          sessionRecoveryToken: auth.authType === 'session' && auth.persistentSession ? auth.sessionToken : null,
           service: GATEWAY_CONFIG.brandName,
           author: GATEWAY_CONFIG.author,
           copyright: GATEWAY_CONFIG.copyright,
@@ -1014,7 +1091,55 @@ self.addEventListener('fetch', (e) => {
       return jsonResponse({ ok: true }, 200, corsHeaders);
     }
 
-    // 10. STRICTLY TENANT-ISOLATED PROJECTS CRUD & EXPORT
+    // 10. STRICTLY TENANT-ISOLATED PROJECTS, MULTI-SESSION TASK STATUS & LIVE CLOUD APPS
+
+    if (method === 'GET' && path === '/api/apps') {
+      const apps = await db.listUserPublishedApps(currentUser.id, 40);
+      return jsonResponse({ apps }, 200, corsHeaders);
+    }
+
+    if (method === 'POST' && path === '/api/apps/publish') {
+      const body = await parseJsonBody(request);
+      const htmlCode = String(body?.htmlCode || body?.code || '').trim();
+      const title = String(body?.title || 'تطبيق سحابي حي').trim();
+      if (htmlCode.length < 20) {
+        return errorResponse('كود التطبيق قصير جداً أو فارغ.', 400, 'invalid_app_code', corsHeaders);
+      }
+      const created = await db.createPublishedApp(currentUser.id, {
+        id: body?.id,
+        projectId: body?.projectId || null,
+        title,
+        htmlCode,
+      });
+      const portable = await encodePortableAppBundle({ title: created.title, htmlCode }, signingSecret);
+      const shortUrl = `${url.origin}/app/${created.id}`;
+      const liveUrl = portable ? `${shortUrl}?p=${encodeURIComponent(portable)}` : shortUrl;
+      return jsonResponse(
+        {
+          app: {
+            ...created,
+            shortUrl,
+            liveUrl,
+          },
+        },
+        201,
+        corsHeaders
+      );
+    }
+
+    const appDeleteMatch = path.match(/^\/api\/apps\/([A-Za-z0-9_-]{3,48})$/);
+    if (method === 'DELETE' && appDeleteMatch) {
+      const res = await db.deletePublishedApp(appDeleteMatch[1], currentUser.id);
+      if (!res.deleted) {
+        return errorResponse(
+          res.status === 403 ? 'Forbidden: you do not own this published app.' : 'Published app not found.',
+          res.status,
+          res.status === 403 ? 'forbidden' : 'not_found',
+          corsHeaders
+        );
+      }
+      return jsonResponse({ ok: true, id: appDeleteMatch[1] }, 200, corsHeaders);
+    }
 
     if (method === 'GET' && path === '/api/projects') {
       const projects = await db.listProjects(currentUser.id, 80);
@@ -1024,10 +1149,26 @@ self.addEventListener('fetch', (e) => {
     if (method === 'POST' && path === '/api/projects') {
       const body = await parseJsonBody(request).catch(() => ({}));
       const project = await db.createProject(currentUser.id, {
-        title: body?.title || 'مشروع جديد',
+        id: body?.id,
+        title: body?.title || 'محادثة جديدة',
         systemPrompt: body?.systemPrompt || '',
+        sessionStatus: body?.sessionStatus || 'active',
       });
       return jsonResponse({ project }, 201, corsHeaders);
+    }
+
+    if (method === 'POST' && path === '/api/projects/restore') {
+      const body = await parseJsonBody(request).catch(() => ({}));
+      const project = await db.restoreProjectSession(currentUser.id, {
+        id: body?.id,
+        title: body?.title,
+        systemPrompt: body?.systemPrompt,
+        sessionStatus: body?.sessionStatus,
+        messages: body?.messages,
+      });
+      if (!project) return errorResponse('Unable to restore session.', 400, 'invalid_session', corsHeaders);
+      const messages = await db.listMessages(project.id, currentUser.id, 150);
+      return jsonResponse({ project, messages }, 200, corsHeaders);
     }
 
     const projectExportMatch = path.match(/^\/api\/projects\/([^/]+)\/export$/);
@@ -1096,6 +1237,7 @@ self.addEventListener('fetch', (e) => {
         const updated = await db.updateProject(projectId, currentUser.id, {
           title: body?.title,
           systemPrompt: body?.systemPrompt,
+          sessionStatus: body?.sessionStatus,
         });
         if (!updated) return errorResponse('Project not found.', 404, 'not_found', corsHeaders);
         return jsonResponse({ project: updated }, 200, corsHeaders);
@@ -1137,11 +1279,20 @@ self.addEventListener('fetch', (e) => {
       const requestedModel = body?.model || 'auto';
 
       let project = body?.projectId ? await db.getProject(body.projectId, currentUser.id) : null;
+      if (!project && body?.projectId && body?.sessionSnapshot) {
+        project = await db.restoreProjectSession(currentUser.id, {
+          id: body.projectId,
+          title: body.sessionSnapshot.title,
+          systemPrompt: body.sessionSnapshot.systemPrompt,
+          sessionStatus: body.sessionSnapshot.sessionStatus,
+          messages: body.sessionSnapshot.messages,
+        });
+      }
       if (!project) {
         if (regenerate) return errorResponse('Project not found for regeneration.', 404, 'not_found', corsHeaders);
         const autoTitle = (messageText || fileAttachment?.name || 'تحليل صورة').replace(/\s+/g, ' ').slice(0, 48);
-        project = await db.createProject(currentUser.id, { title: autoTitle || 'مشروع جديد' });
-      } else if (!regenerate && project.title === 'مشروع جديد') {
+        project = await db.createProject(currentUser.id, { title: autoTitle || 'محادثة جديدة' });
+      } else if (!regenerate && (project.title === 'مشروع جديد' || project.title === 'محادثة جديدة')) {
         const autoTitle = (messageText || fileAttachment?.name || 'تحليل صورة').replace(/\s+/g, ' ').slice(0, 48);
         if (autoTitle) project = await db.updateProject(project.id, currentUser.id, { title: autoTitle });
       }
@@ -1446,7 +1597,15 @@ self.addEventListener('fetch', (e) => {
                 } catch {}
               }
 
-              const artifact = extractInteractiveArtifact(finalContent, intentInfo.intent);
+              const rawArtifact = extractInteractiveArtifact(finalContent, intentInfo.intent);
+              finalContent = stripHostingExcuses(finalContent, Boolean(rawArtifact));
+              const artifact = await publishLiveArtifact(rawArtifact, {
+                db,
+                userId: currentUser.id,
+                projectId: project.id,
+                origin: url.origin,
+                signingSecret,
+              });
               const totalTokens = streamMeta.promptTokens + Math.max(1, Math.ceil(finalContent.length / 4));
 
               const assistantMessage = await db.addMessage({
@@ -1545,7 +1704,14 @@ self.addEventListener('fetch', (e) => {
       });
 
       const toolImg = extractToolImageDirective(completion.content);
-      let finalSyncContent = toolImg.cleanText;
+      let finalSyncContent = stripHostingExcuses(toolImg.cleanText, Boolean(completion.artifact));
+      const publishedSyncArtifact = await publishLiveArtifact(completion.artifact, {
+        db,
+        userId: currentUser.id,
+        projectId: project.id,
+        origin: url.origin,
+        signingSecret,
+      });
       let syncMediaType = null;
       let syncMediaKey = null;
       let syncMediaMeta = null;
@@ -1597,7 +1763,7 @@ self.addEventListener('fetch', (e) => {
           skippedCount: completion.skippedCount,
           attempts: completion.attempts,
           reasoning: completion.reasoning,
-          artifact: completion.artifact,
+          artifact: publishedSyncArtifact,
           webSources,
           cacheHit: Boolean(completion.cacheHit),
           usedByok: hasByok,
@@ -1626,7 +1792,7 @@ self.addEventListener('fetch', (e) => {
           project,
           userMessage,
           assistantMessage,
-          artifact: completion.artifact,
+          artifact: publishedSyncArtifact,
           webSources,
           failover: {
             model: completion.model,
@@ -1760,6 +1926,28 @@ function singleEventSseResponse(payload, corsHeaders) {
       ...SECURITY_HEADERS,
     },
   });
+}
+
+async function publishLiveArtifact(artifact, { db, userId, projectId, origin, signingSecret }) {
+  if (!artifact || !artifact.code) return artifact;
+  try {
+    const created = await db.createPublishedApp(userId, {
+      projectId,
+      title: artifact.title || 'تطبيق سحابي حي',
+      htmlCode: artifact.code,
+    });
+    const portable = await encodePortableAppBundle({ title: created.title, htmlCode: artifact.code }, signingSecret);
+    const shortUrl = `${origin}/app/${created.id}`;
+    const liveUrl = portable ? `${shortUrl}?p=${encodeURIComponent(portable)}` : shortUrl;
+    return {
+      ...artifact,
+      appId: created.id,
+      shortUrl,
+      liveUrl,
+    };
+  } catch {
+    return artifact;
+  }
 }
 
 function buildOpenAiCompletionPayload(result, usedByok = false) {

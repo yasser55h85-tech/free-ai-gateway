@@ -1,6 +1,6 @@
 {
   "name": "free-ai-gateway",
-  "version": "5.0.0",
+  "version": "6.0.0",
   "description": "Unified OpenAI-compatible multi-provider Free AI Gateway & Arabic RTL Studio on Cloudflare Workers (D1 + Workers AI + R2)",
   "author": "Yasser Abbas Haroon",
   "license": "Proprietary — Copyright (c) 2026 Yasser Abbas Haroon",

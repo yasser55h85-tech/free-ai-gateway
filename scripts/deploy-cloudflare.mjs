@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -92,7 +92,9 @@ async function main() {
   // 4. Upload Worker module + bindings
   const workerCode = readFileSync(resolve(rootDir, 'dist', 'worker.js'), 'utf8');
   const gatewayKey = process.env.GATEWAY_KEY || `fag_owner_${randomBytes(18).toString('hex')}`;
-  const encryptionKey = process.env.ENCRYPTION_KEY || randomBytes(32).toString('hex');
+  const encryptionKey =
+    process.env.ENCRYPTION_KEY ||
+    createHash('sha256').update(`fag-deterministic-enc-v1:${gatewayKey}`).digest('hex');
 
   const bindings = [
     { name: 'AI', type: 'ai' },

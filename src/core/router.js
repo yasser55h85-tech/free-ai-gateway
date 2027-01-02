@@ -17,18 +17,21 @@ import {
 } from './providers.js';
 import { recordRpmUsage } from './rpm.js';
 import { getMasterSigningSecret, sanitizeErrorMessage } from './security.js';
+import { stripHostingExcuses, wrapSvgAsInteractiveHtml } from './app-host.js';
 
 const AGENT_CORE_DIRECTIVE =
-  'أنت الوكيل الذكي المستقل في منصة Free AI Gateway v4.0 (تطوير Yasser Abbas Haroon). ' +
-  'لديك قدرات تنفيذ فعلية مدمجة في المنصة: توليد الصور والخرائط عالية الدقة (FLUX & Leonardo HD)، البحث الحي على الويب، تحليل الصور (Vision)، وبناء التطبيقات والوثائق القابلة للتشغيل الفوري. ' +
-  'قاعدة صارمة: لا تعتذر أبداً ولا تقل «لا أستطيع إنشاء صور» أو «ليس لدي صلاحية». ' +
+  'أنت الوكيل الذكي المستقل في منصة Free AI Gateway v6.0 (تطوير Yasser Abbas Haroon). ' +
+  'لديك بيئة تنفيذ واستضافة سحابية حقيقية مدمجة مباشرةً في المنصة على Cloudflare Edge: ' +
+  '1) توليد الصور والخرائط والشعارات عالية الدقة (FLUX & Leonardo HD)، 2) البحث الحي على الويب بالمصادر، 3) تحليل الصور والملفات (Vision)، 4) بناء واستضافة وتشغيل تطبيقات الويب والمواقع والمخططات الهندسية والوثائق فوراً برابط استضافة سحابي مباشر (/app/:id) ومعاينة تفاعلية حية داخل المحادثة. ' +
+  'قاعدة صارمة لا استثناء فيها: يُمنع منعاً باتاً القول «أعيش داخل بيئة معالجة» أو «ليس لدي خادم استضافة Web Hosting» أو «لا أستطيع رفع الملفات وإعطاءك رابط» أو «انسخ الكود واحفظه في ملف index.html» أو «لا أستطيع إنشاء صور». ' +
+  'عند طلب أي تطبيق أو موقع أو نظام أو أداة أو لوحة تحكم، اكتب التطبيق الكامل المتكامل داخل كتلة ```html ... ``` وستقوم المنصة تلقائياً بتشغيله واستضافته برابط سحابي حي مباشر للمستخدم. ' +
   'إذا طلب المستخدم صورة أو خارطة أو شعاراً أو تصميماً بصرياً أو سأل «أين الصورة»، أدرج في نهاية ردك السطر التالي حرفياً ليقوم المحرك بتوليد الصورة فوراً: [[TOOL:IMAGE|prompt_en=Detailed English visual prompt describing the exact image]]. ' +
-  'أجب دائماً باللغة العربية الواضحة والمباشرة والمنظمة (أو بلغة المستخدم) مع نتائج عملية قابلة للتنفيذ فوراً.';
+  'أجب دائماً باللغة العربية الواضحة والمباشرة والمنظمة (أو بلغة المستخدم) مع نتائج عملية قابلة للتشغيل فوراً.';
 
 const STUDIO_SYSTEM_PROMPTS = {
-  chat: `${AGENT_CORE_DIRECTIVE}\nقدّم إجابات دقيقة ومباشرة ومنظمة باستخدام العناوين والجداول والخطوات العملية والأكواد عند الحاجة.`,
+  chat: `${AGENT_CORE_DIRECTIVE}\nقدّم إجابات دقيقة ومباشرة ومنظمة باستخدام العناوين والجداول والخطوات العملية والأكواد عند الحاجة. وإذا طلب المستخدم بناء تطبيق أو أداة عملية، قدّم ملف HTML كاملاً داخل \`\`\`html ... \`\`\` ليتم تشغيله واستضافته فوراً في المنصة.`,
   code:
-    `${AGENT_CORE_DIRECTIVE}\nأنت مهندس برمجيات ومعماري أنظمة خبير. عندما يطلب المستخدم صفحة ويب أو تطبيقاً تفاعلياً أو لوحة تحكم أو خريطة تفاعلية، اكتب ملف HTML كاملاً ومستقلاً يعمل مباشرةً داخل كتلة \`\`\`html ... \`\`\` بتصميم عصري متجاوب ودعم RTL عند العربية. وعند طلب لغات أخرى (Python, SQL, TypeScript, JS...) قدّم كوداً نظيفاً وجاهزاً للتشغيل.`,
+    `${AGENT_CORE_DIRECTIVE}\nأنت مهندس برمجيات ومعماري أنظمة خبير. عندما يطلب المستخدم صفحة ويب أو تطبيقاً متكاملاً أو نظام إدارة أو حاسبة أو لوحة تحكم أو خريطة تفاعلية، ابنِ ملف HTML كاملاً ومستقلاً يعمل فوراً داخل كتلة \`\`\`html ... \`\`\` بتصميم عصري متجاوب ودعم RTL وحفظ البيانات محلياً وتفاعل كامل دون أي اختصار، لأن المنصة تستضيفه وتشغّله تلقائياً برابط سحابي حي مباشر دون أن ينسخ المستخدم أي ملف يدوياً.`,
   document:
     `${AGENT_CORE_DIRECTIVE}\nأنت مصمم وثائق وخبير موارد بشرية وكتابة تقارير رسمية. عند طلب سيرة ذاتية (CV) أو تقرير للطباعة بصيغة PDF، أنشئ صفحة HTML كاملة منسّقة لمقاس A4 داخل كتلة \`\`\`html ... \`\`\` مع @media print جاهزة للتصدير الفوري إلى PDF.`,
 };
@@ -171,20 +174,21 @@ export async function routeChatCompletion({
         ms: latencyMs,
       });
 
+      const artifact = extractInteractiveArtifact(parsed.content, taskType);
+      const cleanContent = stripHostingExcuses(parsed.content, Boolean(artifact));
+
       const postTasks = [
         db.incrementUsage(model.id, result.usage?.total_tokens || 0),
         db.clearCooldown(model.id),
       ];
-      if (cacheKey && parsed.content.length <= 16000) {
-        postTasks.push(db.setCachedResponse(cacheKey, { content: parsed.content, provider: model.provider, model: model.id }));
+      if (cacheKey && cleanContent.length <= 16000) {
+        postTasks.push(db.setCachedResponse(cacheKey, { content: cleanContent, provider: model.provider, model: model.id }));
       }
       await Promise.all(postTasks);
 
-      const artifact = extractInteractiveArtifact(parsed.content, taskType);
-
       return {
         id: `chatcmpl-${crypto.randomUUID().replace(/-/g, '').slice(0, 24)}`,
-        content: parsed.content,
+        content: cleanContent,
         reasoning: parsed.reasoning,
         finishReason: result.finishReason || 'stop',
         usage: result.usage,
@@ -395,18 +399,50 @@ export function splitReasoningTags(rawContent, explicitReasoning = null) {
 
 export function extractInteractiveArtifact(content, taskType = 'chat') {
   const src = String(content || '');
+  let code = '';
+  let isSvgOnly = false;
+
   const htmlMatch = src.match(/```(?:html|htm)\s*\n([\s\S]*?)```/i);
-  if (!htmlMatch || !htmlMatch[1]) return null;
+  if (htmlMatch && htmlMatch[1]) {
+    code = htmlMatch[1].trim();
+  } else {
+    const svgMatch = src.match(/```(?:svg|xml)\s*\n(\s*<svg[\s\S]*?<\/svg>\s*)```/i);
+    if (svgMatch && svgMatch[1]) {
+      code = svgMatch[1].trim();
+      isSvgOnly = true;
+    } else {
+      const genericFence = src.match(/```\s*\n(\s*(?:<!DOCTYPE\s+html|<html|<svg)[\s\S]*?)```/i);
+      if (genericFence && genericFence[1]) {
+        code = genericFence[1].trim();
+        isSvgOnly = /^<svg/i.test(code) && !/<html/i.test(code);
+      } else {
+        const rawHtml = src.match(/(<!DOCTYPE\s+html[\s\S]*?<\/html>)/i);
+        if (rawHtml && rawHtml[1]) code = rawHtml[1].trim();
+      }
+    }
+  }
 
-  const code = htmlMatch[1].trim();
-  if (code.length < 40) return null;
+  if (!code || code.length < 40) return null;
 
-  const titleMatch = code.match(/<title>([^<]{1,80})<\/title>/i) || code.match(/<h1[^>]*>([^<]{1,80})<\/h1>/i);
-  const defaultTitle = taskType === 'document' ? 'مستند جاهز للطباعة / PDF' : 'معاينة حية للتطبيق';
+  const titleMatch =
+    code.match(/<title>([^<]{1,80})<\/title>/i) ||
+    code.match(/<h1[^>]*>([^<]{1,80})<\/h1>/i) ||
+    code.match(/<text[^>]*>([^<]{2,60})<\/text>/i);
+  const defaultTitle =
+    taskType === 'document'
+      ? 'مستند جاهز للطباعة / PDF'
+      : isSvgOnly
+      ? 'مخطط هندسي تفاعلي'
+      : 'تطبيق سحابي حي';
+  const cleanTitle = titleMatch ? titleMatch[1].trim() : defaultTitle;
+
+  if (isSvgOnly) {
+    code = wrapSvgAsInteractiveHtml(code, cleanTitle);
+  }
 
   return {
     type: taskType === 'document' ? 'document' : 'html',
-    title: titleMatch ? titleMatch[1].trim() : defaultTitle,
+    title: cleanTitle,
     code,
     printable: taskType === 'document' || /سيرة|cv|resume|تقرير|@media\s+print/i.test(code),
   };

@@ -6,7 +6,9 @@ import { fileURLToPath } from 'node:url';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const rootDir = resolve(__dirname, '..');
 
-const worker = (await import(resolve(rootDir, 'dist', 'worker.js'))).default;
+const workerMod = await import(resolve(rootDir, 'dist', 'worker.js'));
+const worker = workerMod.default;
+const { resetMemoryStoreForTests } = workerMod;
 const { classifyIntent, extractArabicOverlayText } = await import(resolve(rootDir, 'src', 'core', 'classifier.js'));
 const { encodePcmToWav, parseSampleRateFromMime } = await import(resolve(rootDir, 'src', 'core', 'wav.js'));
 const { sanitizeErrorMessage } = await import(resolve(rootDir, 'src', 'core', 'security.js'));
@@ -630,7 +632,7 @@ test('10. v3.0 Pro Image Studio (FLUX steps fix + Leonardo fallback), Cloudflare
   // Verify v5.0 UI markers & health version
   const envBase = { GATEWAY_KEY: MASTER_KEY, ENCRYPTION_KEY: ENC_KEY };
   const health = await (await worker.fetch(makeReq('/api/health', { bearer: null }), envBase, {})).json();
-  assert.equal(health.version, '5.0.0');
+  assert.equal(health.version, '6.0.0');
 
   const html = await (await worker.fetch(makeReq('/', { bearer: null }), envBase, {})).text();
   for (const marker of ['workspaceSwitcher', 'viewImageStudio', 'viewArena', 'webSearchToggle', 'deepThinkingToggle', 'accept="image/*"']) {
@@ -742,7 +744,6 @@ test('10. v3.0 Pro Image Studio (FLUX steps fix + Leonardo fallback), Cloudflare
 });
 
 test('11. Owner Login Reliability: cross-isolate HMAC signed cookie, 30-day one-time login, email preservation & invisible-char cleanup', async () => {
-  const { resetMemoryStoreForTests } = await import(resolve(rootDir, 'src', 'core', 'db.js'));
   const env = { GATEWAY_KEY: MASTER_KEY, ENCRYPTION_KEY: ENC_KEY };
 
   // A) Owner login with invisible RTL/LTR marks & spaces + real email + rememberMe=true (30 days)
@@ -881,7 +882,7 @@ test('13. v5.0 Sci-Fi 3D Neural Command Deck & 14-Skill Engine (/api/skills, /SW
   const skillsRes = await worker.fetch(makeReq('/api/skills', { bearer: null }), envBase, {});
   assert.equal(skillsRes.status, 200);
   const skillsData = await skillsRes.json();
-  assert.equal(skillsData.version, '5.0.0');
+  assert.equal(skillsData.version, '6.0.0');
   assert.equal(skillsData.skills.length, 14);
   for (const cmd of ['/SWOT', '/PRICING', '/PERSONA', '/ADCOPY', '/HOOKS', '/REPURPOSE', '/PLAN', '/DECIDE', '/CRITIC', '/TEACH', '/QUIZ', '/MEETING', '/SECURITY', '/DIAGRAM']) {
     assert.ok(skillsData.skills.some((s) => s.cmd === cmd), `Missing skill ${cmd}`);
@@ -890,7 +891,7 @@ test('13. v5.0 Sci-Fi 3D Neural Command Deck & 14-Skill Engine (/api/skills, /SW
   // B) Studio HTML includes 3D Neural Core canvas, ordered 3D deck buttons, and 14-Skill modal
   const html = await (await worker.fetch(makeReq('/', { bearer: null }), envBase, {})).text();
   for (const marker of ['neural3dCanvas', 'deck-grid-3d', 'skillsModal', 'openSkillsToolbarBtn', 'تسجيل دخول دائم']) {
-    assert.ok(html.includes(marker), `v5.0 Studio HTML must include ${marker}`);
+    assert.ok(html.includes(marker), `v6.0 Studio HTML must include ${marker}`);
   }
 
   // C) Invoking /SWOT injects the SWOT + TOWS framework into the model system prompt
@@ -913,6 +914,193 @@ test('13. v5.0 Sci-Fi 3D Neural Command Deck & 14-Skill Engine (/api/skills, /SW
   assert.equal(swotRes.status, 200);
   assert.ok(capturedSys.includes('/SWOT') && capturedSys.includes('TOWS'), '/SWOT command must inject SWOT + TOWS framework');
 });
+
+test('14. v6.0 Live Cloud App Hosting (/app/:id), Excuse Sanitizer, OWNER 403, PWA Session Replant & Logout Revocation, Multi-Session Isolation, and /presentation', async () => {
+  resetMemoryStoreForTests();
+  const env = {
+    GATEWAY_KEY: MASTER_KEY,
+    ENCRYPTION_KEY: ENC_KEY,
+    AI: {
+      async run() {
+        return {
+          choices: [
+            {
+              message: {
+                role: 'assistant',
+                content:
+                  'لقد أنجزت لك النظام بالكامل.\n' +
+                  'بما أنني ذكاء اصطناعي، أنا أعيش داخل بيئة معالجة وليس لدي "خادم استضافة" (Web Hosting) خاص بي لأرفع عليه الملفات وأعطيك رابطاً.\n' +
+                  'انسخ هذا الكود بالكامل واحفظه في ملف باسم index.html\n' +
+                  '```html\n<!DOCTYPE html><html lang="ar" dir="rtl"><head><title>نظام المهام الذكي</title></head><body><h1>تطبيق حي مستضاف</h1><button>إضافة مهمة</button></body></html>\n```',
+              },
+            },
+          ],
+        };
+      },
+    },
+  };
+
+  // A) Register User A & User B, verify sessionRecoveryToken + PWA X-Session-Token cookie replanting
+  const regA = await worker.fetch(
+    makeReq('/api/auth/register', {
+      bearer: null,
+      method: 'POST',
+      body: { displayName: 'ياسر', email: 'yasser-v6@example.com', password: 'StrongPassword123!', rememberMe: true },
+    }),
+    env,
+    {}
+  );
+  assert.equal(regA.status, 201);
+  const origCookieA = extractCookiePair(regA);
+  const regAData = await regA.json();
+  assert.ok(regAData.sessionRecoveryToken?.startsWith('fag_s1.'), 'Must return signed sessionRecoveryToken for PWA persistence');
+
+  const regB = await worker.fetch(
+    makeReq('/api/auth/register', {
+      bearer: null,
+      method: 'POST',
+      body: { displayName: 'مستخدم آخر', email: 'other-v6@example.com', password: 'StrongPassword456!', rememberMe: true },
+    }),
+    env,
+    {}
+  );
+  const cookieB = extractCookiePair(regB);
+
+  // Simulate Standalone PWA where browser cookie jar was dropped, authenticating via X-Session-Token across isolate + rotated ENCRYPTION_KEY!
+  resetMemoryStoreForTests();
+  const envWithRotatedEnc = { ...env, ENCRYPTION_KEY: 'new_rotated_enc_key_after_redeploy_999999', GATEWAY_KEY: ENC_KEY };
+  const replantMe = await worker.fetch(
+    makeReq('/api/auth/me', {
+      bearer: null,
+      headers: { 'X-Session-Token': regAData.sessionRecoveryToken },
+    }),
+    envWithRotatedEnc,
+    {}
+  );
+  assert.equal(replantMe.status, 200, 'Signed session token must survive isolate switches and key fallbacks');
+  assert.ok(
+    (replantMe.headers.get('Set-Cookie') || '').includes('Max-Age=34560000'),
+    'Server must replant 400-day HttpOnly cookie automatically'
+  );
+
+  // B) Chat response with HTML app strips hosting excuses AND auto-publishes live /app/:id URL
+  const chatRes = await worker.fetch(
+    makeReq('/api/chat', {
+      bearer: null,
+      cookie: origCookieA,
+      method: 'POST',
+      body: { message: 'ابنِ لي تطبيق إدارة مهام متكامل واستضفه' },
+    }),
+    env,
+    {}
+  );
+  assert.equal(chatRes.status, 200);
+  const chatData = await chatRes.json();
+  assert.equal(
+    chatData.assistantMessage.content.includes('أعيش داخل بيئة معالجة'),
+    false,
+    'Hallucinated hosting excuse MUST be stripped'
+  );
+  assert.equal(
+    chatData.assistantMessage.content.includes('انسخ هذا الكود بالكامل'),
+    false,
+    'Manual copy-to-index.html excuse MUST be stripped'
+  );
+  assert.ok(chatData.artifact?.appId, 'Generated HTML app must receive a hosted appId');
+  assert.ok(chatData.artifact?.liveUrl?.includes(`/app/${chatData.artifact.appId}`), 'Must include live hosted URL');
+
+  // C) Enforce strict OWNER 403 check on /api/apps/:id
+  const crossDelete = await worker.fetch(
+    makeReq(`/api/apps/${chatData.artifact.appId}`, { bearer: null, cookie: cookieB, method: 'DELETE' }),
+    env,
+    {}
+  );
+  assert.equal(crossDelete.status, 403, 'Non-owner deleting another user app MUST receive 403 Forbidden');
+
+  // D) Portable deflate liveUrl continues serving the sandboxed hosted app even after isolate memory wipe!
+  resetMemoryStoreForTests();
+  const liveUrlObj = new URL(chatData.artifact.liveUrl);
+  const appPageRes = await worker.fetch(
+    makeReq(`${liveUrlObj.pathname}${liveUrlObj.search}`, { bearer: null }),
+    env,
+    {}
+  );
+  assert.equal(appPageRes.status, 200, 'Portable hosted app URL must render 200 across all edge isolates');
+  const appPageHtml = await appPageRes.text();
+  assert.ok(appPageHtml.includes('نظام المهام الذكي'));
+  assert.ok(
+    appPageHtml.includes('sandbox="allow-scripts allow-forms allow-modals allow-downloads allow-popups"'),
+    'Hosted app iframe MUST omit allow-same-origin for strict cookie/API isolation'
+  );
+
+  // E) Multi-session isolation (active vs done) & sessionSnapshot hydration
+  const ownerLogin = await worker.fetch(
+    makeReq('/api/auth/login', { bearer: null, method: 'POST', body: { gatewayKey: MASTER_KEY, rememberMe: true } }),
+    env,
+    {}
+  );
+  const ownerCookie = extractCookiePair(ownerLogin);
+  const ownerData = await ownerLogin.json();
+
+  const p1 = await (
+    await worker.fetch(
+      makeReq('/api/projects', { bearer: null, cookie: ownerCookie, method: 'POST', body: { title: 'مهمة حالية 1' } }),
+      env,
+      {}
+    )
+  ).json();
+  assert.equal(p1.project.session_status, 'active');
+
+  const markDone = await (
+    await worker.fetch(
+      makeReq(`/api/projects/${p1.project.id}`, {
+        bearer: null,
+        cookie: ownerCookie,
+        method: 'PATCH',
+        body: { sessionStatus: 'done' },
+      }),
+      env,
+      {}
+    )
+  ).json();
+  assert.equal(markDone.project.session_status, 'done', 'Completed task must be isolated as done');
+
+  // F) Explicit Logout permanently revokes the signed session token!
+  const logoutRes = await worker.fetch(
+    makeReq('/api/auth/logout', {
+      bearer: null,
+      cookie: ownerCookie,
+      method: 'POST',
+      headers: { 'X-Session-Token': ownerData.sessionRecoveryToken },
+    }),
+    env,
+    {}
+  );
+  assert.equal(logoutRes.status, 200);
+
+  const replayAfterLogout = await worker.fetch(
+    makeReq('/api/auth/me', {
+      bearer: null,
+      cookie: ownerCookie,
+      headers: { 'X-Session-Token': ownerData.sessionRecoveryToken },
+    }),
+    env,
+    {}
+  );
+  assert.equal(replayAfterLogout.status, 401, 'Logged-out session token MUST be rejected immediately');
+
+  // G) Live /presentation deck & v6.0 UI markers
+  const presRes = await worker.fetch(makeReq('/presentation', { bearer: null }), env, {});
+  assert.equal(presRes.status, 200);
+  const presHtml = await presRes.text();
+  assert.ok(presHtml.includes('Free AI Gateway v6.0') && presHtml.includes('8. التثبيت والحقوق'), '/presentation must serve full 8-slide deck');
+
+  const studioHtml = await (await worker.fetch(makeReq('/', { bearer: null }), env, {})).text();
+  for (const marker of ['topNewChatBtn', 'sessionTabsBar', 'sessionFilterTabs', 'pwa-install-trigger', 'data-holo-mode="matrix"']) {
+    assert.ok(studioHtml.includes(marker), `v6.0 Studio HTML missing marker: ${marker}`);
+  }
+});
+
 
 
 

@@ -80,7 +80,7 @@ export function buildCorsHeaders(request, env, isOpenAiApi = false) {
   const allowList = parseAllowedOrigins(env);
   const base = {
     'Access-Control-Allow-Methods': 'GET, POST, PATCH, PUT, DELETE, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Gateway-Key, X-Requested-With',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Gateway-Key, X-Session-Token, X-Requested-With',
     'Access-Control-Max-Age': '86400',
   };
 
@@ -261,11 +261,19 @@ export async function authenticateRequest(request, env, db) {
     return { ok: false, status: 401, error: 'Invalid API key or GATEWAY_KEY.' };
   }
 
-  // Path B: HttpOnly Session Cookie (supports both HMAC-signed fag_s1.* and D1 lookup)
+  // Path B: HttpOnly Session Cookie + Signed Session Recovery Token (PWA / WebView cookie-jar recovery)
   const cookies = parseCookies(request);
-  const sessionToken = cleanCredentialInput(cookies[SESSION_COOKIE_NAME]);
-  if (sessionToken) {
+  const cookieToken = cleanCredentialInput(cookies[SESSION_COOKIE_NAME]);
+  const rawHeaderToken = cleanCredentialInput(request.headers.get('X-Session-Token'));
+  const headerToken = rawHeaderToken.startsWith('fag_s1.') ? rawHeaderToken : '';
+  const candidates = [cookieToken, headerToken].filter(Boolean);
+
+  for (const sessionToken of candidates) {
     const tokenHash = await sha256Hex(sessionToken);
+    if (typeof db.isSessionRevoked === 'function' && (await db.isSessionRevoked(tokenHash))) {
+      continue;
+    }
+    const usedHeaderFallback = sessionToken !== cookieToken;
 
     // 1) Look up active session in DB (or current isolate memory)
     const dbUser = await db.findUserBySessionHash(tokenHash);
@@ -275,15 +283,22 @@ export async function authenticateRequest(request, env, db) {
       }
       let isPersistentSession = true;
       if (sessionToken.startsWith('fag_s1.')) {
-        const v = await verifySessionToken(sessionToken, getMasterSigningSecret(env));
+        const v = await verifySessionTokenWithEnv(sessionToken, env);
         if (v.ok && v.claims && v.claims.p === 0) isPersistentSession = false;
       }
-      return { ok: true, user: dbUser, authType: 'session', sessionToken, persistentSession: isPersistentSession };
+      return {
+        ok: true,
+        user: dbUser,
+        authType: 'session',
+        sessionToken,
+        persistentSession: isPersistentSession,
+        needsCookieReplant: usedHeaderFallback,
+      };
     }
 
-    // 2) Cross-isolate stateless HMAC-SHA256 verification when D1 is not bound
-    if (!db.isPersistent && sessionToken.startsWith('fag_s1.')) {
-      const verified = await verifySessionToken(sessionToken, getMasterSigningSecret(env));
+    // 2) Cross-isolate stateless HMAC-SHA256 verification
+    if (sessionToken.startsWith('fag_s1.')) {
+      const verified = await verifySessionTokenWithEnv(sessionToken, env);
       if (verified.ok && verified.claims) {
         const isPersistentSession = verified.claims.p !== 0;
         const existing = await db.findUserById(verified.claims.uid);
@@ -291,14 +306,33 @@ export async function authenticateRequest(request, env, db) {
           if (existing.status !== 'active') {
             return { ok: false, status: 403, error: 'Account is suspended. Contact administrator.' };
           }
-          return { ok: true, user: existing, authType: 'session', sessionToken, persistentSession: isPersistentSession };
+          return {
+            ok: true,
+            user: existing,
+            authType: 'session',
+            sessionToken,
+            persistentSession: isPersistentSession,
+            needsCookieReplant: usedHeaderFallback,
+          };
         }
-        const hydrated = await db.hydrateSessionUser(verified.claims);
-        if (hydrated) {
-          return { ok: true, user: hydrated, authType: 'session', sessionToken, persistentSession: isPersistentSession };
+        if (!db.isPersistent) {
+          const hydrated = await db.hydrateSessionUser(verified.claims);
+          if (hydrated) {
+            return {
+              ok: true,
+              user: hydrated,
+              authType: 'session',
+              sessionToken,
+              persistentSession: isPersistentSession,
+              needsCookieReplant: usedHeaderFallback,
+            };
+          }
         }
       }
     }
+  }
+
+  if (candidates.length > 0) {
     return { ok: false, status: 401, error: 'Session expired. Please sign in again.' };
   }
 
@@ -417,6 +451,23 @@ export function sanitizeErrorMessage(message, env = {}) {
 export function getMasterSigningSecret(env) {
   const configured = String(env?.ENCRYPTION_KEY || env?.GATEWAY_KEY || '').trim();
   return configured || getEphemeralFallbackSecret();
+}
+
+export function getCandidateSigningSecrets(env) {
+  const list = [
+    String(env?.ENCRYPTION_KEY || '').trim(),
+    String(env?.GATEWAY_KEY || '').trim(),
+    getEphemeralFallbackSecret(),
+  ].filter(Boolean);
+  return [...new Set(list)];
+}
+
+export async function verifySessionTokenWithEnv(token, env) {
+  for (const secret of getCandidateSigningSecrets(env)) {
+    const res = await verifySessionToken(token, secret);
+    if (res.ok) return res;
+  }
+  return { ok: false };
 }
 
 export function jsonResponse(data, status = 200, extraHeaders = {}) {

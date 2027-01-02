@@ -36,6 +36,11 @@ CREATE TABLE IF NOT EXISTS sessions (
 CREATE INDEX IF NOT EXISTS idx_sessions_token ON sessions(token_hash);
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
 
+CREATE TABLE IF NOT EXISTS revoked_sessions (
+  token_hash TEXT PRIMARY KEY,
+  revoked_at INTEGER NOT NULL
+);
+
 -- 3. Personal OpenAI-Compatible API Keys (fag_sk_... per user — hashed SHA-256)
 CREATE TABLE IF NOT EXISTS user_api_keys (
   id TEXT PRIMARY KEY,
@@ -74,18 +79,33 @@ CREATE TABLE IF NOT EXISTS user_usage (
   PRIMARY KEY (day, user_id)
 );
 
--- 6. Projects (Strictly isolated per user_id)
+-- 6. Projects & Multi-Session Task Isolation (Strictly isolated per user_id)
 CREATE TABLE IF NOT EXISTS projects (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL,
   title TEXT NOT NULL,
   system_prompt TEXT DEFAULT '',
+  session_status TEXT NOT NULL DEFAULT 'active' CHECK (session_status IN ('active', 'done')),
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
 CREATE INDEX IF NOT EXISTS idx_projects_user_updated ON projects(user_id, updated_at DESC);
+
+-- 6b. Live Cloud Hosted Apps (/app/:id — Strictly isolated per user_id)
+CREATE TABLE IF NOT EXISTS published_apps (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  project_id TEXT,
+  title TEXT NOT NULL,
+  html_code TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_published_apps_user ON published_apps(user_id, updated_at DESC);
 
 -- 7. Messages (Strictly isolated per project_id + user_id)
 CREATE TABLE IF NOT EXISTS messages (

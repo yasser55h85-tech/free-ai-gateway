@@ -23,11 +23,13 @@ const OWNER_USER_ID = 'owner-admin';
 const mem = {
   users: new Map(),
   sessions: new Map(), // tokenHash -> session
+  revokedSessions: new Set(), // tokenHash
   apiKeys: new Map(), // keyHash -> rec
   providerKeys: new Map(), // `${userId}:${provider}` -> rec
   userUsage: new Map(), // `${day}:${userId}` -> rec
   projects: new Map(), // id -> proj
   messages: new Map(), // projectId -> msg[]
+  publishedApps: new Map(), // appId -> appRec
   usage: new Map(), // `${day}:${providerId}` -> rec
   cooldown: new Map(), // providerId -> rec
   rateLimits: new Map(), // bucketKey -> { count, resetAt }
@@ -39,11 +41,13 @@ const mem = {
 export function resetMemoryStoreForTests() {
   mem.users.clear();
   mem.sessions.clear();
+  mem.revokedSessions.clear();
   mem.apiKeys.clear();
   mem.providerKeys.clear();
   mem.userUsage.clear();
   mem.projects.clear();
   mem.messages.clear();
+  mem.publishedApps.clear();
   mem.usage.clear();
   mem.cooldown.clear();
   mem.rateLimits.clear();
@@ -86,6 +90,10 @@ const AUTO_SCHEMA_STATEMENTS = [
     user_agent TEXT,
     created_at INTEGER NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS revoked_sessions (
+    token_hash TEXT PRIMARY KEY,
+    revoked_at INTEGER NOT NULL
+  )`,
   `CREATE TABLE IF NOT EXISTS user_api_keys (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL,
@@ -118,10 +126,21 @@ const AUTO_SCHEMA_STATEMENTS = [
     user_id TEXT NOT NULL,
     title TEXT NOT NULL,
     system_prompt TEXT DEFAULT '',
+    session_status TEXT NOT NULL DEFAULT 'active',
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS idx_projects_user_updated ON projects(user_id, updated_at DESC)`,
+  `CREATE TABLE IF NOT EXISTS published_apps (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    project_id TEXT,
+    title TEXT NOT NULL,
+    html_code TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_published_apps_user ON published_apps(user_id, updated_at DESC)`,
   `CREATE TABLE IF NOT EXISTS messages (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     project_id TEXT NOT NULL,
@@ -192,6 +211,7 @@ async function ensureD1Schema(d1) {
         await d1.prepare(sql).run();
       }
     }
+    await d1.prepare("ALTER TABLE projects ADD COLUMN session_status TEXT NOT NULL DEFAULT 'active'").run().catch(() => {});
     d1SchemaBootstrapped = true;
   } catch {
     // Allow retry on subsequent invocation
@@ -425,11 +445,32 @@ export function createRepository(env) {
     },
 
     async deleteSessionByHash(tokenHash) {
+      if (!tokenHash) return;
+      const now = Date.now();
       if (!d1) {
         mem.sessions.delete(tokenHash);
+        mem.revokedSessions.add(tokenHash);
         return;
       }
-      await d1.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(tokenHash).run().catch(() => {});
+      await Promise.all([
+        d1.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(tokenHash).run().catch(() => {}),
+        d1
+          .prepare('INSERT OR IGNORE INTO revoked_sessions (token_hash, revoked_at) VALUES (?, ?)')
+          .bind(tokenHash, now)
+          .run()
+          .catch(() => {}),
+      ]);
+    },
+
+    async isSessionRevoked(tokenHash) {
+      if (!tokenHash) return false;
+      if (!d1) return mem.revokedSessions.has(tokenHash);
+      try {
+        const row = await d1.prepare('SELECT token_hash FROM revoked_sessions WHERE token_hash = ?').bind(tokenHash).first();
+        return Boolean(row);
+      } catch {
+        return false;
+      }
     },
 
     // ---------------- PERSONAL OPENAI API KEYS (fag_sk_*) ----------------
@@ -961,13 +1002,14 @@ export function createRepository(env) {
       if (!d1) {
         return Array.from(mem.projects.values())
           .filter((p) => p.user_id === userId)
+          .map((p) => ({ ...p, session_status: p.session_status === 'done' ? 'done' : 'active' }))
           .sort((a, b) => b.updated_at - a.updated_at)
           .slice(0, limit);
       }
       try {
         const res = await d1
           .prepare(
-            `SELECT p.id, p.user_id, p.title, p.system_prompt, p.created_at, p.updated_at,
+            `SELECT p.id, p.user_id, p.title, p.system_prompt, p.session_status, p.created_at, p.updated_at,
                     (SELECT COUNT(*) FROM messages m WHERE m.project_id = p.id) AS message_count
              FROM projects p
              WHERE p.user_id = ?
@@ -976,7 +1018,10 @@ export function createRepository(env) {
           )
           .bind(userId, limit)
           .all();
-        return res.results || [];
+        return (res.results || []).map((p) => ({
+          ...p,
+          session_status: p.session_status === 'done' ? 'done' : 'active',
+        }));
       } catch {
         return [];
       }
@@ -985,63 +1030,124 @@ export function createRepository(env) {
     async getProject(id, userId) {
       if (!d1) {
         const p = mem.projects.get(id);
-        return p && p.user_id === userId ? { ...p } : null;
+        return p && p.user_id === userId
+          ? { ...p, session_status: p.session_status === 'done' ? 'done' : 'active' }
+          : null;
       }
       try {
-        return (
-          (await d1
-            .prepare('SELECT id, user_id, title, system_prompt, created_at, updated_at FROM projects WHERE id = ? AND user_id = ?')
-            .bind(id, userId)
-            .first()) || null
-        );
+        const row = await d1
+          .prepare(
+            'SELECT id, user_id, title, system_prompt, session_status, created_at, updated_at FROM projects WHERE id = ? AND user_id = ?'
+          )
+          .bind(id, userId)
+          .first();
+        return row ? { ...row, session_status: row.session_status === 'done' ? 'done' : 'active' } : null;
       } catch {
         return null;
       }
     },
 
-    async createProject(userId, { id, title = 'مشروع جديد', systemPrompt = '' } = {}) {
-      const projectId = id || crypto.randomUUID();
+    async createProject(userId, { id, title = 'محادثة جديدة', systemPrompt = '', sessionStatus = 'active' } = {}) {
+      const projectId = id && /^[A-Za-z0-9_-]{6,64}$/.test(String(id)) ? String(id) : crypto.randomUUID();
       const now = Date.now();
-      const cleanTitle = String(title || 'مشروع جديد').trim().slice(0, 120);
+      const cleanTitle = String(title || 'محادثة جديدة').trim().slice(0, 120);
+      const cleanStatus = sessionStatus === 'done' ? 'done' : 'active';
       const record = {
         id: projectId,
         user_id: userId,
         title: cleanTitle,
         system_prompt: String(systemPrompt || '').slice(0, 4000),
+        session_status: cleanStatus,
         created_at: now,
         updated_at: now,
         message_count: 0,
       };
       if (!d1) {
         mem.projects.set(projectId, record);
-        mem.messages.set(projectId, []);
+        if (!mem.messages.has(projectId)) mem.messages.set(projectId, []);
         return record;
       }
       await d1
         .prepare(
-          'INSERT INTO projects (id, user_id, title, system_prompt, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)'
+          'INSERT INTO projects (id, user_id, title, system_prompt, session_status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
         )
-        .bind(record.id, userId, record.title, record.system_prompt, now, now)
+        .bind(record.id, userId, record.title, record.system_prompt, record.session_status, now, now)
         .run();
       return record;
     },
 
-    async updateProject(id, userId, { title, systemPrompt }) {
+    async updateProject(id, userId, { title, systemPrompt, sessionStatus }) {
       const now = Date.now();
       const existing = await this.getProject(id, userId);
       if (!existing) return null;
       const nextTitle = title !== undefined ? String(title).trim().slice(0, 120) || existing.title : existing.title;
       const nextSys = systemPrompt !== undefined ? String(systemPrompt).slice(0, 4000) : existing.system_prompt || '';
+      const nextStatus =
+        sessionStatus !== undefined
+          ? sessionStatus === 'done'
+            ? 'done'
+            : 'active'
+          : existing.session_status === 'done'
+          ? 'done'
+          : 'active';
       if (!d1) {
-        const updated = { ...existing, title: nextTitle, system_prompt: nextSys, updated_at: now };
+        const updated = {
+          ...existing,
+          title: nextTitle,
+          system_prompt: nextSys,
+          session_status: nextStatus,
+          updated_at: now,
+        };
         mem.projects.set(id, updated);
         return updated;
       }
       await d1
-        .prepare('UPDATE projects SET title = ?, system_prompt = ?, updated_at = ? WHERE id = ? AND user_id = ?')
-        .bind(nextTitle, nextSys, now, id, userId)
+        .prepare(
+          'UPDATE projects SET title = ?, system_prompt = ?, session_status = ?, updated_at = ? WHERE id = ? AND user_id = ?'
+        )
+        .bind(nextTitle, nextSys, nextStatus, now, id, userId)
         .run();
-      return { ...existing, title: nextTitle, system_prompt: nextSys, updated_at: now };
+      return {
+        ...existing,
+        title: nextTitle,
+        system_prompt: nextSys,
+        session_status: nextStatus,
+        updated_at: now,
+      };
+    },
+
+    async restoreProjectSession(userId, { id, title, systemPrompt, sessionStatus, messages = [] } = {}) {
+      if (!id || !/^[A-Za-z0-9_-]{6,64}$/.test(String(id))) return null;
+      let existing = await this.getProject(id, userId);
+      if (!existing) {
+        // Guard against cross-user ID collisions in shared store
+        if (!d1 && mem.projects.has(id) && mem.projects.get(id).user_id !== userId) return null;
+        if (d1) {
+          const other = await d1.prepare('SELECT user_id FROM projects WHERE id = ?').bind(id).first();
+          if (other && other.user_id !== userId) return null;
+        }
+        existing = await this.createProject(userId, {
+          id,
+          title: title || 'محادثة مستعادة',
+          systemPrompt: systemPrompt || '',
+          sessionStatus: sessionStatus === 'done' ? 'done' : 'active',
+        });
+      }
+      const currentMsgs = await this.listMessages(id, userId, 5);
+      if (currentMsgs.length === 0 && Array.isArray(messages) && messages.length > 0) {
+        for (const m of messages.slice(-24)) {
+          if (!m || (m.role !== 'user' && m.role !== 'assistant') || typeof m.content !== 'string') continue;
+          await this.addMessage({
+            projectId: id,
+            userId,
+            role: m.role,
+            content: m.content.slice(0, 32000),
+            model: m.model ? String(m.model).slice(0, 64) : null,
+            failover: m.failover && typeof m.failover === 'object' ? m.failover : null,
+          });
+        }
+      }
+      return this.getProject(id, userId);
     },
 
     async deleteProject(id, userId) {
@@ -1055,6 +1161,97 @@ export function createRepository(env) {
       await d1.prepare('DELETE FROM messages WHERE project_id = ? AND user_id = ?').bind(id, userId).run();
       await d1.prepare('DELETE FROM projects WHERE id = ? AND user_id = ?').bind(id, userId).run();
       return true;
+    },
+
+    // ---------------- LIVE CLOUD PUBLISHED APPS (/app/:id) ----------------
+
+    async createPublishedApp(userId, { id, projectId = null, title = 'تطبيق سحابي حي', htmlCode = '' } = {}) {
+      const cleanHtml = String(htmlCode || '').trim();
+      if (cleanHtml.length < 20 || cleanHtml.length > 600000) {
+        throw Object.assign(new Error('HTML app payload must be between 20B and 600KB.'), { status: 400 });
+      }
+      const appId =
+        id && /^[a-z0-9-]{6,40}$/.test(String(id))
+          ? String(id)
+          : 'app-' + crypto.randomUUID().replace(/-/g, '').slice(0, 14);
+      const cleanTitle = String(title || 'تطبيق سحابي حي').trim().slice(0, 120);
+      const now = Date.now();
+      const rec = {
+        id: appId,
+        user_id: userId,
+        project_id: projectId ? String(projectId).slice(0, 64) : null,
+        title: cleanTitle,
+        html_code: cleanHtml,
+        created_at: now,
+        updated_at: now,
+      };
+      if (!d1) {
+        const prev = mem.publishedApps.get(appId);
+        if (prev && prev.user_id !== userId) {
+          throw Object.assign(new Error('Forbidden app ID collision.'), { status: 403 });
+        }
+        mem.publishedApps.set(appId, rec);
+        return { id: appId, title: cleanTitle, projectId: rec.project_id, createdAt: now };
+      }
+      const existing = await d1.prepare('SELECT user_id FROM published_apps WHERE id = ?').bind(appId).first();
+      if (existing && existing.user_id !== userId) {
+        throw Object.assign(new Error('Forbidden app ID collision.'), { status: 403 });
+      }
+      await d1
+        .prepare(
+          `INSERT INTO published_apps (id, user_id, project_id, title, html_code, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET title = excluded.title, html_code = excluded.html_code, updated_at = excluded.updated_at`
+        )
+        .bind(appId, userId, rec.project_id, cleanTitle, cleanHtml, now, now)
+        .run();
+      return { id: appId, title: cleanTitle, projectId: rec.project_id, createdAt: now };
+    },
+
+    async getPublishedApp(appId) {
+      const cleanId = String(appId || '').trim();
+      if (!cleanId) return null;
+      if (!d1) {
+        const rec = mem.publishedApps.get(cleanId);
+        return rec ? { ...rec } : null;
+      }
+      try {
+        return (await d1.prepare('SELECT * FROM published_apps WHERE id = ?').bind(cleanId).first()) || null;
+      } catch {
+        return null;
+      }
+    },
+
+    async listUserPublishedApps(userId, limit = 40) {
+      if (!d1) {
+        return Array.from(mem.publishedApps.values())
+          .filter((a) => a.user_id === userId)
+          .sort((a, b) => b.updated_at - a.updated_at)
+          .slice(0, limit)
+          .map((a) => ({ id: a.id, title: a.title, projectId: a.project_id, updatedAt: a.updated_at }));
+      }
+      const res = await d1
+        .prepare('SELECT id, title, project_id, updated_at FROM published_apps WHERE user_id = ? ORDER BY updated_at DESC LIMIT ?')
+        .bind(userId, limit)
+        .all();
+      return (res.results || []).map((a) => ({
+        id: a.id,
+        title: a.title,
+        projectId: a.project_id,
+        updatedAt: a.updated_at,
+      }));
+    },
+
+    async deletePublishedApp(appId, userId) {
+      const existing = await this.getPublishedApp(appId);
+      if (!existing) return { deleted: false, status: 404 };
+      if (existing.user_id !== userId) return { deleted: false, status: 403 };
+      if (!d1) {
+        mem.publishedApps.delete(appId);
+        return { deleted: true, status: 200 };
+      }
+      await d1.prepare('DELETE FROM published_apps WHERE id = ? AND user_id = ?').bind(appId, userId).run();
+      return { deleted: true, status: 200 };
     },
 
     async listMessages(projectId, userId, limit = 150) {

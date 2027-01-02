@@ -9,10 +9,10 @@ var __name = (target, value) => __defProp(target, "name", { value, configurable:
 // src/config/models.js
 var GATEWAY_CONFIG = {
   brandName: "Free AI Gateway",
-  brandSubtitle: "مركز القيادة الذكي ثلاثي الأبعاد · v5.0",
+  brandSubtitle: "نظام القيادة الذكي ثلاثي الأبعاد · v6.0",
   author: "Yasser Abbas Haroon",
   copyright: "© 2026 Yasser Abbas Haroon — جميع الحقوق محفوظة",
-  version: "5.0.0",
+  version: "6.0.0",
   defaultTimeoutMs: 28e3,
   maxContextMessages: 24,
   maxContextChars: 56e3,
@@ -1042,7 +1042,7 @@ function buildCorsHeaders(request, env, isOpenAiApi = false) {
   const allowList = parseAllowedOrigins(env);
   const base = {
     "Access-Control-Allow-Methods": "GET, POST, PATCH, PUT, DELETE, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Gateway-Key, X-Requested-With",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Gateway-Key, X-Session-Token, X-Requested-With",
     "Access-Control-Max-Age": "86400"
   };
   if (isOpenAiApi) {
@@ -1103,10 +1103,10 @@ async function timingSafeEqual(a, b) {
   if (typeof a !== "string" || typeof b !== "string" || a.length === 0 || b.length === 0) {
     return false;
   }
-  const enc2 = new TextEncoder();
+  const enc3 = new TextEncoder();
   const [hashA, hashB] = await Promise.all([
-    crypto.subtle.digest("SHA-256", enc2.encode(a)),
-    crypto.subtle.digest("SHA-256", enc2.encode(b))
+    crypto.subtle.digest("SHA-256", enc3.encode(a)),
+    crypto.subtle.digest("SHA-256", enc3.encode(b))
   ]);
   const bytesA = new Uint8Array(hashA);
   const bytesB = new Uint8Array(hashB);
@@ -1195,9 +1195,16 @@ async function authenticateRequest(request, env, db) {
     return { ok: false, status: 401, error: "Invalid API key or GATEWAY_KEY." };
   }
   const cookies = parseCookies(request);
-  const sessionToken = cleanCredentialInput(cookies[SESSION_COOKIE_NAME]);
-  if (sessionToken) {
+  const cookieToken = cleanCredentialInput(cookies[SESSION_COOKIE_NAME]);
+  const rawHeaderToken = cleanCredentialInput(request.headers.get("X-Session-Token"));
+  const headerToken = rawHeaderToken.startsWith("fag_s1.") ? rawHeaderToken : "";
+  const candidates = [cookieToken, headerToken].filter(Boolean);
+  for (const sessionToken of candidates) {
     const tokenHash = await sha256Hex(sessionToken);
+    if (typeof db.isSessionRevoked === "function" && await db.isSessionRevoked(tokenHash)) {
+      continue;
+    }
+    const usedHeaderFallback = sessionToken !== cookieToken;
     const dbUser = await db.findUserBySessionHash(tokenHash);
     if (dbUser) {
       if (dbUser.status !== "active") {
@@ -1205,13 +1212,20 @@ async function authenticateRequest(request, env, db) {
       }
       let isPersistentSession = true;
       if (sessionToken.startsWith("fag_s1.")) {
-        const v = await verifySessionToken(sessionToken, getMasterSigningSecret(env));
+        const v = await verifySessionTokenWithEnv(sessionToken, env);
         if (v.ok && v.claims && v.claims.p === 0) isPersistentSession = false;
       }
-      return { ok: true, user: dbUser, authType: "session", sessionToken, persistentSession: isPersistentSession };
+      return {
+        ok: true,
+        user: dbUser,
+        authType: "session",
+        sessionToken,
+        persistentSession: isPersistentSession,
+        needsCookieReplant: usedHeaderFallback
+      };
     }
-    if (!db.isPersistent && sessionToken.startsWith("fag_s1.")) {
-      const verified = await verifySessionToken(sessionToken, getMasterSigningSecret(env));
+    if (sessionToken.startsWith("fag_s1.")) {
+      const verified = await verifySessionTokenWithEnv(sessionToken, env);
       if (verified.ok && verified.claims) {
         const isPersistentSession = verified.claims.p !== 0;
         const existing = await db.findUserById(verified.claims.uid);
@@ -1219,14 +1233,32 @@ async function authenticateRequest(request, env, db) {
           if (existing.status !== "active") {
             return { ok: false, status: 403, error: "Account is suspended. Contact administrator." };
           }
-          return { ok: true, user: existing, authType: "session", sessionToken, persistentSession: isPersistentSession };
+          return {
+            ok: true,
+            user: existing,
+            authType: "session",
+            sessionToken,
+            persistentSession: isPersistentSession,
+            needsCookieReplant: usedHeaderFallback
+          };
         }
-        const hydrated = await db.hydrateSessionUser(verified.claims);
-        if (hydrated) {
-          return { ok: true, user: hydrated, authType: "session", sessionToken, persistentSession: isPersistentSession };
+        if (!db.isPersistent) {
+          const hydrated = await db.hydrateSessionUser(verified.claims);
+          if (hydrated) {
+            return {
+              ok: true,
+              user: hydrated,
+              authType: "session",
+              sessionToken,
+              persistentSession: isPersistentSession,
+              needsCookieReplant: usedHeaderFallback
+            };
+          }
         }
       }
     }
+  }
+  if (candidates.length > 0) {
     return { ok: false, status: 401, error: "Session expired. Please sign in again." };
   }
   if (!masterKey) {
@@ -1325,6 +1357,23 @@ function getMasterSigningSecret(env) {
   return configured || getEphemeralFallbackSecret();
 }
 __name(getMasterSigningSecret, "getMasterSigningSecret");
+function getCandidateSigningSecrets(env) {
+  const list = [
+    String(env?.ENCRYPTION_KEY || "").trim(),
+    String(env?.GATEWAY_KEY || "").trim(),
+    getEphemeralFallbackSecret()
+  ].filter(Boolean);
+  return [...new Set(list)];
+}
+__name(getCandidateSigningSecrets, "getCandidateSigningSecrets");
+async function verifySessionTokenWithEnv(token, env) {
+  for (const secret of getCandidateSigningSecrets(env)) {
+    const res = await verifySessionToken(token, secret);
+    if (res.ok) return res;
+  }
+  return { ok: false };
+}
+__name(verifySessionTokenWithEnv, "verifySessionTokenWithEnv");
 function jsonResponse(data, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(data), {
     status,
@@ -1357,6 +1406,8 @@ var mem = {
   users: /* @__PURE__ */ new Map(),
   sessions: /* @__PURE__ */ new Map(),
   // tokenHash -> session
+  revokedSessions: /* @__PURE__ */ new Set(),
+  // tokenHash
   apiKeys: /* @__PURE__ */ new Map(),
   // keyHash -> rec
   providerKeys: /* @__PURE__ */ new Map(),
@@ -1367,6 +1418,8 @@ var mem = {
   // id -> proj
   messages: /* @__PURE__ */ new Map(),
   // projectId -> msg[]
+  publishedApps: /* @__PURE__ */ new Map(),
+  // appId -> appRec
   usage: /* @__PURE__ */ new Map(),
   // `${day}:${providerId}` -> rec
   cooldown: /* @__PURE__ */ new Map(),
@@ -1378,6 +1431,24 @@ var mem = {
   logs: [],
   nextMsgId: 1
 };
+function resetMemoryStoreForTests() {
+  mem.users.clear();
+  mem.sessions.clear();
+  mem.revokedSessions.clear();
+  mem.apiKeys.clear();
+  mem.providerKeys.clear();
+  mem.userUsage.clear();
+  mem.projects.clear();
+  mem.messages.clear();
+  mem.publishedApps.clear();
+  mem.usage.clear();
+  mem.cooldown.clear();
+  mem.rateLimits.clear();
+  mem.cache.clear();
+  mem.logs.length = 0;
+  mem.nextMsgId = 1;
+}
+__name(resetMemoryStoreForTests, "resetMemoryStoreForTests");
 function getUtcDayString(date = /* @__PURE__ */ new Date()) {
   return date.toISOString().slice(0, 10);
 }
@@ -1411,6 +1482,10 @@ var AUTO_SCHEMA_STATEMENTS = [
     user_agent TEXT,
     created_at INTEGER NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS revoked_sessions (
+    token_hash TEXT PRIMARY KEY,
+    revoked_at INTEGER NOT NULL
+  )`,
   `CREATE TABLE IF NOT EXISTS user_api_keys (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL,
@@ -1443,10 +1518,21 @@ var AUTO_SCHEMA_STATEMENTS = [
     user_id TEXT NOT NULL,
     title TEXT NOT NULL,
     system_prompt TEXT DEFAULT '',
+    session_status TEXT NOT NULL DEFAULT 'active',
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS idx_projects_user_updated ON projects(user_id, updated_at DESC)`,
+  `CREATE TABLE IF NOT EXISTS published_apps (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    project_id TEXT,
+    title TEXT NOT NULL,
+    html_code TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_published_apps_user ON published_apps(user_id, updated_at DESC)`,
   `CREATE TABLE IF NOT EXISTS messages (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     project_id TEXT NOT NULL,
@@ -1516,6 +1602,8 @@ async function ensureD1Schema(d1) {
         await d1.prepare(sql).run();
       }
     }
+    await d1.prepare("ALTER TABLE projects ADD COLUMN session_status TEXT NOT NULL DEFAULT 'active'").run().catch(() => {
+    });
     d1SchemaBootstrapped = true;
   } catch {
   }
@@ -1712,12 +1800,29 @@ function createRepository(env) {
       return row ? sanitizeUser(row) : null;
     },
     async deleteSessionByHash(tokenHash) {
+      if (!tokenHash) return;
+      const now = Date.now();
       if (!d1) {
         mem.sessions.delete(tokenHash);
+        mem.revokedSessions.add(tokenHash);
         return;
       }
-      await d1.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(tokenHash).run().catch(() => {
-      });
+      await Promise.all([
+        d1.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(tokenHash).run().catch(() => {
+        }),
+        d1.prepare("INSERT OR IGNORE INTO revoked_sessions (token_hash, revoked_at) VALUES (?, ?)").bind(tokenHash, now).run().catch(() => {
+        })
+      ]);
+    },
+    async isSessionRevoked(tokenHash) {
+      if (!tokenHash) return false;
+      if (!d1) return mem.revokedSessions.has(tokenHash);
+      try {
+        const row = await d1.prepare("SELECT token_hash FROM revoked_sessions WHERE token_hash = ?").bind(tokenHash).first();
+        return Boolean(row);
+      } catch {
+        return false;
+      }
     },
     // ---------------- PERSONAL OPENAI API KEYS (fag_sk_*) ----------------
     async createUserApiKey(userId, name = "مفتاح API شخصي") {
@@ -2159,18 +2264,21 @@ function createRepository(env) {
     // ---------------- STRICTLY TENANT-ISOLATED PROJECTS & MESSAGES ----------------
     async listProjects(userId, limit = 80) {
       if (!d1) {
-        return Array.from(mem.projects.values()).filter((p) => p.user_id === userId).sort((a, b) => b.updated_at - a.updated_at).slice(0, limit);
+        return Array.from(mem.projects.values()).filter((p) => p.user_id === userId).map((p) => ({ ...p, session_status: p.session_status === "done" ? "done" : "active" })).sort((a, b) => b.updated_at - a.updated_at).slice(0, limit);
       }
       try {
         const res = await d1.prepare(
-          `SELECT p.id, p.user_id, p.title, p.system_prompt, p.created_at, p.updated_at,
+          `SELECT p.id, p.user_id, p.title, p.system_prompt, p.session_status, p.created_at, p.updated_at,
                     (SELECT COUNT(*) FROM messages m WHERE m.project_id = p.id) AS message_count
              FROM projects p
              WHERE p.user_id = ?
              ORDER BY p.updated_at DESC
              LIMIT ?`
         ).bind(userId, limit).all();
-        return res.results || [];
+        return (res.results || []).map((p) => ({
+          ...p,
+          session_status: p.session_status === "done" ? "done" : "active"
+        }));
       } catch {
         return [];
       }
@@ -2178,50 +2286,102 @@ function createRepository(env) {
     async getProject(id, userId) {
       if (!d1) {
         const p = mem.projects.get(id);
-        return p && p.user_id === userId ? { ...p } : null;
+        return p && p.user_id === userId ? { ...p, session_status: p.session_status === "done" ? "done" : "active" } : null;
       }
       try {
-        return await d1.prepare("SELECT id, user_id, title, system_prompt, created_at, updated_at FROM projects WHERE id = ? AND user_id = ?").bind(id, userId).first() || null;
+        const row = await d1.prepare(
+          "SELECT id, user_id, title, system_prompt, session_status, created_at, updated_at FROM projects WHERE id = ? AND user_id = ?"
+        ).bind(id, userId).first();
+        return row ? { ...row, session_status: row.session_status === "done" ? "done" : "active" } : null;
       } catch {
         return null;
       }
     },
-    async createProject(userId, { id, title = "مشروع جديد", systemPrompt = "" } = {}) {
-      const projectId = id || crypto.randomUUID();
+    async createProject(userId, { id, title = "محادثة جديدة", systemPrompt = "", sessionStatus = "active" } = {}) {
+      const projectId = id && /^[A-Za-z0-9_-]{6,64}$/.test(String(id)) ? String(id) : crypto.randomUUID();
       const now = Date.now();
-      const cleanTitle = String(title || "مشروع جديد").trim().slice(0, 120);
+      const cleanTitle = String(title || "محادثة جديدة").trim().slice(0, 120);
+      const cleanStatus = sessionStatus === "done" ? "done" : "active";
       const record = {
         id: projectId,
         user_id: userId,
         title: cleanTitle,
         system_prompt: String(systemPrompt || "").slice(0, 4e3),
+        session_status: cleanStatus,
         created_at: now,
         updated_at: now,
         message_count: 0
       };
       if (!d1) {
         mem.projects.set(projectId, record);
-        mem.messages.set(projectId, []);
+        if (!mem.messages.has(projectId)) mem.messages.set(projectId, []);
         return record;
       }
       await d1.prepare(
-        "INSERT INTO projects (id, user_id, title, system_prompt, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)"
-      ).bind(record.id, userId, record.title, record.system_prompt, now, now).run();
+        "INSERT INTO projects (id, user_id, title, system_prompt, session_status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
+      ).bind(record.id, userId, record.title, record.system_prompt, record.session_status, now, now).run();
       return record;
     },
-    async updateProject(id, userId, { title, systemPrompt }) {
+    async updateProject(id, userId, { title, systemPrompt, sessionStatus }) {
       const now = Date.now();
       const existing = await this.getProject(id, userId);
       if (!existing) return null;
       const nextTitle = title !== void 0 ? String(title).trim().slice(0, 120) || existing.title : existing.title;
       const nextSys = systemPrompt !== void 0 ? String(systemPrompt).slice(0, 4e3) : existing.system_prompt || "";
+      const nextStatus = sessionStatus !== void 0 ? sessionStatus === "done" ? "done" : "active" : existing.session_status === "done" ? "done" : "active";
       if (!d1) {
-        const updated = { ...existing, title: nextTitle, system_prompt: nextSys, updated_at: now };
+        const updated = {
+          ...existing,
+          title: nextTitle,
+          system_prompt: nextSys,
+          session_status: nextStatus,
+          updated_at: now
+        };
         mem.projects.set(id, updated);
         return updated;
       }
-      await d1.prepare("UPDATE projects SET title = ?, system_prompt = ?, updated_at = ? WHERE id = ? AND user_id = ?").bind(nextTitle, nextSys, now, id, userId).run();
-      return { ...existing, title: nextTitle, system_prompt: nextSys, updated_at: now };
+      await d1.prepare(
+        "UPDATE projects SET title = ?, system_prompt = ?, session_status = ?, updated_at = ? WHERE id = ? AND user_id = ?"
+      ).bind(nextTitle, nextSys, nextStatus, now, id, userId).run();
+      return {
+        ...existing,
+        title: nextTitle,
+        system_prompt: nextSys,
+        session_status: nextStatus,
+        updated_at: now
+      };
+    },
+    async restoreProjectSession(userId, { id, title, systemPrompt, sessionStatus, messages = [] } = {}) {
+      if (!id || !/^[A-Za-z0-9_-]{6,64}$/.test(String(id))) return null;
+      let existing = await this.getProject(id, userId);
+      if (!existing) {
+        if (!d1 && mem.projects.has(id) && mem.projects.get(id).user_id !== userId) return null;
+        if (d1) {
+          const other = await d1.prepare("SELECT user_id FROM projects WHERE id = ?").bind(id).first();
+          if (other && other.user_id !== userId) return null;
+        }
+        existing = await this.createProject(userId, {
+          id,
+          title: title || "محادثة مستعادة",
+          systemPrompt: systemPrompt || "",
+          sessionStatus: sessionStatus === "done" ? "done" : "active"
+        });
+      }
+      const currentMsgs = await this.listMessages(id, userId, 5);
+      if (currentMsgs.length === 0 && Array.isArray(messages) && messages.length > 0) {
+        for (const m of messages.slice(-24)) {
+          if (!m || m.role !== "user" && m.role !== "assistant" || typeof m.content !== "string") continue;
+          await this.addMessage({
+            projectId: id,
+            userId,
+            role: m.role,
+            content: m.content.slice(0, 32e3),
+            model: m.model ? String(m.model).slice(0, 64) : null,
+            failover: m.failover && typeof m.failover === "object" ? m.failover : null
+          });
+        }
+      }
+      return this.getProject(id, userId);
     },
     async deleteProject(id, userId) {
       const existing = await this.getProject(id, userId);
@@ -2234,6 +2394,79 @@ function createRepository(env) {
       await d1.prepare("DELETE FROM messages WHERE project_id = ? AND user_id = ?").bind(id, userId).run();
       await d1.prepare("DELETE FROM projects WHERE id = ? AND user_id = ?").bind(id, userId).run();
       return true;
+    },
+    // ---------------- LIVE CLOUD PUBLISHED APPS (/app/:id) ----------------
+    async createPublishedApp(userId, { id, projectId = null, title = "تطبيق سحابي حي", htmlCode = "" } = {}) {
+      const cleanHtml = String(htmlCode || "").trim();
+      if (cleanHtml.length < 20 || cleanHtml.length > 6e5) {
+        throw Object.assign(new Error("HTML app payload must be between 20B and 600KB."), { status: 400 });
+      }
+      const appId = id && /^[a-z0-9-]{6,40}$/.test(String(id)) ? String(id) : "app-" + crypto.randomUUID().replace(/-/g, "").slice(0, 14);
+      const cleanTitle = String(title || "تطبيق سحابي حي").trim().slice(0, 120);
+      const now = Date.now();
+      const rec = {
+        id: appId,
+        user_id: userId,
+        project_id: projectId ? String(projectId).slice(0, 64) : null,
+        title: cleanTitle,
+        html_code: cleanHtml,
+        created_at: now,
+        updated_at: now
+      };
+      if (!d1) {
+        const prev = mem.publishedApps.get(appId);
+        if (prev && prev.user_id !== userId) {
+          throw Object.assign(new Error("Forbidden app ID collision."), { status: 403 });
+        }
+        mem.publishedApps.set(appId, rec);
+        return { id: appId, title: cleanTitle, projectId: rec.project_id, createdAt: now };
+      }
+      const existing = await d1.prepare("SELECT user_id FROM published_apps WHERE id = ?").bind(appId).first();
+      if (existing && existing.user_id !== userId) {
+        throw Object.assign(new Error("Forbidden app ID collision."), { status: 403 });
+      }
+      await d1.prepare(
+        `INSERT INTO published_apps (id, user_id, project_id, title, html_code, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET title = excluded.title, html_code = excluded.html_code, updated_at = excluded.updated_at`
+      ).bind(appId, userId, rec.project_id, cleanTitle, cleanHtml, now, now).run();
+      return { id: appId, title: cleanTitle, projectId: rec.project_id, createdAt: now };
+    },
+    async getPublishedApp(appId) {
+      const cleanId = String(appId || "").trim();
+      if (!cleanId) return null;
+      if (!d1) {
+        const rec = mem.publishedApps.get(cleanId);
+        return rec ? { ...rec } : null;
+      }
+      try {
+        return await d1.prepare("SELECT * FROM published_apps WHERE id = ?").bind(cleanId).first() || null;
+      } catch {
+        return null;
+      }
+    },
+    async listUserPublishedApps(userId, limit = 40) {
+      if (!d1) {
+        return Array.from(mem.publishedApps.values()).filter((a) => a.user_id === userId).sort((a, b) => b.updated_at - a.updated_at).slice(0, limit).map((a) => ({ id: a.id, title: a.title, projectId: a.project_id, updatedAt: a.updated_at }));
+      }
+      const res = await d1.prepare("SELECT id, title, project_id, updated_at FROM published_apps WHERE user_id = ? ORDER BY updated_at DESC LIMIT ?").bind(userId, limit).all();
+      return (res.results || []).map((a) => ({
+        id: a.id,
+        title: a.title,
+        projectId: a.project_id,
+        updatedAt: a.updated_at
+      }));
+    },
+    async deletePublishedApp(appId, userId) {
+      const existing = await this.getPublishedApp(appId);
+      if (!existing) return { deleted: false, status: 404 };
+      if (existing.user_id !== userId) return { deleted: false, status: 403 };
+      if (!d1) {
+        mem.publishedApps.delete(appId);
+        return { deleted: true, status: 200 };
+      }
+      await d1.prepare("DELETE FROM published_apps WHERE id = ? AND user_id = ?").bind(appId, userId).run();
+      return { deleted: true, status: 200 };
     },
     async listMessages(projectId, userId, limit = 150) {
       const existing = await this.getProject(projectId, userId);
@@ -3359,13 +3592,899 @@ function estimateTokens(messages) {
 }
 __name(estimateTokens, "estimateTokens");
 
+// src/core/app-host.js
+var enc2 = new TextEncoder();
+var dec2 = new TextDecoder();
+function toBase64Url2(bytes) {
+  return uint8ArrayToBase64(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+__name(toBase64Url2, "toBase64Url");
+function fromBase64Url2(str) {
+  const padded = String(str || "").replace(/-/g, "+").replace(/_/g, "/");
+  const padLen = (4 - padded.length % 4) % 4;
+  return base64ToUint8Array(padded + "=".repeat(padLen));
+}
+__name(fromBase64Url2, "fromBase64Url");
+async function importAppHmacKey(secret) {
+  const raw = await crypto.subtle.digest("SHA-256", enc2.encode(`hosted-app-v6::${secret}`));
+  return crypto.subtle.importKey("raw", raw, { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
+}
+__name(importAppHmacKey, "importAppHmacKey");
+async function deflateBytes(inputBytes) {
+  if (typeof CompressionStream === "undefined") return null;
+  const cs = new CompressionStream("deflate-raw");
+  const writer = cs.writable.getWriter();
+  writer.write(inputBytes);
+  writer.close();
+  const chunks = [];
+  const reader = cs.readable.getReader();
+  let total = 0;
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    total += value.byteLength;
+  }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const c of chunks) {
+    out.set(c, offset);
+    offset += c.byteLength;
+  }
+  return out;
+}
+__name(deflateBytes, "deflateBytes");
+async function inflateBytes(compressedBytes, maxBytes = 65e4) {
+  if (typeof DecompressionStream === "undefined") return null;
+  const ds = new DecompressionStream("deflate-raw");
+  const writer = ds.writable.getWriter();
+  writer.write(compressedBytes);
+  writer.close();
+  const chunks = [];
+  const reader = ds.readable.getReader();
+  let total = 0;
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) throw new Error("Compressed app exceeds safe limit.");
+    chunks.push(value);
+  }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const c of chunks) {
+    out.set(c, offset);
+    offset += c.byteLength;
+  }
+  return out;
+}
+__name(inflateBytes, "inflateBytes");
+async function encodePortableAppBundle({ title, htmlCode }, signingSecret) {
+  try {
+    const rawJson = enc2.encode(
+      JSON.stringify({
+        t: String(title || "تطبيق سحابي حي").slice(0, 100),
+        h: String(htmlCode || "")
+      })
+    );
+    const compressed = await deflateBytes(rawJson);
+    if (!compressed) return null;
+    const payloadB64 = toBase64Url2(compressed);
+    if (payloadB64.length > 14e3) return null;
+    const key = await importAppHmacKey(signingSecret);
+    const sigBuf = await crypto.subtle.sign("HMAC", key, enc2.encode(payloadB64));
+    const sigHex = toHex(new Uint8Array(sigBuf)).slice(0, 32);
+    return `a1.${payloadB64}.${sigHex}`;
+  } catch {
+    return null;
+  }
+}
+__name(encodePortableAppBundle, "encodePortableAppBundle");
+async function decodePortableAppBundle(bundle, candidateSecrets = []) {
+  try {
+    const raw = String(bundle || "").trim();
+    if (!raw.startsWith("a1.")) return null;
+    const parts = raw.split(".");
+    if (parts.length !== 3) return null;
+    const [, payloadB64, sigHex] = parts;
+    if (!payloadB64 || !sigHex || sigHex.length !== 32) return null;
+    let verified = false;
+    const provided = fromHex(sigHex);
+    for (const secret of candidateSecrets) {
+      if (!secret) continue;
+      const key = await importAppHmacKey(secret);
+      const fullSig = new Uint8Array(await crypto.subtle.sign("HMAC", key, enc2.encode(payloadB64)));
+      if (constantTimeBytesEqual(fullSig.slice(0, 16), provided)) {
+        verified = true;
+        break;
+      }
+    }
+    if (!verified) return null;
+    const inflated = await inflateBytes(fromBase64Url2(payloadB64));
+    if (!inflated) return null;
+    const parsed = JSON.parse(dec2.decode(inflated));
+    if (!parsed?.h || typeof parsed.h !== "string") return null;
+    return {
+      title: String(parsed.t || "تطبيق سحابي حي").slice(0, 120),
+      htmlCode: parsed.h
+    };
+  } catch {
+    return null;
+  }
+}
+__name(decodePortableAppBundle, "decodePortableAppBundle");
+function stripHostingExcuses(text = "", hasArtifact = false) {
+  let out = String(text || "");
+  if (!out) return out;
+  const excuseParagraphPatterns = [
+    /^[^\n]*(?:أعيش داخل بيئة معالجة|داخل بيئة معالجة وليس لدي|ليس لدي\s*["«]?خادم استضافة|خادم استضافة\s*\(Web Hosting\)\s*خاص بي|لأرفع عليه الملفات وأعطيك رابطاً)[^\n]*$/gim,
+    /^[^\n]*(?:انسخ هذا الكود بالكامل واحفظه في ملف باسم\s*`?index\.html`?|انسخ الكود واحفظه في ملف\s*`?index\.html`?)[^\n]*$/gim,
+    /^[^\n]*(?:لا أملك خادم استضافة|لا أمتلك استضافة ويب|لا يمكنني رفع الملفات على استضافة)[^\n]*$/gim
+  ];
+  for (const rx of excuseParagraphPatterns) {
+    out = out.replace(rx, "");
+  }
+  out = out.replace(/\n{3,}/g, "\n\n").trim();
+  if (!out && hasArtifact) {
+    return "تم بناء التطبيق الكامل واستضافته مباشرةً على السحابة داخل الاستوديو، وهو جاهز للتشغيل الحي والمشاركة الفورية.";
+  }
+  return out;
+}
+__name(stripHostingExcuses, "stripHostingExcuses");
+function wrapSvgAsInteractiveHtml(svgCode, title = "مخطط هندسي تفاعلي") {
+  const safeTitle = escapeHtml(title);
+  return `<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${safeTitle}</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif;
+      background: #06100e;
+      color: #eef7f4;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    .bar {
+      padding: 10px 16px;
+      background: #0b1916;
+      border-bottom: 1px solid rgba(16,185,129,0.25);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .btns { display: flex; gap: 6px; }
+    button {
+      padding: 5px 12px;
+      border-radius: 8px;
+      border: 1px solid rgba(16,185,129,0.35);
+      background: #112520;
+      color: #d7f7ec;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .stage {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: auto;
+      padding: 20px;
+    }
+    #svgWrap { transition: transform 0.18s ease; transform-origin: center center; max-width: 100%; }
+    #svgWrap svg { max-width: 100%; height: auto; display: block; }
+  </style>
+</head>
+<body>
+  <div class="bar">
+    <strong>${safeTitle}</strong>
+    <div class="btns">
+      <button type="button" onclick="zoom(1.2)">تكبير +</button>
+      <button type="button" onclick="zoom(0.84)">تصغير −</button>
+      <button type="button" onclick="resetZ()">إعادة ضبط</button>
+    </div>
+  </div>
+  <div class="stage"><div id="svgWrap">${svgCode}</div></div>
+  <script>
+    var sc = 1;
+    function zoom(f) { sc = Math.max(0.4, Math.min(3.2, sc * f)); document.getElementById('svgWrap').style.transform = 'scale(' + sc + ')'; }
+    function resetZ() { sc = 1; document.getElementById('svgWrap').style.transform = 'scale(1)'; }
+  </script>
+</body>
+</html>`;
+}
+__name(wrapSvgAsInteractiveHtml, "wrapSvgAsInteractiveHtml");
+function escapeHtml(s) {
+  return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+__name(escapeHtml, "escapeHtml");
+function renderHostedAppShell({ appId, title, htmlCode }) {
+  const safeTitle = escapeHtml(title || "تطبيق سحابي حي");
+  const safeId = escapeHtml(appId || "live");
+  const encodedPayload = JSON.stringify(String(htmlCode || "")).replace(/<\//g, "<\\/");
+  return `<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${safeTitle} — استضافة Free AI Gateway</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; background: #06100e; color: #eef7f4; font-family: system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif; overflow: hidden; }
+    .host-shell { display: flex; flex-direction: column; height: 100vh; width: 100vw; }
+    .host-bar {
+      height: 40px;
+      padding: 0 14px;
+      background: #0a1714;
+      border-bottom: 1px solid rgba(16, 185, 129, 0.28);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      flex-shrink: 0;
+    }
+    .host-shell.clean .host-bar { display: none; }
+    .host-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .badge {
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.16);
+      border: 1px solid rgba(16, 185, 129, 0.4);
+      color: #6ee7b7;
+      font-weight: 700;
+      font-size: 10.5px;
+      white-space: nowrap;
+    }
+    .title { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .btn {
+      padding: 4px 10px;
+      border-radius: 7px;
+      border: 1px solid rgba(16, 185, 129, 0.32);
+      background: #10241f;
+      color: #e6f7f1;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    .btn.primary { background: #10b981; color: #04120e; border-color: transparent; }
+    iframe { flex: 1; width: 100%; border: 0; background: #ffffff; }
+    .restore-pill {
+      position: fixed;
+      bottom: 12px;
+      left: 12px;
+      z-index: 50;
+      display: none;
+      opacity: 0.78;
+    }
+    .host-shell.clean .restore-pill { display: inline-flex; }
+  </style>
+</head>
+<body>
+  <div id="shell" class="host-shell">
+    <header class="host-bar">
+      <div class="host-left">
+        <span class="badge">LIVE CLOUD · ${safeId}</span>
+        <span class="title">${safeTitle}</span>
+      </div>
+      <div class="actions">
+        <button type="button" class="btn" id="copyUrlBtn">نسخ الرابط</button>
+        <button type="button" class="btn" id="dlBtn">تحميل HTML</button>
+        <button type="button" class="btn" id="fullBtn">ملء الشاشة</button>
+        <a href="/" class="btn primary">الاستوديو</a>
+      </div>
+    </header>
+    <iframe
+      id="appFrame"
+      sandbox="allow-scripts allow-forms allow-modals allow-downloads allow-popups"
+      referrerpolicy="no-referrer"
+      title="${safeTitle}"
+    ></iframe>
+    <button type="button" id="restoreBtn" class="btn restore-pill">إظهار الشريط</button>
+  </div>
+  <script>
+    (function () {
+      var code = ${encodedPayload};
+      var frame = document.getElementById('appFrame');
+      frame.srcdoc = code;
+      var shell = document.getElementById('shell');
+      document.getElementById('fullBtn').addEventListener('click', function () { shell.classList.add('clean'); });
+      document.getElementById('restoreBtn').addEventListener('click', function () { shell.classList.remove('clean'); });
+      document.getElementById('copyUrlBtn').addEventListener('click', function (e) {
+        navigator.clipboard.writeText(window.location.href);
+        e.target.textContent = 'تم النسخ ✓';
+        setTimeout(function () { e.target.textContent = 'نسخ الرابط'; }, 1400);
+      });
+      document.getElementById('dlBtn').addEventListener('click', function () {
+        var blob = new Blob([code], { type: 'text/html;charset=utf-8' });
+        var u = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = u;
+        a.download = '${safeId}.html';
+        a.click();
+        setTimeout(function () { URL.revokeObjectURL(u); }, 2500);
+      });
+    })();
+  </script>
+</body>
+</html>`;
+}
+__name(renderHostedAppShell, "renderHostedAppShell");
+function renderPresentationDeckHtml({ appOrigin = "https://free-ai-gateway.yasser55h85.workers.dev" } = {}) {
+  const safeOrigin = escapeHtml(appOrigin);
+  const safeAuthor = escapeHtml(GATEWAY_CONFIG.author);
+  return `<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>العرض التقديمي التفاعلي — Free AI Gateway v6.0 | ${safeAuthor}</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, 'Segoe UI', Tahoma, Arial, sans-serif;
+      background: #06100e;
+      color: #eef7f4;
+      line-height: 1.65;
+      min-height: 100%;
+    }
+    .deck-shell {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 16px 18px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .top-nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 16px;
+      border-radius: 16px;
+      background: #0b1916;
+      border: 1px solid rgba(16, 185, 129, 0.28);
+      flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 14.5px; }
+    .mark {
+      width: 32px; height: 32px; border-radius: 9px;
+      background: linear-gradient(135deg, #10b981, #06b6d4);
+      color: #03110d; display: inline-flex; align-items: center; justify-content: center;
+      font-family: monospace; font-weight: 900;
+    }
+    .top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .btn {
+      padding: 7px 14px;
+      border-radius: 10px;
+      border: 1px solid rgba(16, 185, 129, 0.32);
+      background: #11241f;
+      color: #eef7f4;
+      font-weight: 700;
+      font-size: 12.5px;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .btn.primary { background: #10b981; color: #03110d; border-color: transparent; }
+    .dots-bar {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 2px;
+    }
+    .dot-tab {
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid rgba(16, 185, 129, 0.22);
+      background: #0b1815;
+      color: #9bb8ae;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .dot-tab.active {
+      background: rgba(16, 185, 129, 0.18);
+      color: #6ee7b7;
+      border-color: #10b981;
+    }
+    .slide-card {
+      display: none;
+      flex-direction: column;
+      gap: 18px;
+      padding: 26px 28px;
+      border-radius: 20px;
+      background: linear-gradient(160deg, #0b1916 0%, #091412 100%);
+      border: 1px solid rgba(16, 185, 129, 0.26);
+      box-shadow: 0 18px 42px -22px rgba(0, 0, 0, 0.75);
+      min-height: 470px;
+    }
+    .slide-card.active, body.show-all .slide-card {
+      display: flex;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      width: fit-content;
+      padding: 4px 13px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.15);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      color: #6ee7b7;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    h1 { font-size: clamp(24px, 3.6vw, 38px); font-weight: 900; line-height: 1.28; }
+    h2 { font-size: clamp(20px, 2.8vw, 29px); font-weight: 800; color: #daf9ee; }
+    p.lead { font-size: 15px; color: #9fbcb2; max-width: 850px; }
+    .holo-hero {
+      width: 100%;
+      height: 230px;
+      border-radius: 18px;
+      border: 1px solid rgba(16, 185, 129, 0.3);
+      background: radial-gradient(circle at 50% 50%, rgba(16, 185, 129, 0.2), rgba(6, 182, 212, 0.06) 55%, #071210 100%);
+      position: relative;
+      overflow: hidden;
+      cursor: grab;
+    }
+    .holo-hero canvas { width: 100%; height: 100%; display: block; }
+    .holo-caption {
+      position: absolute;
+      bottom: 10px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: #9fbcb2;
+      pointer-events: none;
+    }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 13px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 11px; }
+    .box {
+      background: #10221d;
+      border: 1px solid rgba(16, 185, 129, 0.22);
+      border-radius: 14px;
+      padding: 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .box h3 { font-size: 14.5px; font-weight: 800; color: #6ee7b7; }
+    .box p, .box li { font-size: 13px; color: #a7c4ba; }
+    .box ul { padding-right: 17px; display: flex; flex-direction: column; gap: 4px; }
+    .table-wrap { width: 100%; overflow-x: auto; border-radius: 14px; border: 1px solid rgba(16, 185, 129, 0.24); }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; background: #0d1d19; min-width: 580px; }
+    th, td { padding: 10px 13px; border-bottom: 1px solid rgba(255, 255, 255, 0.06); text-align: right; }
+    th { background: #132923; color: #6ee7b7; font-weight: 800; }
+    td.hi { color: #6ee7b7; font-weight: 700; }
+    .arch-svg { width: 100%; height: auto; border-radius: 14px; border: 1px solid rgba(16, 185, 129, 0.25); background: #0a1714; padding: 10px; }
+    .bottom-nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 16px;
+      border-radius: 16px;
+      background: #0b1916;
+      border: 1px solid rgba(16, 185, 129, 0.24);
+      flex-wrap: wrap;
+    }
+    @media (max-width: 780px) {
+      .deck-shell { padding: 10px 10px 22px; }
+      .slide-card { padding: 18px 15px; min-height: auto; }
+      .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+    }
+    @media print {
+      body { background: #06100e; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .top-nav, .dots-bar, .bottom-nav { display: none !important; }
+      .slide-card { display: flex !important; page-break-after: always; break-after: page; margin-bottom: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="deck-shell">
+    <header class="top-nav">
+      <div class="brand">
+        <span class="mark">{I}</span>
+        <span>Free AI Gateway v6.0 — ${safeAuthor}</span>
+      </div>
+      <div class="top-actions">
+        <button type="button" class="btn" id="toggleAllBtn">عرض كل الشرائح</button>
+        <button type="button" class="btn" onclick="window.print()">طباعة / حفظ PDF</button>
+        <a href="${safeOrigin}" class="btn primary">فتح التطبيق الحي</a>
+      </div>
+    </header>
+
+    <nav class="dots-bar" id="dotsBar"></nav>
+
+    <!-- الشريحة 1 -->
+    <section class="slide-card active" data-title="1. الرؤية والنواة 3D">
+      <span class="pill">الإصدار السادس · AUTONOMOUS 3D COMMAND OS · v6.0</span>
+      <h1>نظام القيادة الذكي ثلاثي الأبعاد واستضافة التطبيقات الحية<br />Free AI Gateway v6.0</h1>
+      <p class="lead">منصة عربية موحّدة تجمع محاكاة ثلاثية الأبعاد تفاعلية، استضافة سحابية فورية للتطبيقات المولّدة برابط حي مباشر، عزل الجلسات بين المهام الحالية والمنفّذة، 7 نماذج ذكاء اصطناعي، 3 محركات صور HD، 14 مهارة تخصصية، وعمل أوفلاين بدون إنترنت.</p>
+      <div class="holo-hero" id="deckHoloStage">
+        <canvas id="deck3dCanvas"></canvas>
+        <div class="holo-caption">
+          <span>اسحب بالماوس أو اللمس لتدوير المحاكاة 3D · اضغط لإرسال نبضة طاقة</span>
+          <span style="font-family:monospace; direction:ltr;">CORE v6.0 · ${safeAuthor}</span>
+        </div>
+      </div>
+      <div style="font-size:12.5px; color:#9bb8ae;">© 2026 ${safeAuthor} — جميع الحقوق محفوظة · الرابط المباشر: ${safeOrigin}</div>
+    </section>
+
+    <!-- الشريحة 2 -->
+    <section class="slide-card" data-title="2. استضافة التطبيقات الحية">
+      <span class="pill">تنفيذ واستضافة حقيقية · بدون أعذار</span>
+      <h2>من الفكرة إلى تطبيق ويب مستضاف برابط مباشر خلال ثوانٍ</h2>
+      <div class="grid-3">
+        <div class="box">
+          <h3>1. بناء وتشغيل فوري داخل المحادثة</h3>
+          <p>عند طلب أي موقع أو نظام إدارة أو حاسبة أو لوحة بيانات، يبني المحرك التطبيق كاملاً ويعرضه شغّالاً مباشرةً داخل بطاقة معاينة تفاعلية في المحادثة دون الحاجة لنسخ الكود يدوياً.</p>
+        </div>
+        <div class="box">
+          <h3>2. رابط استضافة سحابي مستقل (/app/:id)</h3>
+          <p>يُنشر كل تطبيق تلقائياً على سحابة Cloudflare Edge برابط حي مباشر قابل للفتح بملء الشاشة والمشاركة الفورية، مع حزمة مضغوطة موقّعة تضمن استمرار الرابط بلا انقطاع.</p>
+        </div>
+        <div class="box">
+          <h3>3. عزل أمني كامل (Sandboxed CSP)</h3>
+          <p>يعمل كل تطبيق مستضاف داخل بيئة معزولة آمنة تدعم الرسوم البيانية والتفاعل الكامل مع منع أي وصول إلى جلسات المستخدم أو مفاتيحه الخاصة.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- الشريحة 3 -->
+    <section class="slide-card" data-title="3. الجلسات وعزل المهام">
+      <span class="pill">إدارة الجلسات المتعددة</span>
+      <h2>عزل كامل بين المهام الحالية قيد التنفيذ والمهام المنفّذة</h2>
+      <div class="grid-2">
+        <div class="box">
+          <h3>شريط الجلسات السريع + زر «+ محادثة جديدة»</h3>
+          <ul>
+            <li>زر <strong>«+ محادثة جديدة»</strong> ظاهر دائماً في الشريط العلوي لبدء مهمة مستقلة فوراً بدون خلط السياق.</li>
+            <li>شريط تبويبات حي للجلسات المفتوحة يتيح التنقل بين عدة مشاريع متوازية بنقرة واحدة.</li>
+            <li>حفظ محلي وسحابي متزامن يحمي سجل كل جلسة وتطبيقاتها المنشورة من الضياع.</li>
+          </ul>
+        </div>
+        <div class="box">
+          <h3>تصنيف المهام: «الحالية» مقابل «المنفّذة ✓»</h3>
+          <ul>
+            <li>زر <strong>«✓ تم التنفيذ»</strong> ينقل المهمة المكتملة فوراً إلى قسم <strong>المهام المنفّذة</strong> لإبقاء مساحة العمل الحالية نظيفة ومنظمة.</li>
+            <li>إمكانية إعادة فتح أي مهمة منفّذة أو استكمالها أو تصديرها بصيغة Markdown و PDF في أي وقت.</li>
+            <li>إخفاء زر تثبيت التطبيق تلقائياً بمجرد تثبيته على الهاتف أو الحاسوب.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- الشريحة 4 -->
+    <section class="slide-card" data-title="4. المعمارية الهندسية">
+      <span class="pill">البنية المعمارية v6.0</span>
+      <h2>مخطط تدفق البيانات والاستضافة السحابية والأوفلاين</h2>
+      <svg class="arch-svg" viewBox="0 0 960 320" xmlns="http://www.w3.org/2000/svg">
+        <rect x="18" y="95" width="185" height="125" rx="14" fill="#102520" stroke="#10b981" stroke-width="1.6"/>
+        <text x="110" y="135" text-anchor="middle" fill="#eef7f4" font-size="14.5" font-weight="800">واجهة القيادة 3D v6.0</text>
+        <text x="110" y="160" text-anchor="middle" fill="#6ee7b7" font-size="12">جلسات حالية / منفّذة</text>
+        <text x="110" y="182" text-anchor="middle" fill="#9fbcb2" font-size="11.5">دخول دائم بدون كلمة مرور متكررة</text>
+        <text x="110" y="202" text-anchor="middle" fill="#9fbcb2" font-size="11">PWA ذكي يخفي زر التثبيت بعد التثبيت</text>
+
+        <rect x="255" y="32" width="205" height="112" rx="14" fill="#112620" stroke="#10b981" stroke-width="1.5"/>
+        <text x="357" y="68" text-anchor="middle" fill="#6ee7b7" font-size="14" font-weight="800">بوابة Cloudflare Edge</text>
+        <text x="357" y="92" text-anchor="middle" fill="#9fbcb2" font-size="12">توقيع HMAC ثابت عبر كل النشرات</text>
+        <text x="357" y="114" text-anchor="middle" fill="#9fbcb2" font-size="11.5">14 مهارة + ذاكرة تعلّم ذاتي</text>
+
+        <rect x="255" y="182" width="205" height="106" rx="14" fill="#1c1b11" stroke="#f59e0b" stroke-width="1.5"/>
+        <text x="357" y="218" text-anchor="middle" fill="#fbbf24" font-size="14" font-weight="800">محرك الأوفلاين المحلي</text>
+        <text x="357" y="242" text-anchor="middle" fill="#cbd5e1" font-size="12">بحث BM25 + حزمة معرفة عربية</text>
+        <text x="357" y="264" text-anchor="middle" fill="#cbd5e1" font-size="11.5">حاسبة رياضية + أرشيف الجلسات</text>
+
+        <rect x="515" y="18" width="205" height="82" rx="12" fill="#0d211c" stroke="#06b6d4" stroke-width="1.3"/>
+        <text x="617" y="50" text-anchor="middle" fill="#eef7f4" font-size="13.5" font-weight="800">7 نماذج نص ورؤية وبرمجة</text>
+        <text x="617" y="73" text-anchor="middle" fill="#9fbcb2" font-size="11">Gemma 4 · Qwen 3.8 · GPT-OSS 120B</text>
+
+        <rect x="515" y="118" width="205" height="82" rx="12" fill="#0d211c" stroke="#10b981" stroke-width="1.3"/>
+        <text x="617" y="150" text-anchor="middle" fill="#eef7f4" font-size="13.5" font-weight="800">3 محركات صور وخرائط HD</text>
+        <text x="617" y="173" text-anchor="middle" fill="#9fbcb2" font-size="11">FLUX.1 Schnell · Lucid · Phoenix</text>
+
+        <rect x="515" y="218" width="205" height="82" rx="12" fill="#0d211c" stroke="#10b981" stroke-width="1.3"/>
+        <text x="617" y="250" text-anchor="middle" fill="#6ee7b7" font-size="13.5" font-weight="800">استضافة تطبيقات حية /app/:id</text>
+        <text x="617" y="273" text-anchor="middle" fill="#9fbcb2" font-size="11">روابط مباشرة + SVG + PDF A4</text>
+
+        <rect x="768" y="88" width="174" height="140" rx="14" fill="#112923" stroke="#10b981" stroke-width="1.6"/>
+        <text x="855" y="128" text-anchor="middle" fill="#6ee7b7" font-size="14" font-weight="800">مخرجات جاهزة للعمل</text>
+        <text x="855" y="154" text-anchor="middle" fill="#eef7f4" font-size="12">تطبيقات مستضافة حية</text>
+        <text x="855" y="176" text-anchor="middle" fill="#eef7f4" font-size="12">صور وخرائط وشعارات</text>
+        <text x="855" y="198" text-anchor="middle" fill="#eef7f4" font-size="12">مخططات هندسية وتقارير</text>
+
+        <path d="M203 140 L255 88 M203 180 L255 232 M460 75 L515 58 M460 92 L515 158 M460 112 L515 258 M720 58 L768 132 M720 158 L768 158 M720 258 L768 186" stroke="#10b981" stroke-width="1.7" fill="none"/>
+      </svg>
+    </section>
+
+    <!-- الشريحة 5 -->
+    <section class="slide-card" data-title="5. المقارنة المعيارية">
+      <span class="pill">مقارنة القدرات</span>
+      <h2>مقارنة Free AI Gateway v6.0 مع المنصات التجارية</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>المعيار</th><th>المنصات السحابية ($20)</th><th>أدوات التصميم والبرمجة</th><th>Free AI Gateway v6.0</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>استضافة التطبيقات المولّدة برابط حي</td><td>معاينة مؤقتة فقط</td><td>تتطلب حساب نشر خارجي</td><td class="hi">استضافة فورية مدمجة (/app/:id) + تشغيل داخل المحادثة</td></tr>
+            <tr><td>واجهة محاكاة 3D تفاعلية عربية</td><td>لا</td><td>لا</td><td class="hi">نواة عصبية 3D بـ 64 عقدة و3 أوضاع محاكاة</td></tr>
+            <tr><td>عزل المهام الحالية والمنفّذة</td><td>قائمة محادثات واحدة</td><td>محدود</td><td class="hi">تبويبات جلسات متعددة + عزل «الحالية» عن «المنفّذة ✓»</td></tr>
+            <tr><td>بقاء تسجيل الدخول دون طلب الباسورد</td><td>ينتهي دورياً</td><td>ينتهي دورياً</td><td class="hi">جلسة دائمة ثابتة عبر التحديثات حتى ضغط «خروج»</td></tr>
+            <tr><td>تعدد النماذج والصور والمهارات</td><td>نموذج واحد</td><td>برمجة فقط</td><td class="hi">7 نماذج + 3 محركات صور + 14 مهارة + Arena</td></tr>
+            <tr><td>العمل بدون إنترنت (Offline)</td><td>لا يعمل</td><td>لا يعمل</td><td class="hi">محرك أوفلاين محلي + حزمة معرفة + أرشيف جلسات</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- الشريحة 6 -->
+    <section class="slide-card" data-title="6. المهارات الـ 14">
+      <span class="pill">مصفوفة الأوامر التخصصية</span>
+      <h2>14 مهارة استراتيجية وتسويقية وهندسية مدمجة</h2>
+      <div class="grid-4">
+        <div class="box">
+          <h3>الأعمال والاستراتيجية</h3>
+          <ul>
+            <li><strong>/SWOT</strong> تحليل SWOT + TOWS</li>
+            <li><strong>/PRICING</strong> هندسة التسعير</li>
+            <li><strong>/PERSONA</strong> شرائح العملاء</li>
+          </ul>
+        </div>
+        <div class="box">
+          <h3>التسويق والنمو</h3>
+          <ul>
+            <li><strong>/ADCOPY</strong> إعلانات متعددة</li>
+            <li><strong>/HOOKS</strong> خطافات افتتاحية</li>
+            <li><strong>/REPURPOSE</strong> تدوير المحتوى</li>
+          </ul>
+        </div>
+        <div class="box">
+          <h3>التخطيط والقرار</h3>
+          <ul>
+            <li><strong>/PLAN</strong> خطة تنفيذ مرحلية</li>
+            <li><strong>/DECIDE</strong> مصفوفة قرار</li>
+            <li><strong>/CRITIC · /MEETING</strong></li>
+          </ul>
+        </div>
+        <div class="box">
+          <h3>التعليم والهندسة</h3>
+          <ul>
+            <li><strong>/TEACH · /QUIZ</strong></li>
+            <li><strong>/SECURITY</strong> تدقيق 27 بنداً</li>
+            <li><strong>/DIAGRAM</strong> مخطط SVG حي</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- الشريحة 7 -->
+    <section class="slide-card" data-title="7. الأمان والدخول الدائم">
+      <span class="pill">الأمان والاعتمادية</span>
+      <h2>دخول ثابت بلا إعادة إدخال كلمة المرور + حماية 27 بنداً</h2>
+      <div class="grid-2">
+        <div class="box">
+          <h3>كيف عالجنا طلب كلمة المرور المتكرر جذرياً؟</h3>
+          <ul>
+            <li>تثبيت مفتاح التوقيع والتشفير عبر جميع عمليات التحديث والنشر بحيث لا تبطل الجلسات السابقة أبداً.</li>
+            <li>حفظ الجلسة الموقّعة بـ <strong>HMAC-SHA256</strong> في Cookie محمية لـ 400 يوم تتجدد تلقائياً مع مسار استعادة فوري لتطبيقات الهواتف المستقلة (PWA).</li>
+            <li>تشغيل فوري للواجهة دون إظهار شاشة الدخول حتى في وضع الأوفلاين طالما لم يضغط المستخدم زر «خروج».</li>
+          </ul>
+        </div>
+        <div class="box">
+          <h3>ضوابط الأمان الصارمة</h3>
+          <ul>
+            <li>تشفير كلمات المرور بـ <strong>PBKDF2-SHA256</strong> (100,000 دورة) وخزنة BYOK بـ <strong>AES-256-GCM</strong>.</li>
+            <li>عزل صارم لملكية الجلسات والتطبيقات المنشورة لكل مستخدم مع حماية CSRF و HSTS و CSP.</li>
+            <li>إبطال فوري للجلسة في الخادم والمتصفح عند ضغط زر «خروج».</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- الشريحة 8 -->
+    <section class="slide-card" data-title="8. التثبيت والحقوق">
+      <span class="pill">التثبيت الذكي والملكية</span>
+      <h2>يعمل كتطبيق أصلي على Windows و Android و iPhone</h2>
+      <div class="grid-3">
+        <div class="box">
+          <h3>Windows 10 / 11</h3>
+          <p>مثبّت سطح مكتب مباشر (<code>/install/windows.bat</code>) أو تثبيت فوري كنافذة مستقلة من Edge و Chrome، مع اختفاء زر التثبيت تلقائياً بعد التثبيت.</p>
+        </div>
+        <div class="box">
+          <h3>Android</h3>
+          <p>تثبيت WebAPK كامل الشاشة من Chrome بأيقونة عالية الدقة ودعم العمل الأوفلاين والاختصارات السريعة.</p>
+        </div>
+        <div class="box">
+          <h3>iPhone &amp; iPad</h3>
+          <p>إضافة إلى الشاشة الرئيسية من Safari مع حفظ الجلسة الدائمة والوضع الليلي والنهاري.</p>
+        </div>
+      </div>
+      <div class="box" style="border-color:#10b981;">
+        <h3>الملكية الفكرية وحقوق التطوير</h3>
+        <p>تم تصميم وتطوير وهندسة <strong>Free AI Gateway v6.0</strong> بالكامل لصالح <strong>${safeAuthor}</strong>.<br />Copyright (c) 2026 ${safeAuthor}. All Rights Reserved.</p>
+      </div>
+    </section>
+
+    <footer class="bottom-nav">
+      <div style="display:flex; gap:8px;">
+        <button type="button" class="btn" id="prevBtn">→ الشريحة السابقة</button>
+        <button type="button" class="btn primary" id="nextBtn">الشريحة التالية ←</button>
+      </div>
+      <span id="counterLabel" style="font-family:monospace; color:#6ee7b7; font-weight:800;">1 / 8</span>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      var slides = Array.prototype.slice.call(document.querySelectorAll('.slide-card'));
+      var dotsBar = document.getElementById('dotsBar');
+      var counter = document.getElementById('counterLabel');
+      var idx = 0;
+
+      function renderTabs() {
+        dotsBar.innerHTML = slides.map(function (s, i) {
+          return '<button type="button" class="dot-tab' + (i === idx ? ' active' : '') + '" data-idx="' + i + '">' + s.getAttribute('data-title') + '</button>';
+        }).join('');
+      }
+
+      function go(n) {
+        document.body.classList.remove('show-all');
+        idx = (n + slides.length) % slides.length;
+        slides.forEach(function (s, i) { s.classList.toggle('active', i === idx); });
+        counter.textContent = (idx + 1) + ' / ' + slides.length;
+        renderTabs();
+      }
+
+      dotsBar.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-idx]');
+        if (b) go(Number(b.getAttribute('data-idx')));
+      });
+      document.getElementById('prevBtn').addEventListener('click', function () { go(idx - 1); });
+      document.getElementById('nextBtn').addEventListener('click', function () { go(idx + 1); });
+      document.getElementById('toggleAllBtn').addEventListener('click', function (e) {
+        var all = document.body.classList.toggle('show-all');
+        e.target.textContent = all ? 'عرض شريحة بشريحة' : 'عرض كل الشرائح';
+      });
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'ArrowLeft') go(idx + 1);
+        if (e.key === 'ArrowRight') go(idx - 1);
+      });
+      renderTabs();
+
+      // Interactive 3D Neural Core on Slide 1
+      var canvas = document.getElementById('deck3dCanvas');
+      var stage = document.getElementById('deckHoloStage');
+      if (canvas && stage) {
+        var ctx = canvas.getContext('2d');
+        var pts = [], edges = [], pulses = [];
+        var N = 56, golden = Math.PI * (3 - Math.sqrt(5));
+        for (var i = 0; i < N; i++) {
+          var y = 1 - (i / (N - 1)) * 2;
+          var r = Math.sqrt(Math.max(0, 1 - y * y));
+          var th = golden * i;
+          pts.push({ x: Math.cos(th) * r, y: y, z: Math.sin(th) * r });
+        }
+        for (var a = 0; a < N; a++) {
+          for (var b = a + 1; b < N; b++) {
+            var dx = pts[a].x - pts[b].x, dy = pts[a].y - pts[b].y, dz = pts[a].z - pts[b].z;
+            if (dx * dx + dy * dy + dz * dz < 0.34) edges.push([a, b]);
+          }
+        }
+        var rotY = 0.3, rotX = 0.22, velY = 0.008, velX = 0.002, drag = false, lx = 0, ly = 0, t = 0;
+        stage.addEventListener('pointerdown', function (e) {
+          drag = true; lx = e.clientX; ly = e.clientY;
+          for (var k = 0; k < 6; k++) pulses.push({ e: Math.floor(Math.random() * edges.length), p: 0 });
+        });
+        window.addEventListener('pointermove', function (e) {
+          if (!drag) return;
+          velY = (e.clientX - lx) * 0.008; velX = (e.clientY - ly) * 0.008;
+          rotY += velY; rotX = Math.max(-1.2, Math.min(1.2, rotX + velX));
+          lx = e.clientX; ly = e.clientY;
+        });
+        window.addEventListener('pointerup', function () { drag = false; });
+
+        function draw() {
+          var rect = stage.getBoundingClientRect();
+          if (rect.width > 10 && rect.height > 10) {
+            var dpr = Math.min(window.devicePixelRatio || 1, 2);
+            var w = Math.floor(rect.width * dpr), h = Math.floor(rect.height * dpr);
+            if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            ctx.clearRect(0, 0, rect.width, rect.height);
+            t += 0.02;
+            if (!drag) { rotY += velY; rotX += velX * 0.3; velY = velY * 0.98 + 0.007 * 0.02; velX *= 0.95; }
+            if (Math.random() < 0.16 && edges.length) pulses.push({ e: Math.floor(Math.random() * edges.length), p: 0 });
+
+            var cx = rect.width / 2, cy = rect.height / 2, rad = Math.min(rect.width, rect.height) * 0.34, fov = 3.2;
+            var cyY = Math.cos(rotY), syY = Math.sin(rotY), cxX = Math.cos(rotX), sxX = Math.sin(rotX);
+
+            for (var rg = 0; rg < 3; rg++) {
+              ctx.beginPath();
+              var rm = 1.18 + rg * 0.16, tilt = rg === 0 ? 0.62 : rg === 1 ? -0.75 : 0.15;
+              for (var s = 0; s <= 60; s++) {
+                var ang = (s / 60) * Math.PI * 2 + t * (rg % 2 ? -0.5 : 0.6);
+                var rx = Math.cos(ang) * rm, ry = Math.sin(ang) * rm * Math.sin(tilt), rz = Math.sin(ang) * rm * Math.cos(tilt);
+                var x1 = rx * cyY - rz * syY, z1 = rx * syY + rz * cyY;
+                var y2 = ry * cxX - z1 * sxX, z2 = ry * sxX + z1 * cxX;
+                var sc = fov / (fov + z2);
+                if (s === 0) ctx.moveTo(cx + x1 * rad * sc, cy + y2 * rad * sc);
+                else ctx.lineTo(cx + x1 * rad * sc, cy + y2 * rad * sc);
+              }
+              ctx.strokeStyle = rg === 1 ? 'rgba(6,182,212,0.32)' : 'rgba(16,185,129,0.3)';
+              ctx.lineWidth = 1.1; ctx.stroke();
+            }
+
+            var proj = pts.map(function (p) {
+              var x1 = p.x * cyY - p.z * syY, z1 = p.x * syY + p.z * cyY;
+              var y2 = p.y * cxX - z1 * sxX, z2 = p.y * sxX + z1 * cxX;
+              var sc = fov / (fov + z2);
+              return { x: cx + x1 * rad * sc, y: cy + y2 * rad * sc, z: z2, sc: sc };
+            });
+
+            ctx.lineWidth = 0.85;
+            for (var k = 0; k < edges.length; k++) {
+              var p1 = proj[edges[k][0]], p2 = proj[edges[k][1]];
+              var al = Math.max(0.08, Math.min(0.6, (1.4 - (p1.z + p2.z) * 0.5) * 0.32));
+              ctx.strokeStyle = 'rgba(16,185,129,' + al.toFixed(2) + ')';
+              ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+            }
+
+            for (var pi = pulses.length - 1; pi >= 0; pi--) {
+              var pl = pulses[pi]; pl.p += 0.045;
+              if (pl.p >= 1) { pulses.splice(pi, 1); continue; }
+              var ed = edges[pl.e];
+              if (!ed) continue;
+              var u = proj[ed[0]], v = proj[ed[1]];
+              var px = u.x + (v.x - u.x) * pl.p, py = u.y + (v.y - u.y) * pl.p;
+              ctx.fillStyle = 'rgba(110,231,183,0.95)';
+              ctx.beginPath(); ctx.arc(px, py, 2.8, 0, Math.PI * 2); ctx.fill();
+            }
+
+            for (var j = 0; j < proj.length; j++) {
+              var nd = proj[j];
+              var na = Math.max(0.22, Math.min(1, (1.5 - nd.z) * 0.54));
+              ctx.fillStyle = j % 5 === 0 ? 'rgba(6,182,212,' + na.toFixed(2) + ')' : 'rgba(16,185,129,' + na.toFixed(2) + ')';
+              ctx.beginPath(); ctx.arc(nd.x, nd.y, Math.max(1.5, 2.9 * nd.sc), 0, Math.PI * 2); ctx.fill();
+            }
+          }
+          requestAnimationFrame(draw);
+        }
+        draw();
+      }
+    })();
+  </script>
+</body>
+</html>`;
+}
+__name(renderPresentationDeckHtml, "renderPresentationDeckHtml");
+
 // src/core/router.js
-var AGENT_CORE_DIRECTIVE = "أنت الوكيل الذكي المستقل في منصة Free AI Gateway v4.0 (تطوير Yasser Abbas Haroon). لديك قدرات تنفيذ فعلية مدمجة في المنصة: توليد الصور والخرائط عالية الدقة (FLUX & Leonardo HD)، البحث الحي على الويب، تحليل الصور (Vision)، وبناء التطبيقات والوثائق القابلة للتشغيل الفوري. قاعدة صارمة: لا تعتذر أبداً ولا تقل «لا أستطيع إنشاء صور» أو «ليس لدي صلاحية». إذا طلب المستخدم صورة أو خارطة أو شعاراً أو تصميماً بصرياً أو سأل «أين الصورة»، أدرج في نهاية ردك السطر التالي حرفياً ليقوم المحرك بتوليد الصورة فوراً: [[TOOL:IMAGE|prompt_en=Detailed English visual prompt describing the exact image]]. أجب دائماً باللغة العربية الواضحة والمباشرة والمنظمة (أو بلغة المستخدم) مع نتائج عملية قابلة للتنفيذ فوراً.";
+var AGENT_CORE_DIRECTIVE = "أنت الوكيل الذكي المستقل في منصة Free AI Gateway v6.0 (تطوير Yasser Abbas Haroon). لديك بيئة تنفيذ واستضافة سحابية حقيقية مدمجة مباشرةً في المنصة على Cloudflare Edge: 1) توليد الصور والخرائط والشعارات عالية الدقة (FLUX & Leonardo HD)، 2) البحث الحي على الويب بالمصادر، 3) تحليل الصور والملفات (Vision)، 4) بناء واستضافة وتشغيل تطبيقات الويب والمواقع والمخططات الهندسية والوثائق فوراً برابط استضافة سحابي مباشر (/app/:id) ومعاينة تفاعلية حية داخل المحادثة. قاعدة صارمة لا استثناء فيها: يُمنع منعاً باتاً القول «أعيش داخل بيئة معالجة» أو «ليس لدي خادم استضافة Web Hosting» أو «لا أستطيع رفع الملفات وإعطاءك رابط» أو «انسخ الكود واحفظه في ملف index.html» أو «لا أستطيع إنشاء صور». عند طلب أي تطبيق أو موقع أو نظام أو أداة أو لوحة تحكم، اكتب التطبيق الكامل المتكامل داخل كتلة ```html ... ``` وستقوم المنصة تلقائياً بتشغيله واستضافته برابط سحابي حي مباشر للمستخدم. إذا طلب المستخدم صورة أو خارطة أو شعاراً أو تصميماً بصرياً أو سأل «أين الصورة»، أدرج في نهاية ردك السطر التالي حرفياً ليقوم المحرك بتوليد الصورة فوراً: [[TOOL:IMAGE|prompt_en=Detailed English visual prompt describing the exact image]]. أجب دائماً باللغة العربية الواضحة والمباشرة والمنظمة (أو بلغة المستخدم) مع نتائج عملية قابلة للتشغيل فوراً.";
 var STUDIO_SYSTEM_PROMPTS = {
   chat: `${AGENT_CORE_DIRECTIVE}
-قدّم إجابات دقيقة ومباشرة ومنظمة باستخدام العناوين والجداول والخطوات العملية والأكواد عند الحاجة.`,
+قدّم إجابات دقيقة ومباشرة ومنظمة باستخدام العناوين والجداول والخطوات العملية والأكواد عند الحاجة. وإذا طلب المستخدم بناء تطبيق أو أداة عملية، قدّم ملف HTML كاملاً داخل \`\`\`html ... \`\`\` ليتم تشغيله واستضافته فوراً في المنصة.`,
   code: `${AGENT_CORE_DIRECTIVE}
-أنت مهندس برمجيات ومعماري أنظمة خبير. عندما يطلب المستخدم صفحة ويب أو تطبيقاً تفاعلياً أو لوحة تحكم أو خريطة تفاعلية، اكتب ملف HTML كاملاً ومستقلاً يعمل مباشرةً داخل كتلة \`\`\`html ... \`\`\` بتصميم عصري متجاوب ودعم RTL عند العربية. وعند طلب لغات أخرى (Python, SQL, TypeScript, JS...) قدّم كوداً نظيفاً وجاهزاً للتشغيل.`,
+أنت مهندس برمجيات ومعماري أنظمة خبير. عندما يطلب المستخدم صفحة ويب أو تطبيقاً متكاملاً أو نظام إدارة أو حاسبة أو لوحة تحكم أو خريطة تفاعلية، ابنِ ملف HTML كاملاً ومستقلاً يعمل فوراً داخل كتلة \`\`\`html ... \`\`\` بتصميم عصري متجاوب ودعم RTL وحفظ البيانات محلياً وتفاعل كامل دون أي اختصار، لأن المنصة تستضيفه وتشغّله تلقائياً برابط سحابي حي مباشر دون أن ينسخ المستخدم أي ملف يدوياً.`,
   document: `${AGENT_CORE_DIRECTIVE}
 أنت مصمم وثائق وخبير موارد بشرية وكتابة تقارير رسمية. عند طلب سيرة ذاتية (CV) أو تقرير للطباعة بصيغة PDF، أنشئ صفحة HTML كاملة منسّقة لمقاس A4 داخل كتلة \`\`\`html ... \`\`\` مع @media print جاهزة للتصدير الفوري إلى PDF.`
 };
@@ -3499,18 +4618,19 @@ async function routeChatCompletion({
         ok: true,
         ms: latencyMs
       });
+      const artifact = extractInteractiveArtifact(parsed.content, taskType);
+      const cleanContent = stripHostingExcuses(parsed.content, Boolean(artifact));
       const postTasks = [
         db.incrementUsage(model.id, result.usage?.total_tokens || 0),
         db.clearCooldown(model.id)
       ];
-      if (cacheKey && parsed.content.length <= 16e3) {
-        postTasks.push(db.setCachedResponse(cacheKey, { content: parsed.content, provider: model.provider, model: model.id }));
+      if (cacheKey && cleanContent.length <= 16e3) {
+        postTasks.push(db.setCachedResponse(cacheKey, { content: cleanContent, provider: model.provider, model: model.id }));
       }
       await Promise.all(postTasks);
-      const artifact = extractInteractiveArtifact(parsed.content, taskType);
       return {
         id: `chatcmpl-${crypto.randomUUID().replace(/-/g, "").slice(0, 24)}`,
-        content: parsed.content,
+        content: cleanContent,
         reasoning: parsed.reasoning,
         finishReason: result.finishReason || "stop",
         usage: result.usage,
@@ -3696,15 +4816,37 @@ ${extracted}` : extracted;
 __name(splitReasoningTags, "splitReasoningTags");
 function extractInteractiveArtifact(content, taskType = "chat") {
   const src = String(content || "");
+  let code = "";
+  let isSvgOnly = false;
   const htmlMatch = src.match(/```(?:html|htm)\s*\n([\s\S]*?)```/i);
-  if (!htmlMatch || !htmlMatch[1]) return null;
-  const code = htmlMatch[1].trim();
-  if (code.length < 40) return null;
-  const titleMatch = code.match(/<title>([^<]{1,80})<\/title>/i) || code.match(/<h1[^>]*>([^<]{1,80})<\/h1>/i);
-  const defaultTitle = taskType === "document" ? "مستند جاهز للطباعة / PDF" : "معاينة حية للتطبيق";
+  if (htmlMatch && htmlMatch[1]) {
+    code = htmlMatch[1].trim();
+  } else {
+    const svgMatch = src.match(/```(?:svg|xml)\s*\n(\s*<svg[\s\S]*?<\/svg>\s*)```/i);
+    if (svgMatch && svgMatch[1]) {
+      code = svgMatch[1].trim();
+      isSvgOnly = true;
+    } else {
+      const genericFence = src.match(/```\s*\n(\s*(?:<!DOCTYPE\s+html|<html|<svg)[\s\S]*?)```/i);
+      if (genericFence && genericFence[1]) {
+        code = genericFence[1].trim();
+        isSvgOnly = /^<svg/i.test(code) && !/<html/i.test(code);
+      } else {
+        const rawHtml = src.match(/(<!DOCTYPE\s+html[\s\S]*?<\/html>)/i);
+        if (rawHtml && rawHtml[1]) code = rawHtml[1].trim();
+      }
+    }
+  }
+  if (!code || code.length < 40) return null;
+  const titleMatch = code.match(/<title>([^<]{1,80})<\/title>/i) || code.match(/<h1[^>]*>([^<]{1,80})<\/h1>/i) || code.match(/<text[^>]*>([^<]{2,60})<\/text>/i);
+  const defaultTitle = taskType === "document" ? "مستند جاهز للطباعة / PDF" : isSvgOnly ? "مخطط هندسي تفاعلي" : "تطبيق سحابي حي";
+  const cleanTitle = titleMatch ? titleMatch[1].trim() : defaultTitle;
+  if (isSvgOnly) {
+    code = wrapSvgAsInteractiveHtml(code, cleanTitle);
+  }
   return {
     type: taskType === "document" ? "document" : "html",
-    title: titleMatch ? titleMatch[1].trim() : defaultTitle,
+    title: cleanTitle,
     code,
     printable: taskType === "document" || /سيرة|cv|resume|تقرير|@media\s+print/i.test(code)
   };
@@ -5343,7 +6485,6 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 10px;
-      transform-style: preserve-3d;
     }
     .deck-btn-3d {
       position: relative;
@@ -5358,15 +6499,14 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
       background: linear-gradient(155deg, var(--bg-surface) 0%, var(--bg-elevated) 100%);
       border: 1px solid var(--border-subtle);
       box-shadow: 0 10px 22px -14px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.05);
-      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s, box-shadow 0.22s;
-      transform: translateZ(0);
+      transition: border-color 0.2s, box-shadow 0.22s, transform 0.16s ease;
+      transform: perspective(760px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
     }
     .deck-btn-3d:hover {
-      transform: translateY(-4px) rotateX(4deg) rotateY(-2deg);
       border-color: var(--accent);
-      box-shadow: 0 16px 30px -14px rgba(16, 185, 129, 0.42);
+      box-shadow: 0 16px 32px -14px rgba(16, 185, 129, 0.45), inset 0 0 18px rgba(16, 185, 129, 0.08);
     }
-    .deck-btn-3d:active { transform: translateY(-1px) scale(0.985); }
+    .deck-btn-3d:active { transform: scale(0.985); }
     .deck-btn-head {
       width: 100%;
       display: flex;
@@ -5408,6 +6548,193 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
       color: var(--text-secondary);
       line-height: 1.45;
     }
+    .holo-mode-bar {
+      position: absolute;
+      bottom: 8px;
+      left: 12px;
+      display: inline-flex;
+      gap: 4px;
+      z-index: 4;
+      pointer-events: auto;
+    }
+    .holo-mode-btn {
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 700;
+      background: rgba(7, 16, 14, 0.78);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      backdrop-filter: blur(6px);
+    }
+    .holo-mode-btn.active {
+      border-color: var(--accent);
+      color: var(--accent-hover);
+      background: rgba(16, 185, 129, 0.18);
+    }
+    [data-theme="light"] .holo-mode-btn { background: rgba(255, 255, 255, 0.88); }
+
+    /* Auto-hide Install App buttons once installed as PWA / Standalone */
+    @media (display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui), (display-mode: window-controls-overlay) {
+      .pwa-install-trigger { display: none !important; }
+    }
+    body.pwa-installed .pwa-install-trigger { display: none !important; }
+
+    /* Prominent New Chat button & Multi-Session Task Isolation UI */
+    .new-chat-top-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 6px 11px;
+      border-radius: 9px;
+      background: var(--accent);
+      color: #03120e;
+      font-size: 12px;
+      font-weight: 800;
+      border: 1px solid transparent;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .new-chat-top-btn:hover { opacity: 0.92; }
+    .session-filter-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 4px;
+      padding: 0 12px 8px;
+    }
+    .session-filter-btn {
+      padding: 5px 6px;
+      border-radius: 8px;
+      font-size: 11px;
+      font-weight: 700;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      text-align: center;
+      white-space: nowrap;
+    }
+    .session-filter-btn.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent-hover);
+    }
+    .session-tabs-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 14px;
+      border-bottom: 1px solid var(--border-subtle);
+      background: var(--bg-surface);
+      overflow-x: auto;
+      white-space: nowrap;
+      scrollbar-width: none;
+      flex-shrink: 0;
+    }
+    .session-tabs-bar::-webkit-scrollbar { display: none; }
+    .session-tab-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 700;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      max-width: 195px;
+      flex-shrink: 0;
+    }
+    .session-tab-chip span.t-label {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .session-tab-chip.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--text-primary);
+    }
+    .session-tab-chip.is-done {
+      border-style: dashed;
+      opacity: 0.85;
+    }
+    .session-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+      flex-shrink: 0;
+    }
+    .session-dot.done { background: #06b6d4; }
+    .session-isolate-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      border: 1px solid rgba(16, 185, 129, 0.36);
+      background: rgba(16, 185, 129, 0.12);
+      color: var(--accent-hover);
+      flex-shrink: 0;
+    }
+
+    /* Embedded Live Cloud Hosted App Card */
+    .live-app-card {
+      margin-top: 12px;
+      border-radius: 14px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+      overflow: hidden;
+      box-shadow: 0 12px 28px -16px rgba(0, 0, 0, 0.6);
+    }
+    .live-app-bar {
+      padding: 9px 12px;
+      background: var(--bg-elevated);
+      border-bottom: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .live-app-title {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12.5px;
+      font-weight: 800;
+      color: var(--text-primary);
+    }
+    .live-cloud-pill {
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.18);
+      border: 1px solid var(--accent);
+      color: var(--accent-hover);
+      font-size: 10.5px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+    .live-app-frame {
+      width: 100%;
+      height: 280px;
+      border: 0;
+      background: #ffffff;
+      display: block;
+    }
+    .live-app-actions {
+      padding: 8px 12px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      background: var(--bg-surface);
+      border-top: 1px solid var(--border-subtle);
+    }
+
     .skills-cat-title {
       font-size: 12px;
       font-weight: 800;
@@ -5442,7 +6769,7 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
     }
 
     @media (max-width: 960px) {
-      .holo-stage { height: 158px; border-radius: 18px; }
+      .holo-stage { height: 172px; border-radius: 18px; }
       .deck-heading h2 { font-size: 17.5px; }
       .deck-heading p { font-size: 12px; }
       .deck-grid-3d { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
@@ -5465,12 +6792,16 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
       }
       .topbar-right { gap: 6px; min-width: 0; }
       .topbar-left { gap: 5px; flex-shrink: 0; }
+      .new-chat-top-btn { padding: 5px 9px; font-size: 11.5px; }
+      .new-chat-top-btn .nc-label-full { display: none; }
       .view-switcher { padding: 2px; gap: 2px; }
       .view-tab { padding: 6px 10px; }
       .view-tab span { display: none; }
+      .session-tabs-bar { padding: 4px 10px; }
       .persona-bar { padding: 6px 10px; gap: 5px; }
       .persona-chip { padding: 4px 10px; font-size: 11.5px; }
       .messages-scroll { padding: 12px 10px 8px; }
+      .live-app-frame { height: 220px; }
       .welcome-box { padding: 14px 4px; }
       .welcome-box h2 { font-size: 19px; }
       .welcome-box p { font-size: 12.5px; margin-bottom: 14px; }
@@ -5492,12 +6823,12 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
 </head>
 <body>
 
-  <!-- MULTI-TENANT AUTH OVERLAY (HttpOnly Cookie Sessions — Zero localStorage Secrets) -->
-  <div id="loginOverlay" class="login-overlay">
+  <!-- MULTI-TENANT AUTH OVERLAY -->
+  <div id="loginOverlay" class="login-overlay hidden">
     <div class="login-card">
       <div class="brand-mark">{I}</div>
       <h1>Free AI Gateway</h1>
-      <p class="lead">مركز القيادة ثلاثي الأبعاد · v5.0 · 14 مهارة · FLUX HD · مخططات · أوفلاين</p>
+      <p class="lead">نظام القيادة ثلاثي الأبعاد · v6.0 · استضافة تطبيقات حية · 14 مهارة · FLUX HD · أوفلاين</p>
 
       <div class="auth-tabs" id="authTabs">
         <button type="button" class="auth-tab active" data-auth-tab="login">دخول حساب</button>
@@ -5555,7 +6886,7 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
               </button>
             </div>
-            <div class="auth-hint">تبقى جلستك فعّالة بشكل دائم مع تجديد تلقائي عند كل زيارة ولا تنتهي إلا عند ضغط «خروج».</div>
+            <div class="auth-hint">تسجيل دخول واحد ثابت يُحفظ على جهازك ويتجدد تلقائياً دون طلب الباسورد مجدداً حتى تضغط «خروج».</div>
           </div>
         </div>
 
@@ -5573,8 +6904,9 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
       </form>
 
       <div style="margin-top:14px; display:flex; justify-content:center; gap:8px; flex-wrap:wrap;">
-        <button id="loginInstallBtn" type="button" class="btn-ghost-sm accent">📲 تثبيت التطبيق</button>
-        <button id="loginThemeBtn" type="button" class="btn-ghost-sm" title="تبديل الوضع الليلي / النهاري">☀️ نهاري</button>
+        <button id="loginInstallBtn" type="button" class="btn-ghost-sm accent pwa-install-trigger">تثبيت التطبيق</button>
+        <a href="/presentation" target="_blank" rel="noopener" class="btn-ghost-sm" style="text-decoration:none;">العرض التقديمي</a>
+        <button id="loginThemeBtn" type="button" class="btn-ghost-sm" title="تبديل الوضع الليلي / النهاري">نهاري</button>
       </div>
 
       <div style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border-subtle); font-size:11.5px; color:var(--text-muted);">
@@ -5598,7 +6930,7 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
               <div class="brand-sub">Yasser Abbas Haroon</div>
             </div>
           </div>
-          <button id="installPwaBtn" class="btn-ghost-sm accent" type="button" style="font-size:11px;" title="تثبيت على Windows / Android / iPhone">تثبيت 📲</button>
+          <button id="installPwaBtn" class="btn-ghost-sm accent pwa-install-trigger" type="button" style="font-size:11px;" title="تثبيت على Windows / Android / iPhone">تثبيت</button>
         </div>
 
         <div class="user-pill">
@@ -5606,15 +6938,20 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
           <span id="sidebarUserRole" class="role-tag">USER</span>
         </div>
 
-        <button id="newProjectBtn" class="btn-primary" style="height:38px; font-size:13.5px;" type="button">+ مشروع جديد</button>
+        <button id="newProjectBtn" class="btn-primary" style="height:38px; font-size:13.5px;" type="button">+ محادثة / مهمة جديدة</button>
       </div>
 
       <div class="sidebar-section-label">
-        <span>مشاريعي المعزولة</span>
+        <span>جلسات المهام المعزولة</span>
         <span id="projectCountLabel">0</span>
       </div>
+      <div class="session-filter-tabs" id="sessionFilterTabs" role="tablist">
+        <button type="button" class="session-filter-btn active" data-sess-filter="active" id="filterActiveBtn">الحالية (0)</button>
+        <button type="button" class="session-filter-btn" data-sess-filter="done" id="filterDoneBtn">المنفّذة ✓ (0)</button>
+        <button type="button" class="session-filter-btn" data-sess-filter="all" id="filterAllBtn">الكل</button>
+      </div>
       <div class="search-projects-wrap">
-        <input id="projectSearchInput" class="search-projects-input" type="search" placeholder="🔍 بحث في مشاريعي..." />
+        <input id="projectSearchInput" class="search-projects-input" type="search" placeholder="🔍 بحث في الجلسات والمهام..." />
       </div>
       <div id="projectsList" class="projects-list"></div>
 
@@ -5632,6 +6969,7 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
       <div class="sidebar-footer">
         <span id="utcDayLabel" style="font-family:var(--font-mono);">----</span>
         <div class="footer-actions">
+          <a href="/presentation" target="_blank" rel="noopener" class="btn-ghost-sm" style="text-decoration:none;" title="فتح العرض التقديمي التفاعلي v6.0">العرض</a>
           <button id="sidebarBrainBtn" class="btn-ghost-sm" type="button" title="الذاكرة الذاتية وحزمة الأوفلاين">أوفلاين</button>
           <button id="openVaultBtn" class="btn-ghost-sm accent" type="button" title="مفاتيحي و BYOK">مفاتيحي</button>
           <button id="openAdminBtn" class="btn-ghost-sm" type="button" style="display:none;" title="لوحة المدير">المدير</button>
@@ -5666,20 +7004,20 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
           </button>
         </div>
         <div class="topbar-left">
+          <button id="topNewChatBtn" class="new-chat-top-btn" type="button" title="بدء محادثة وجلسة عمل جديدة معزولة">+ <span class="nc-label-full">محادثة </span>جديدة</button>
           <button id="openBrainBtn" class="net-badge" type="button" title="الذاكرة الذاتية وحزمة الأوفلاين">
             <span class="net-dot"></span>
             <span id="netStatusText">متصل · ذاكرة</span>
           </button>
-          <button id="mobileNewChatBtn" class="btn-ghost-sm accent mobile-only" type="button" title="محادثة جديدة">+</button>
-          <button id="projectSysPromptBtn" class="btn-ghost-sm desktop-only" type="button" style="display:none;">شخصية المشروع</button>
+          <button id="projectSysPromptBtn" class="btn-ghost-sm desktop-only" type="button" style="display:none;">شخصية الجلسة</button>
           <button id="exportProjectMdBtn" class="btn-ghost-sm desktop-only" type="button" style="display:none;">تصدير MD</button>
-          <button id="topVaultBtn" class="btn-ghost-sm desktop-only" type="button">مفاتيحي و BYOK</button>
+          <button id="topVaultBtn" class="btn-ghost-sm desktop-only" type="button">مفاتيحي</button>
           <button id="topApiBtn" class="btn-ghost-sm desktop-only" type="button">API</button>
           <button id="themeToggleBtn" class="btn-ghost-sm" type="button" title="تبديل الوضع الليلي / النهاري">☀️</button>
         </div>
       </header>
 
-      <!-- VIEW 1: UNIFIED CHAT, VISION, WEB SEARCH, AGENTS & LIVE CANVAS -->
+      <!-- VIEW 1: UNIFIED CHAT, VISION, WEB SEARCH, AGENTS & LIVE CLOUD HOST -->
       <div id="viewChat" class="workspace-view active">
         <div class="split-area" style="width:100%;">
           <section class="chat-pane" id="chatDropZone">
@@ -5687,6 +7025,8 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
               <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
               <div>أفلت الصورة أو الملف هنا للتحليل الفوري (Vision / Document)</div>
             </div>
+
+            <div id="sessionTabsBar" class="session-tabs-bar"></div>
 
             <div class="persona-bar" id="personaBar">
               <button type="button" class="persona-chip active" data-persona="general">المساعد الشامل</button>
@@ -5708,7 +7048,7 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
                   <div class="mode-chips" id="taskModeChips" style="margin-bottom:0;">
                     <button type="button" class="mode-chip active" data-mode="auto">تلقائي</button>
                     <button type="button" class="mode-chip" data-mode="image">صورة HD</button>
-                    <button type="button" class="mode-chip" data-mode="code">برمجة</button>
+                    <button type="button" class="mode-chip" data-mode="code">برمجة واستضافة</button>
                     <button type="button" class="mode-chip" data-mode="document">PDF</button>
                     <button type="button" class="mode-chip" data-mode="video">فيديو</button>
                   </div>
@@ -5773,7 +7113,7 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
                   <button id="attachDocBtn" class="btn-tool" type="button" title="إرفاق ملف كود أو نص أو CSV أو PDF">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
                   </button>
-                  <textarea id="promptInput" rows="1" placeholder="اكتب طلبك، أو أرفق صورة للتحليل، أو اطلب رسم خارطة/شعار..."></textarea>
+                  <textarea id="promptInput" rows="1" placeholder="اكتب طلبك، أو اطلب بناء تطبيق/موقع مستضاف حي، أو أرفق صورة..."></textarea>
                   <button id="micBtn" class="btn-tool" type="button" title="إملاء صوتي بالمايك">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
                   </button>
@@ -5783,18 +7123,19 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
                 </div>
 
                 <div class="composer-footer">
-                  <span>© 2026 Yasser Abbas Haroon · Gemma 4 Vision · Qwen 3.8 · GPT-OSS 120B · FLUX &amp; Leonardo HD</span>
+                  <span>© 2026 Yasser Abbas Haroon · استضافة تطبيقات سحابية حية · Gemma 4 · Qwen 3.8 · GPT-OSS 120B · FLUX HD</span>
                   <span id="bindingStatusFoot">D1 · AI · R2</span>
                 </div>
               </div>
             </div>
           </section>
 
-          <!-- LIVE ARTIFACT PREVIEW DRAWER -->
+          <!-- LIVE ARTIFACT & CLOUD HOSTED APP DRAWER -->
           <aside id="artifactDrawer" class="artifact-drawer">
             <div class="drawer-header">
-              <div id="drawerTitle" class="drawer-title">معاينة حية</div>
+              <div id="drawerTitle" class="drawer-title">معاينة التطبيق الحي</div>
               <div class="drawer-actions">
+                <button id="publishHostedBtn" class="btn-ghost-sm accent" type="button" title="فتح أو توليد رابط استضافة سحابي حي مباشر">رابط حي</button>
                 <button id="tabPreviewBtn" class="btn-ghost-sm" type="button">معاينة</button>
                 <button id="tabCodeBtn" class="btn-ghost-sm" type="button">الكود</button>
                 <button id="copyArtifactBtn" class="btn-ghost-sm" type="button">نسخ</button>
@@ -6078,6 +7419,7 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
         arenaDeep: false,
         projects: [],
         activeProjectId: null,
+        sessionFilter: 'active',
         projectSearchQuery: '',
         pendingImageDataUrl: null,
         pendingFile: null,
@@ -6086,6 +7428,7 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
         routingMode: 'auto',
         selectedModel: 'auto',
         taskMode: 'auto',
+        holoMode: 'neural',
         sending: false,
         currentArtifact: null,
         recognition: null,
@@ -6112,6 +7455,16 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
       const artifactCodePre = $('artifactCodePre');
       const drawerTitle = $('drawerTitle');
 
+      function readPref(k) {
+        try { return window.localStorage.getItem(k) || ''; } catch { return ''; }
+      }
+      function writePref(k, v) {
+        try {
+          if (v) window.localStorage.setItem(k, v);
+          else window.localStorage.removeItem(k);
+        } catch {}
+      }
+
       // ---------------- EMERALD PRECISION DARK / LIGHT THEME TOGGLE ----------------
       function readThemeCookie() {
         const m = document.cookie.match(/(?:^|; )fag_theme=(light|dark)/);
@@ -6136,7 +7489,9 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
       $('themeToggleBtn')?.addEventListener('click', toggleTheme);
       $('loginThemeBtn')?.addEventListener('click', toggleTheme);
 
-      // ---------------- PWA REGISTRATION & CROSS-PLATFORM INSTALL CENTER ----------------
+      // ---------------- PWA REGISTRATION & AUTO-HIDE INSTALL WHEN INSTALLED ----------------
+      const PWA_INSTALLED_KEY = 'fag_pwa_installed';
+
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.register('/sw.js').catch(() => {});
       }
@@ -6149,8 +7504,43 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
       }
 
       function isStandaloneInstalled() {
-        return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+        const qs = new URLSearchParams(window.location.search);
+        if (qs.get('source') === 'pwa') {
+          writePref(PWA_INSTALLED_KEY, '1');
+          return true;
+        }
+        const mediaInstalled =
+          window.matchMedia('(display-mode: standalone)').matches ||
+          window.matchMedia('(display-mode: fullscreen)').matches ||
+          window.matchMedia('(display-mode: window-controls-overlay)').matches ||
+          window.navigator.standalone === true ||
+          (document.referrer || '').startsWith('android-app://');
+        if (mediaInstalled) {
+          writePref(PWA_INSTALLED_KEY, '1');
+          return true;
+        }
+        return readPref(PWA_INSTALLED_KEY) === '1';
       }
+
+      function syncInstallButtonsVisibility() {
+        const installed = isStandaloneInstalled();
+        document.body.classList.toggle('pwa-installed', installed);
+        document.querySelectorAll('.pwa-install-trigger').forEach((el) => {
+          el.style.display = installed ? 'none' : '';
+        });
+        if (installed) {
+          $('installModal')?.classList.remove('open');
+        }
+      }
+      syncInstallButtonsVisibility();
+      try {
+        window.matchMedia('(display-mode: standalone)').addEventListener('change', syncInstallButtonsVisibility);
+      } catch {}
+      window.addEventListener('appinstalled', () => {
+        writePref(PWA_INSTALLED_KEY, '1');
+        state.deferredPwaPrompt = null;
+        syncInstallButtonsVisibility();
+      });
 
       function renderInstallPanel(os) {
         state.installOsTab = os;
@@ -6175,7 +7565,7 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
             '<div class="install-step-list">' +
               '<div class="install-step"><span class="install-step-num">1</span><div><strong>الطريقة الأسرع (مثبّت ويندوز المباشر):</strong> حمّل ملف <code>Install-FreeAI-Gateway-Windows.bat</code> وشغّله ليُنشئ تلقائياً أيقونة على سطح المكتب وفي قائمة ابدأ (Start Menu) ويفتح التطبيق بنافذة مستقلة تماماً.</div></div>' +
               '<div class="install-step"><span class="install-step-num">2</span><div><strong>التثبيت من Edge أو Chrome:</strong> اضغط أيقونة التثبيت <strong>(⊕)</strong> في شريط العنوان أعلى المتصفح، ثم اختر <strong>تثبيت (Install)</strong>.</div></div>' +
-              '<div class="install-step"><span class="install-step-num">3</span><div>يدعم <strong>Window Controls Overlay</strong> واختصارات البدء السريع (صورة FLUX / سيرة ذاتية PDF).</div></div>' +
+              '<div class="install-step"><span class="install-step-num">3</span><div>يختفي زر التثبيت تلقائياً بمجرد تشغيل التطبيق المثبّت.</div></div>' +
             '</div>';
         } else if (os === 'android') {
           body.innerHTML =
@@ -6185,7 +7575,7 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
             '<div class="install-step-list">' +
               '<div class="install-step"><span class="install-step-num">1</span><div>افتح رابط التطبيق باستخدام متصفح <strong>Google Chrome</strong> أو <strong>Samsung Internet</strong>.</div></div>' +
               '<div class="install-step"><span class="install-step-num">2</span><div>اضغط على قائمة المتصفح <strong>(⋮)</strong> أعلى الشاشة، ثم اختر <strong>«تثبيت التطبيق» (Install app)</strong> أو <strong>«إضافة إلى الشاشة الرئيسية»</strong>.</div></div>' +
-              '<div class="install-step"><span class="install-step-num">3</span><div>سيظهر التطبيق بأيقونته عالية الدقة (PNG 512px) ضمن درج التطبيقات ويعمل بملء الشاشة مع دعم المايكروفون والاختصارات السريعة.</div></div>' +
+              '<div class="install-step"><span class="install-step-num">3</span><div>سيظهر التطبيق بأيقونته عالية الدقة ضمن التطبيقات ويختفي زر التثبيت داخل الواجهة تلقائياً.</div></div>' +
             '</div>';
         } else {
           body.innerHTML =
@@ -6193,7 +7583,7 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
               '<div class="install-step"><span class="install-step-num">1</span><div>افتح رابط التطبيق في متصفح <strong>Safari</strong> على iPhone أو iPad.</div></div>' +
               '<div class="install-step"><span class="install-step-num">2</span><div>اضغط على زر <strong>المشاركة (⬆️ Share)</strong> في الشريط السفلي لمتصفح Safari.</div></div>' +
               '<div class="install-step"><span class="install-step-num">3</span><div>مرّر للأسفل واختر <strong>«إضافة إلى الشاشة الرئيسية» (Add to Home Screen)</strong> ثم اضغط <strong>«إضافة» (Add)</strong>.</div></div>' +
-              '<div class="install-step"><span class="install-step-num">✓</span><div>مجهّز بأيقونة <strong>Apple Touch Icon 180×180 PNG</strong> ووضع ملء الشاشة الأصلي (<code>black-translucent</code>).</div></div>' +
+              '<div class="install-step"><span class="install-step-num">✓</span><div>مجهّز بأيقونة <strong>Apple Touch Icon 180×180 PNG</strong> ووضع ملء الشاشة الأصلي.</div></div>' +
             '</div>';
         }
 
@@ -6202,14 +7592,23 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
           nativeBtn.addEventListener('click', async () => {
             if (!state.deferredPwaPrompt) return;
             state.deferredPwaPrompt.prompt();
-            await state.deferredPwaPrompt.userChoice;
+            const choice = await state.deferredPwaPrompt.userChoice;
             state.deferredPwaPrompt = null;
-            renderInstallPanel(state.installOsTab);
+            if (choice && choice.outcome === 'accepted') {
+              writePref(PWA_INSTALLED_KEY, '1');
+              syncInstallButtonsVisibility();
+            } else {
+              renderInstallPanel(state.installOsTab);
+            }
           });
         }
       }
 
       function openInstallModal() {
+        if (isStandaloneInstalled()) {
+          syncInstallButtonsVisibility();
+          return;
+        }
         renderInstallPanel(detectPlatformOs());
         $('installModal').classList.add('open');
       }
@@ -6217,9 +7616,13 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
       window.addEventListener('beforeinstallprompt', (e) => {
         e.preventDefault();
         state.deferredPwaPrompt = e;
+        if (readPref(PWA_INSTALLED_KEY) === '1' && !window.matchMedia('(display-mode: standalone)').matches) {
+          writePref(PWA_INSTALLED_KEY, '');
+          syncInstallButtonsVisibility();
+        }
       });
-      $('installPwaBtn').addEventListener('click', openInstallModal);
-      $('loginInstallBtn').addEventListener('click', openInstallModal);
+      $('installPwaBtn')?.addEventListener('click', openInstallModal);
+      $('loginInstallBtn')?.addEventListener('click', openInstallModal);
       $('closeInstallModalBtn').addEventListener('click', () => $('installModal').classList.remove('open'));
       $('installModal').addEventListener('click', (e) => { if (e.target.id === 'installModal') $('installModal').classList.remove('open'); });
       $('installTabs').addEventListener('click', (e) => {
@@ -6251,9 +7654,23 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
       }
       if (TURNSTILE_SITE_KEY) initTurnstileWidget();
 
-      // ---------------- API CLIENT (HttpOnly Cookies — Zero localStorage Secrets) ----------------
+      // ---------------- PERMANENT SESSION & API CLIENT ----------------
+      const SAVED_EMAIL_KEY = 'fag_saved_email';
+      const SAVED_TAB_KEY = 'fag_saved_auth_tab';
+      const SESSION_RECOVERY_KEY = 'fag_session_recovery_v6';
+      const CACHED_USER_KEY = 'fag_auth_profile_v6';
+
+      function getAuthHeaders(extra = {}) {
+        const headers = { ...extra };
+        const recTok = readPref(SESSION_RECOVERY_KEY);
+        if (recTok && recTok.startsWith('fag_s1.') && !headers['X-Session-Token']) {
+          headers['X-Session-Token'] = recTok;
+        }
+        return headers;
+      }
+
       async function apiFetch(path, options = {}) {
-        const headers = { ...(options.headers || {}) };
+        const headers = getAuthHeaders(options.headers || {});
         if (options.body && typeof options.body === 'string' && !headers['Content-Type']) {
           headers['Content-Type'] = 'application/json';
         }
@@ -6269,22 +7686,8 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
         return data;
       }
 
-      // ---------------- MULTI-TENANT AUTH UI & REMEMBERED EMAIL ----------------
       if (!ALLOW_PUBLIC_SIGNUP) {
         $('registerTabBtn').style.display = 'none';
-      }
-
-      const SAVED_EMAIL_KEY = 'fag_saved_email';
-      const SAVED_TAB_KEY = 'fag_saved_auth_tab';
-
-      function readPref(k) {
-        try { return window.localStorage.getItem(k) || ''; } catch { return ''; }
-      }
-      function writePref(k, v) {
-        try {
-          if (v) window.localStorage.setItem(k, v);
-          else window.localStorage.removeItem(k);
-        } catch {}
       }
 
       function hydrateSavedLoginPrefs() {
@@ -6327,6 +7730,23 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
 
       function cleanInputSecret(val) {
         return String(val || '').replace(/[\\u200B-\\u200F\\u202A-\\u202E\\u2066-\\u2069\\uFEFF\\r\\n]/g, '').trim();
+      }
+
+      function persistVerifiedSession(authData, rememberMe = true) {
+        if (rememberMe && authData?.user) {
+          writePref(CACHED_USER_KEY, JSON.stringify(authData.user));
+          if (authData.sessionRecoveryToken && authData.sessionRecoveryToken.startsWith('fag_s1.')) {
+            writePref(SESSION_RECOVERY_KEY, authData.sessionRecoveryToken);
+          }
+        } else if (!rememberMe) {
+          writePref(CACHED_USER_KEY, '');
+          writePref(SESSION_RECOVERY_KEY, '');
+        }
+      }
+
+      function clearPersistedSession() {
+        writePref(CACHED_USER_KEY, '');
+        writePref(SESSION_RECOVERY_KEY, '');
       }
 
       authForm.addEventListener('submit', async (e) => {
@@ -6400,6 +7820,7 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
           } else {
             writePref(SAVED_EMAIL_KEY, '');
           }
+          persistVerifiedSession(authData, rememberMe);
           await bootStudio(authData);
           loginOverlay.classList.add('hidden');
         } catch (err) {
@@ -6412,6 +7833,7 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
 
       $('logoutBtn').addEventListener('click', async () => {
         await apiFetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+        clearPersistedSession();
         state.user = null;
         state.projects = [];
         state.messages = [];
@@ -6422,14 +7844,14 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
       });
 
       function localCacheKey() {
-        return 'fag_local_cache_v3:' + (state.user?.id || 'anon');
+        return 'fag_local_cache_v6:' + (state.user?.id || 'anon');
       }
       function saveLocalHistoryBackup() {
-        if (!state.user || state.status?.bindings?.db) return;
+        if (!state.user) return;
         try {
           const raw = window.localStorage.getItem(localCacheKey());
           const store = raw ? JSON.parse(raw) : { projects: [], messagesByProject: {} };
-          if (state.projects.length) store.projects = state.projects.slice(0, 30);
+          if (state.projects.length) store.projects = state.projects.slice(0, 50);
           if (state.activeProjectId && state.messages.length) {
             store.messagesByProject[state.activeProjectId] = state.messages.slice(-60).map((m) => ({
               ...m,
@@ -6444,16 +7866,30 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
       function readLocalHistoryBackup() {
         if (!state.user) return { projects: [], messagesByProject: {} };
         try {
-          const raw = window.localStorage.getItem(localCacheKey());
+          const raw =
+            window.localStorage.getItem(localCacheKey()) ||
+            window.localStorage.getItem('fag_local_cache_v3:' + (state.user?.id || 'anon'));
           return raw ? JSON.parse(raw) : { projects: [], messagesByProject: {} };
         } catch {
           return { projects: [], messagesByProject: {} };
         }
       }
 
+      function applyUserToHeaderUI(user) {
+        if (!user) return;
+        state.user = user;
+        const userEmailText = user.email && !user.email.endsWith('.local') ? ' · ' + user.email : '';
+        $('sidebarUserName').textContent = (user.displayName || user.email) + userEmailText;
+        $('sidebarUserName').title = user.email || user.displayName || '';
+        $('sidebarUserRole').textContent = user.role === 'admin' ? 'ADMIN' : state.hasByok ? 'BYOK ∞' : 'USER';
+        const isAdmin = user.role === 'admin';
+        $('openAdminBtn').style.display = isAdmin ? 'inline-flex' : 'none';
+        $('resetCooldownsBtn').style.display = isAdmin ? 'inline-flex' : 'none';
+      }
+
       async function init() {
+        syncInstallButtonsVisibility();
         hydrateSavedLoginPrefs();
-        // Apply PWA shortcut mode (?mode=image|document|code|video|auto) or ?view=imageStudio|arena
         const qs = new URLSearchParams(window.location.search);
         const qsMode = qs.get('mode');
         if (qsMode && ['auto', 'code', 'document', 'image', 'video'].includes(qsMode)) {
@@ -6463,30 +7899,54 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
         if (qsView && ['chat', 'imageStudio', 'arena'].includes(qsView)) {
           switchWorkspace(qsView);
         }
+
+        // Instant zero-password-flash boot from verified cached profile while /api/auth/me refreshes in background
+        let cachedUser = null;
+        try {
+          const rawUser = readPref(CACHED_USER_KEY);
+          if (rawUser) cachedUser = JSON.parse(rawUser);
+        } catch {}
+
+        if (cachedUser && cachedUser.id) {
+          applyUserToHeaderUI(cachedUser);
+          const local = readLocalHistoryBackup();
+          if (Array.isArray(local.projects) && local.projects.length) {
+            state.projects = local.projects;
+          }
+          renderProjectsList();
+          renderSessionTabsBar();
+          renderMessages();
+          loginOverlay.classList.add('hidden');
+        }
+
         try {
           const me = await apiFetch('/api/auth/me');
+          if (me?.sessionRecoveryToken) {
+            persistVerifiedSession(me, true);
+          } else if (me?.user && cachedUser) {
+            writePref(CACHED_USER_KEY, JSON.stringify(me.user));
+          }
           await bootStudio(me);
           loginOverlay.classList.add('hidden');
-        } catch {
-          loginOverlay.classList.remove('hidden');
+        } catch (err) {
+          if (err && (err.status === 401 || err.status === 403)) {
+            clearPersistedSession();
+            state.user = null;
+            loginOverlay.classList.remove('hidden');
+          } else if (!cachedUser) {
+            loginOverlay.classList.remove('hidden');
+          }
         }
       }
 
       async function bootStudio(initialData = null) {
         const me = initialData && initialData.user ? initialData : await apiFetch('/api/auth/me');
-        state.user = me.user;
         state.todayUsage = me.todayUsage || state.todayUsage;
         state.hasByok = Boolean(me.hasByok);
-
-        const userEmailText = state.user.email && !state.user.email.endsWith('.local') ? ' · ' + state.user.email : '';
-        $('sidebarUserName').textContent = (state.user.displayName || state.user.email) + userEmailText;
-        $('sidebarUserName').title = state.user.email || state.user.displayName || '';
-        $('sidebarUserRole').textContent = state.user.role === 'admin' ? 'ADMIN' : state.hasByok ? 'BYOK ∞' : 'USER';
-        const isAdmin = state.user.role === 'admin';
-        $('openAdminBtn').style.display = isAdmin ? 'inline-flex' : 'none';
-        $('resetCooldownsBtn').style.display = isAdmin ? 'inline-flex' : 'none';
+        applyUserToHeaderUI(me.user);
 
         await Promise.all([loadStatus(), loadProjects()]);
+        renderSessionTabsBar();
         renderMessages();
       }
 
@@ -6504,20 +7964,36 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
       async function loadProjects() {
         try {
           const data = await apiFetch('/api/projects');
-          const serverProjects = data.projects || [];
+          const serverProjects = (data.projects || []).map((p) => ({
+            ...p,
+            session_status: p.session_status === 'done' ? 'done' : 'active',
+          }));
+          const local = readLocalHistoryBackup();
+          const map = new Map();
           if (!state.status?.bindings?.db) {
-            const local = readLocalHistoryBackup();
-            const map = new Map();
-            for (const p of local.projects || []) map.set(p.id, p);
-            for (const p of serverProjects) map.set(p.id, p);
-            state.projects = Array.from(map.values()).sort((a, b) => (b.updated_at || 0) - (a.updated_at || 0));
-          } else {
-            state.projects = serverProjects;
+            for (const p of local.projects || []) {
+              map.set(p.id, { ...p, session_status: p.session_status === 'done' ? 'done' : 'active' });
+            }
           }
+          for (const p of serverProjects) {
+            const localCopy = (local.projects || []).find((lp) => lp.id === p.id);
+            map.set(p.id, {
+              ...p,
+              session_status: p.session_status || localCopy?.session_status || 'active',
+            });
+          }
+          state.projects = Array.from(map.values()).sort((a, b) => (b.updated_at || 0) - (a.updated_at || 0));
           renderProjectsList();
+          renderSessionTabsBar();
           updateProjectToolbar();
           saveLocalHistoryBackup();
         } catch (err) {
+          const local = readLocalHistoryBackup();
+          if (local.projects?.length) {
+            state.projects = local.projects;
+            renderProjectsList();
+            renderSessionTabsBar();
+          }
           console.error('Projects error:', err);
         }
       }
@@ -6531,58 +8007,210 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
       async function selectProject(projectId) {
         state.activeProjectId = projectId;
         closeMobileSidebar();
+        closeArtifactDrawer();
         renderProjectsList();
+        renderSessionTabsBar();
         updateProjectToolbar();
+        const local = readLocalHistoryBackup();
         try {
           const data = await apiFetch('/api/projects/' + encodeURIComponent(projectId) + '/messages');
           state.messages = data.messages || [];
           renderMessages();
           saveLocalHistoryBackup();
         } catch (err) {
-          const local = readLocalHistoryBackup();
-          if (local.messagesByProject && local.messagesByProject[projectId]) {
-            state.messages = local.messagesByProject[projectId];
-            renderMessages();
-          } else {
-            console.error('Messages error:', err);
+          const localProj = state.projects.find((p) => p.id === projectId);
+          const localMsgs = local.messagesByProject?.[projectId] || [];
+          state.messages = localMsgs;
+          renderMessages();
+          if (err?.status === 404 && localProj) {
+            apiFetch('/api/projects/restore', {
+              method: 'POST',
+              body: JSON.stringify({
+                id: projectId,
+                title: localProj.title,
+                systemPrompt: localProj.system_prompt || '',
+                sessionStatus: localProj.session_status || 'active',
+                messages: localMsgs,
+              }),
+            }).catch(() => {});
           }
         }
       }
 
-      // ---------------- PROJECTS SIDEBAR ----------------
+      // ---------------- MULTI-SESSION TASK ISOLATION (ACTIVE vs DONE) ----------------
+      function startNewIsolatedChat() {
+        switchWorkspace('chat');
+        state.activeProjectId = null;
+        state.messages = [];
+        closeArtifactDrawer();
+        closeMobileSidebar();
+        if (state.sessionFilter === 'done') {
+          state.sessionFilter = 'active';
+          syncSessionFilterButtons();
+        }
+        renderProjectsList();
+        renderSessionTabsBar();
+        updateProjectToolbar();
+        renderMessages();
+        promptInput.focus();
+      }
+
+      function syncSessionFilterButtons() {
+        const activeCount = state.projects.filter((p) => p.session_status !== 'done').length;
+        const doneCount = state.projects.filter((p) => p.session_status === 'done').length;
+        if ($('filterActiveBtn')) $('filterActiveBtn').textContent = 'الحالية (' + activeCount + ')';
+        if ($('filterDoneBtn')) $('filterDoneBtn').textContent = 'المنفّذة ✓ (' + doneCount + ')';
+        if ($('filterAllBtn')) $('filterAllBtn').textContent = 'الكل (' + state.projects.length + ')';
+        document.querySelectorAll('#sessionFilterTabs .session-filter-btn').forEach((b) => {
+          b.classList.toggle('active', b.getAttribute('data-sess-filter') === state.sessionFilter);
+        });
+      }
+
+      $('sessionFilterTabs')?.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-sess-filter]');
+        if (!btn) return;
+        state.sessionFilter = btn.getAttribute('data-sess-filter') || 'active';
+        syncSessionFilterButtons();
+        renderProjectsList();
+      });
+
+      async function toggleSessionDoneStatus(projectId) {
+        const proj = state.projects.find((p) => p.id === projectId);
+        if (!proj) return;
+        const nextStatus = proj.session_status === 'done' ? 'active' : 'done';
+        proj.session_status = nextStatus;
+        proj.updated_at = Date.now();
+        saveLocalHistoryBackup();
+        renderProjectsList();
+        renderSessionTabsBar();
+        try {
+          await apiFetch('/api/projects/' + encodeURIComponent(projectId), {
+            method: 'PATCH',
+            body: JSON.stringify({ sessionStatus: nextStatus }),
+          });
+        } catch (err) {
+          if (err?.status === 404) {
+            const local = readLocalHistoryBackup();
+            await apiFetch('/api/projects/restore', {
+              method: 'POST',
+              body: JSON.stringify({
+                id: projectId,
+                title: proj.title,
+                systemPrompt: proj.system_prompt || '',
+                sessionStatus: nextStatus,
+                messages: local.messagesByProject?.[projectId] || [],
+              }),
+            }).catch(() => {});
+          }
+        }
+      }
+
+      function renderSessionTabsBar() {
+        const bar = $('sessionTabsBar');
+        if (!bar) return;
+        const activeSessions = state.projects.filter((p) => p.session_status !== 'done').slice(0, 8);
+        const currentProj = state.activeProjectId ? state.projects.find((p) => p.id === state.activeProjectId) : null;
+        if (currentProj && !activeSessions.some((p) => p.id === currentProj.id)) {
+          activeSessions.unshift(currentProj);
+        }
+
+        let html =
+          '<button type="button" class="session-tab-chip' + (!state.activeProjectId ? ' active' : '') + '" data-new-session="1" title="بدء جلسة جديدة مستقلة">' +
+            '<span>+ جلسة جديدة</span>' +
+          '</button>';
+
+        if (currentProj) {
+          const isDone = currentProj.session_status === 'done';
+          html +=
+            '<button type="button" class="session-isolate-btn" data-toggle-done="' + escapeAttr(currentProj.id) + '" title="عزل المهمة في قسم المنفّذة أو إعادتها للمهام الحالية">' +
+              (isDone ? '↺ إعادة للمهام الحالية' : '✓ إنهاء وعزل كمهمة منفّذة') +
+            '</button>';
+        }
+
+        for (const p of activeSessions) {
+          const isCur = p.id === state.activeProjectId;
+          const isDone = p.session_status === 'done';
+          html +=
+            '<button type="button" class="session-tab-chip' + (isCur ? ' active' : '') + (isDone ? ' is-done' : '') + '" data-select-session="' + escapeAttr(p.id) + '" title="' + escapeAttr(p.title) + '">' +
+              '<span class="session-dot' + (isDone ? ' done' : '') + '"></span>' +
+              '<span class="t-label">' + escapeHtml(p.title) + '</span>' +
+            '</button>';
+        }
+        bar.innerHTML = html;
+      }
+
+      $('sessionTabsBar')?.addEventListener('click', async (e) => {
+        if (e.target.closest('[data-new-session]')) {
+          startNewIsolatedChat();
+          return;
+        }
+        const doneId = e.target.closest('[data-toggle-done]')?.getAttribute('data-toggle-done');
+        if (doneId) {
+          await toggleSessionDoneStatus(doneId);
+          return;
+        }
+        const selId = e.target.closest('[data-select-session]')?.getAttribute('data-select-session');
+        if (selId) {
+          await selectProject(selId);
+        }
+      });
+
       $('projectSearchInput').addEventListener('input', (e) => {
         state.projectSearchQuery = e.target.value.trim().toLowerCase();
         renderProjectsList();
       });
 
       function renderProjectsList() {
+        syncSessionFilterButtons();
         const q = state.projectSearchQuery;
-        const filtered = q ? state.projects.filter((p) => String(p.title || '').toLowerCase().includes(q)) : state.projects;
+        let filtered = state.projects;
+        if (state.sessionFilter === 'active') {
+          filtered = filtered.filter((p) => p.session_status !== 'done');
+        } else if (state.sessionFilter === 'done') {
+          filtered = filtered.filter((p) => p.session_status === 'done');
+        }
+        if (q) {
+          filtered = filtered.filter((p) => String(p.title || '').toLowerCase().includes(q));
+        }
         $('projectCountLabel').textContent = String(filtered.length);
         if (filtered.length === 0) {
-          projectsList.innerHTML = '<div style="padding:12px 10px; font-size:12.5px; color:var(--text-muted); text-align:center;">' + (q ? 'لا نتائج.' : 'ابدأ مشروعك الأول الآن.') + '</div>';
+          const emptyMsg = q
+            ? 'لا نتائج مطابقة.'
+            : state.sessionFilter === 'done'
+            ? 'لا توجد مهام منفّذة بعد. اضغط (✓) على أي جلسة لعزلها هنا.'
+            : 'لا توجد جلسات حالية. اضغط «+ محادثة جديدة» للبدء.';
+          projectsList.innerHTML = '<div style="padding:12px 10px; font-size:12px; color:var(--text-muted); text-align:center; line-height:1.6;">' + emptyMsg + '</div>';
           return;
         }
         projectsList.innerHTML = filtered.map((p) => {
           const active = p.id === state.activeProjectId ? ' active' : '';
+          const isDone = p.session_status === 'done';
           return '<div class="project-item' + active + '" data-pid="' + escapeAttr(p.id) + '">' +
-            '<span class="project-title" title="' + escapeAttr(p.title) + '">' + escapeHtml(p.title) + '</span>' +
+            '<span class="project-title" title="' + escapeAttr(p.title) + '">' + (isDone ? '✓ ' : '') + escapeHtml(p.title) + '</span>' +
             '<div class="project-actions">' +
-              '<button type="button" class="icon-mini-btn" data-rename="' + escapeAttr(p.id) + '" title="تعديل">✎</button>' +
-              '<button type="button" class="icon-mini-btn danger" data-delete="' + escapeAttr(p.id) + '" title="حذف">🗑</button>' +
+              '<button type="button" class="icon-mini-btn" data-mark-status="' + escapeAttr(p.id) + '" title="' + (isDone ? 'إعادة للمهام الحالية' : 'نقل للمهام المنفّذة') + '">' + (isDone ? '↺' : '✓') + '</button>' +
+              '<button type="button" class="icon-mini-btn" data-rename="' + escapeAttr(p.id) + '" title="تعديل الاسم">✎</button>' +
+              '<button type="button" class="icon-mini-btn danger" data-delete="' + escapeAttr(p.id) + '" title="حذف الجلسة">🗑</button>' +
             '</div>' +
           '</div>';
         }).join('');
       }
 
       projectsList.addEventListener('click', async (e) => {
+        const statusId = e.target.closest('[data-mark-status]')?.getAttribute('data-mark-status');
+        if (statusId) {
+          e.stopPropagation();
+          await toggleSessionDoneStatus(statusId);
+          return;
+        }
         const renameId = e.target.closest('[data-rename]')?.getAttribute('data-rename');
         if (renameId) {
           e.stopPropagation();
           const proj = state.projects.find((p) => p.id === renameId);
-          const nextTitle = prompt('الاسم الجديد للمشروع:', proj?.title || '');
+          const nextTitle = prompt('الاسم الجديد للجلسة:', proj?.title || '');
           if (nextTitle && nextTitle.trim()) {
-            await apiFetch('/api/projects/' + encodeURIComponent(renameId), { method: 'PATCH', body: JSON.stringify({ title: nextTitle.trim() }) });
+            if (proj) { proj.title = nextTitle.trim(); saveLocalHistoryBackup(); }
+            await apiFetch('/api/projects/' + encodeURIComponent(renameId), { method: 'PATCH', body: JSON.stringify({ title: nextTitle.trim() }) }).catch(() => {});
             await loadProjects();
           }
           return;
@@ -6590,8 +8218,18 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
         const deleteId = e.target.closest('[data-delete]')?.getAttribute('data-delete');
         if (deleteId) {
           e.stopPropagation();
-          if (!confirm('حذف المشروع وجميع رسائله؟')) return;
-          await apiFetch('/api/projects/' + encodeURIComponent(deleteId), { method: 'DELETE' });
+          if (!confirm('حذف الجلسة وجميع رسائلها؟')) return;
+          state.projects = state.projects.filter((p) => p.id !== deleteId);
+          try {
+            const raw = window.localStorage.getItem(localCacheKey());
+            if (raw) {
+              const store = JSON.parse(raw);
+              store.projects = (store.projects || []).filter((p) => p.id !== deleteId);
+              if (store.messagesByProject) delete store.messagesByProject[deleteId];
+              window.localStorage.setItem(localCacheKey(), JSON.stringify(store));
+            }
+          } catch {}
+          await apiFetch('/api/projects/' + encodeURIComponent(deleteId), { method: 'DELETE' }).catch(() => {});
           if (state.activeProjectId === deleteId) {
             state.activeProjectId = null;
             state.messages = [];
@@ -6606,16 +8244,8 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
         if (item) await selectProject(item.getAttribute('data-pid'));
       });
 
-      $('newProjectBtn').addEventListener('click', () => {
-        state.activeProjectId = null;
-        state.messages = [];
-        closeArtifactDrawer();
-        closeMobileSidebar();
-        renderProjectsList();
-        updateProjectToolbar();
-        renderMessages();
-        promptInput.focus();
-      });
+      $('newProjectBtn').addEventListener('click', startNewIsolatedChat);
+      $('topNewChatBtn')?.addEventListener('click', startNewIsolatedChat);
 
       $('projectSysPromptBtn').addEventListener('click', () => {
         const proj = state.projects.find((p) => p.id === state.activeProjectId);
@@ -6635,13 +8265,16 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
 
       $('exportProjectMdBtn').addEventListener('click', async () => {
         if (!state.activeProjectId) return;
-        const res = await fetch('/api/projects/' + encodeURIComponent(state.activeProjectId) + '/export?format=md', { credentials: 'same-origin' });
+        const res = await fetch('/api/projects/' + encodeURIComponent(state.activeProjectId) + '/export?format=md', {
+          headers: getAuthHeaders(),
+          credentials: 'same-origin',
+        });
         if (!res.ok) return;
         const blob = new Blob([await res.text()], { type: 'text/markdown;charset=utf-8' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = 'project-' + state.activeProjectId.slice(0, 8) + '.md';
+        a.download = 'session-' + state.activeProjectId.slice(0, 8) + '.md';
         a.click();
         setTimeout(() => URL.revokeObjectURL(url), 3000);
       });
@@ -7319,9 +8952,11 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
 
       $('topApiBtn').addEventListener('click', openApiModal);
       $('closeApiModalBtn').addEventListener('click', () => $('apiModal').classList.remove('open'));
-      $('mobileNewChatBtn')?.addEventListener('click', () => {
-        switchWorkspace('chat');
-        $('newProjectBtn').click();
+      document.addEventListener('keydown', (e) => {
+        if (e.altKey && (e.key === 'n' || e.key === 'N')) {
+          e.preventDefault();
+          startNewIsolatedChat();
+        }
       });
 
       // ---------------- v4.0 SELF-LEARNING MEMORY & OFFLINE KNOWLEDGE ENGINE ----------------
@@ -7642,8 +9277,16 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
         promptInput.focus();
       });
 
-      // ---------------- v5.0 INTERACTIVE 3D SCI-FI HOLOGRAPHIC NEURAL CORE ----------------
+      // ---------------- v6.0 AUTONOMOUS 3D HOLOGRAPHIC COMMAND SIMULATION ----------------
       let holoAnimId = null;
+      let holoPulses = [];
+
+      function trigger3dEnergyBurst(count = 7) {
+        for (let i = 0; i < count; i++) {
+          holoPulses.push({ idx: Math.floor(Math.random() * 240), p: 0, speed: 0.03 + Math.random() * 0.03 });
+        }
+      }
+
       function mountNeural3DCore() {
         if (holoAnimId) { cancelAnimationFrame(holoAnimId); holoAnimId = null; }
         const canvas = $('neural3dCanvas');
@@ -7652,12 +9295,12 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
         const ctx = canvas.getContext('2d');
         if (!ctx) return;
 
-        let rotY = 0.4, rotX = 0.25, velY = 0.007, velX = 0.002;
+        let rotY = 0.42, rotX = 0.24, velY = 0.007, velX = 0.0018;
         let dragging = false, lastX = 0, lastY = 0;
 
-        // Generate 48 Fibonacci-sphere 3D vertices
+        // 64 Fibonacci-sphere 3D neural vertices + starfield
         const pts = [];
-        const N = 48;
+        const N = 64;
         const golden = Math.PI * (3 - Math.sqrt(5));
         for (let i = 0; i < N; i++) {
           const y = 1 - (i / (N - 1)) * 2;
@@ -7666,35 +9309,57 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
           pts.push({ x: Math.cos(theta) * r, y, z: Math.sin(theta) * r });
         }
 
-        // Precompute nearby geodesic edges
         const edges = [];
         for (let i = 0; i < N; i++) {
           for (let j = i + 1; j < N; j++) {
             const dx = pts[i].x - pts[j].x, dy = pts[i].y - pts[j].y, dz = pts[i].z - pts[j].z;
-            if (dx * dx + dy * dy + dz * dz < 0.44) edges.push([i, j]);
+            if (dx * dx + dy * dy + dz * dz < 0.34) edges.push([i, j]);
           }
         }
 
-        const onDown = (cx, cy) => { dragging = true; lastX = cx; lastY = cy; };
+        const stars = Array.from({ length: 34 }, (_, i) => ({
+          x: Math.sin(i * 12.7) * 2.1,
+          y: Math.cos(i * 7.3) * 1.3,
+          z: (i % 5) * 0.35,
+          s: 0.8 + (i % 3) * 0.55,
+        }));
+
+        const onDown = (cx, cy, target) => {
+          if (target && target.closest && target.closest('[data-holo-mode]')) return;
+          dragging = true;
+          lastX = cx;
+          lastY = cy;
+          trigger3dEnergyBurst(8);
+        };
         const onMove = (cx, cy) => {
           if (!dragging) return;
           const dx = cx - lastX, dy = cy - lastY;
           lastX = cx; lastY = cy;
           rotY += dx * 0.011;
-          rotX += dy * 0.011;
-          velY = dx * 0.0018;
-          velX = dy * 0.0018;
+          rotX = Math.max(-1.25, Math.min(1.25, rotX + dy * 0.011));
+          velY = dx * 0.0022;
+          velX = dy * 0.0022;
         };
         const onUp = () => { dragging = false; };
-        stage.onmousedown = (e) => onDown(e.clientX, e.clientY);
+
+        stage.onmousedown = (e) => onDown(e.clientX, e.clientY, e.target);
         window.addEventListener('mousemove', (e) => { if (dragging) onMove(e.clientX, e.clientY); });
         window.addEventListener('mouseup', onUp);
-        stage.ontouchstart = (e) => { if (e.touches[0]) onDown(e.touches[0].clientX, e.touches[0].clientY); };
+        stage.ontouchstart = (e) => { if (e.touches[0]) onDown(e.touches[0].clientX, e.touches[0].clientY, e.target); };
         stage.ontouchmove = (e) => { if (dragging && e.touches[0]) onMove(e.touches[0].clientX, e.touches[0].clientY); };
         stage.ontouchend = onUp;
 
         let t = 0;
         const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+        function project3D(x, y, z, cosY, sinY, cosX, sinX, cx, cy, radius, fov) {
+          const x1 = x * cosY - z * sinY;
+          const z1 = x * sinY + z * cosY;
+          const y2 = y * cosX - z1 * sinX;
+          const z2 = y * sinX + z1 * cosX;
+          const sc = fov / (fov + z2);
+          return { px: cx + x1 * radius * sc, py: cy + y2 * radius * sc, z: z2, sc };
+        }
 
         function drawFrame() {
           if (!document.body.contains(canvas)) { holoAnimId = null; return; }
@@ -7708,75 +9373,127 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
           ctx.clearRect(0, 0, cw, ch);
 
-          t += 0.018;
+          const speedBoost = state.sending ? 2.2 : 1;
+          t += 0.018 * speedBoost;
           if (!dragging) {
-            rotY += velY;
+            rotY += velY * speedBoost;
             rotX += velX;
-            velY += (0.0065 - velY) * 0.03;
-            velX += (0.0018 - velX) * 0.03;
+            velY += (0.0068 - velY) * 0.03;
+            velX += (0.0014 - velX) * 0.03;
+          }
+          if (Math.random() < (state.sending ? 0.35 : 0.14) && edges.length) {
+            holoPulses.push({ idx: Math.floor(Math.random() * edges.length), p: 0, speed: 0.036 * speedBoost });
           }
 
           const cx = cw / 2, cy = ch / 2;
-          const radius = Math.min(cw, ch) * 0.34;
-          const fov = 3.2;
+          const radius = Math.min(cw, ch) * 0.33;
+          const fov = 3.25;
           const isLight = document.documentElement.getAttribute('data-theme') === 'light';
           const isOffline = navigator.onLine === false;
           const primaryRgb = isOffline ? '245, 158, 11' : isLight ? '5, 150, 105' : '16, 185, 129';
           const secondaryRgb = isOffline ? '251, 191, 36' : '6, 182, 212';
 
+          // Perspective holographic floor grid
+          ctx.strokeStyle = 'rgba(' + primaryRgb + ', 0.09)';
+          ctx.lineWidth = 0.75;
+          const floorY = ch * 0.82;
+          for (let g = -4; g <= 4; g++) {
+            ctx.beginPath();
+            ctx.moveTo(cx + g * 24, floorY - 18);
+            ctx.lineTo(cx + g * 64, ch);
+            ctx.stroke();
+          }
+
+          // Parallax starfield
+          for (let si = 0; si < stars.length; si++) {
+            const st = stars[si];
+            const sx = cx + ((st.x + Math.sin(t * 0.25 + si) * 0.08) * cw * 0.24);
+            const sy = cy + ((st.y + Math.cos(t * 0.2 + si) * 0.06) * ch * 0.34);
+            ctx.fillStyle = 'rgba(' + secondaryRgb + ', 0.28)';
+            ctx.beginPath();
+            ctx.arc(sx, sy, st.s, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
           // Core radial plasma aura
-          const aura = ctx.createRadialGradient(cx, cy, 4, cx, cy, radius * 1.45);
-          aura.addColorStop(0, 'rgba(' + primaryRgb + ', 0.28)');
-          aura.addColorStop(0.55, 'rgba(' + secondaryRgb + ', 0.08)');
+          const aura = ctx.createRadialGradient(cx, cy, 3, cx, cy, radius * 1.55);
+          aura.addColorStop(0, 'rgba(' + primaryRgb + ', 0.30)');
+          aura.addColorStop(0.52, 'rgba(' + secondaryRgb + ', 0.09)');
           aura.addColorStop(1, 'rgba(' + primaryRgb + ', 0)');
           ctx.fillStyle = aura;
           ctx.beginPath();
-          ctx.arc(cx, cy, radius * 1.45, 0, Math.PI * 2);
+          ctx.arc(cx, cy, radius * 1.55, 0, Math.PI * 2);
           ctx.fill();
 
           const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
           const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
 
-          // Draw 2 tilted 3D gyroscopic orbital rings
-          for (let ring = 0; ring < 2; ring++) {
+          // 3 gyroscopic orbital rings + 7 orbiting AI model satellites
+          for (let ring = 0; ring < 3; ring++) {
             ctx.beginPath();
-            const rMul = ring === 0 ? 1.24 : 1.42;
-            const tilt = ring === 0 ? 0.65 : -0.78;
-            const spin = ring === 0 ? t * 0.6 : -t * 0.45;
+            const rMul = ring === 0 ? 1.22 : ring === 1 ? 1.42 : 1.58;
+            const tilt = ring === 0 ? 0.65 : ring === 1 ? -0.76 : 0.14;
+            const spin = ring === 0 ? t * 0.62 : ring === 1 ? -t * 0.46 : t * 0.32;
             for (let s = 0; s <= 64; s++) {
               const a = (s / 64) * Math.PI * 2 + spin;
-              let rx = Math.cos(a) * rMul;
-              let ry = Math.sin(a) * rMul * Math.sin(tilt);
-              let rz = Math.sin(a) * rMul * Math.cos(tilt);
-              const x1 = rx * cosY - rz * sinY;
-              const z1 = rx * sinY + rz * cosY;
-              const y2 = ry * cosX - z1 * sinX;
-              const z2 = ry * sinX + z1 * cosX;
-              const sc = fov / (fov + z2);
-              const px = cx + x1 * radius * sc;
-              const py = cy + y2 * radius * sc;
-              if (s === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+              const rx = Math.cos(a) * rMul;
+              const ry = Math.sin(a) * rMul * Math.sin(tilt);
+              const rz = Math.sin(a) * rMul * Math.cos(tilt);
+              const pr = project3D(rx, ry, rz, cosY, sinY, cosX, sinX, cx, cy, radius, fov);
+              if (s === 0) ctx.moveTo(pr.px, pr.py); else ctx.lineTo(pr.px, pr.py);
             }
-            ctx.strokeStyle = 'rgba(' + (ring === 0 ? secondaryRgb : primaryRgb) + ', 0.34)';
-            ctx.lineWidth = 1.1;
+            ctx.strokeStyle = 'rgba(' + (ring === 1 ? secondaryRgb : primaryRgb) + ', ' + (ring === 2 ? '0.22' : '0.35') + ')';
+            ctx.lineWidth = 1.05;
             ctx.stroke();
+
+            // Orbiting satellite node on each ring
+            const satA = spin * 1.7 + ring * 2.1;
+            const satP = project3D(
+              Math.cos(satA) * rMul,
+              Math.sin(satA) * rMul * Math.sin(tilt),
+              Math.sin(satA) * rMul * Math.cos(tilt),
+              cosY, sinY, cosX, sinX, cx, cy, radius, fov
+            );
+            ctx.fillStyle = 'rgba(' + secondaryRgb + ', 0.95)';
+            ctx.beginPath();
+            ctx.arc(satP.px, satP.py, 3.3 * satP.sc, 0, Math.PI * 2);
+            ctx.fill();
           }
 
-          // Project 3D Fibonacci vertices
-          const proj = pts.map((p) => {
-            const x1 = p.x * cosY - p.z * sinY;
-            const z1 = p.x * sinY + p.z * cosY;
-            const y2 = p.y * cosX - z1 * sinX;
-            const z2 = p.y * sinX + z1 * cosX;
-            const sc = fov / (fov + z2);
-            return { px: cx + x1 * radius * sc, py: cy + y2 * radius * sc, z: z2, sc };
+          // Compute vertices for selected 3D simulation mode
+          const mode = state.holoMode || 'neural';
+          const activePts = pts.map((p, i) => {
+            if (mode === 'matrix') {
+              const u = (i / N) * Math.PI * 4 + t * 0.9;
+              const tube = 0.34;
+              const R = 0.88;
+              const v = (i % 8) * (Math.PI / 4) + t;
+              return {
+                x: (R + tube * Math.cos(v)) * Math.cos(u * 0.5),
+                y: tube * Math.sin(v) * 1.3,
+                z: (R + tube * Math.cos(v)) * Math.sin(u * 0.5),
+              };
+            }
+            if (mode === 'orbit') {
+              const band = (i % 4) * 0.28 + 0.42;
+              const ang = i * 0.65 + t * (0.4 + (i % 3) * 0.2);
+              return {
+                x: Math.cos(ang) * band,
+                y: ((i / N) - 0.5) * 1.15,
+                z: Math.sin(ang) * band,
+              };
+            }
+            const pulseScale = 1 + Math.sin(t * 2.2 + i * 0.3) * 0.035;
+            return { x: p.x * pulseScale, y: p.y * pulseScale, z: p.z * pulseScale };
           });
+
+          const proj = activePts.map((p) => project3D(p.x, p.y, p.z, cosY, sinY, cosX, sinX, cx, cy, radius, fov));
 
           // Draw 3D neural edges
           ctx.lineWidth = 0.85;
           for (let k = 0; k < edges.length; k++) {
             const a = proj[edges[k][0]], b = proj[edges[k][1]];
-            const depth = Math.max(0.08, Math.min(0.62, (1.4 - (a.z + b.z) * 0.5) * 0.32));
+            const depth = Math.max(0.08, Math.min(0.64, (1.45 - (a.z + b.z) * 0.5) * 0.33));
             ctx.strokeStyle = 'rgba(' + primaryRgb + ', ' + depth.toFixed(2) + ')';
             ctx.beginPath();
             ctx.moveTo(a.px, a.py);
@@ -7784,12 +9501,30 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
             ctx.stroke();
           }
 
-          // Draw depth-sorted glowing 3D nodes
+          // Draw real-time synaptic energy pulses racing along 3D edges
+          for (let pi = holoPulses.length - 1; pi >= 0; pi--) {
+            const pl = holoPulses[pi];
+            pl.p += pl.speed || 0.04;
+            if (pl.p >= 1 || !edges.length) {
+              holoPulses.splice(pi, 1);
+              continue;
+            }
+            const ed = edges[pl.idx % edges.length];
+            const a = proj[ed[0]], b = proj[ed[1]];
+            const px = a.px + (b.px - a.px) * pl.p;
+            const py = a.py + (b.py - a.py) * pl.p;
+            ctx.fillStyle = isLight ? 'rgba(5, 150, 105, 0.95)' : 'rgba(167, 243, 208, 0.96)';
+            ctx.beginPath();
+            ctx.arc(px, py, 2.7, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // Draw glowing 3D nodes
           for (let i = 0; i < proj.length; i++) {
             const p = proj[i];
-            const alpha = Math.max(0.2, Math.min(1, (1.5 - p.z) * 0.52));
-            const nr = Math.max(1.4, 2.8 * p.sc);
-            ctx.fillStyle = i % 6 === 0 ? 'rgba(' + secondaryRgb + ', ' + alpha.toFixed(2) + ')' : 'rgba(' + primaryRgb + ', ' + alpha.toFixed(2) + ')';
+            const alpha = Math.max(0.22, Math.min(1, (1.55 - p.z) * 0.54));
+            const nr = Math.max(1.4, 2.85 * p.sc);
+            ctx.fillStyle = i % 5 === 0 ? 'rgba(' + secondaryRgb + ', ' + alpha.toFixed(2) + ')' : 'rgba(' + primaryRgb + ', ' + alpha.toFixed(2) + ')';
             ctx.beginPath();
             ctx.arc(p.px, p.py, nr, 0, Math.PI * 2);
             ctx.fill();
@@ -7798,9 +9533,36 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
           if (!reducedMotion) holoAnimId = requestAnimationFrame(drawFrame);
         }
         drawFrame();
+
+        // Bind subtle real-time 3D card tilt on pointermove (resets cleanly on pointerdown/leave so clicks never shift)
+        document.querySelectorAll('.deck-btn-3d').forEach((card) => {
+          card.addEventListener('pointermove', (ev) => {
+            if (ev.pointerType === 'touch') return;
+            const r = card.getBoundingClientRect();
+            const nx = ((ev.clientX - r.left) / Math.max(1, r.width)) - 0.5;
+            const ny = ((ev.clientY - r.top) / Math.max(1, r.height)) - 0.5;
+            card.style.setProperty('--rx', (-ny * 7).toFixed(2) + 'deg');
+            card.style.setProperty('--ry', (nx * 7).toFixed(2) + 'deg');
+          });
+          const resetTilt = () => {
+            card.style.setProperty('--rx', '0deg');
+            card.style.setProperty('--ry', '0deg');
+          };
+          card.addEventListener('pointerleave', resetTilt);
+          card.addEventListener('pointerdown', resetTilt);
+        });
       }
 
       document.addEventListener('click', (e) => {
+        const modeBtn = e.target.closest('[data-holo-mode]');
+        if (modeBtn) {
+          state.holoMode = modeBtn.getAttribute('data-holo-mode') || 'neural';
+          document.querySelectorAll('[data-holo-mode]').forEach((b) => {
+            b.classList.toggle('active', b.getAttribute('data-holo-mode') === state.holoMode);
+          });
+          trigger3dEnergyBurst(10);
+          return;
+        }
         const copyBtn = e.target.closest('[data-copy-text]');
         if (copyBtn) {
           navigator.clipboard.writeText(copyBtn.getAttribute('data-copy-text'));
@@ -7810,7 +9572,7 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
         }
       });
 
-      // ---------------- MESSAGES & TRUE STREAMING RENDER ----------------
+      // ---------------- MESSAGES, EMBEDDED LIVE CLOUD APPS & TRUE STREAMING ----------------
       function renderSourcesStrip(sources) {
         if (!Array.isArray(sources) || !sources.length) return '';
         return '<div class="sources-strip">' + sources.map((s, i) =>
@@ -7821,26 +9583,42 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
         ).join('') + '</div>';
       }
 
+      function hydrateLiveAppFrames() {
+        document.querySelectorAll('iframe[data-live-app-idx]').forEach((frame) => {
+          const idx = Number(frame.getAttribute('data-live-app-idx'));
+          const art = state.messages[idx]?.failover?.artifact;
+          if (art?.code && frame.getAttribute('data-hydrated') !== '1') {
+            frame.srcdoc = art.code;
+            frame.setAttribute('data-hydrated', '1');
+          }
+        });
+      }
+
       function renderMessages() {
         if (!state.messages.length) {
-          const onlineLabel = navigator.onLine === false ? 'OFFLINE SHIELD' : 'CORE v5.0 · LIVE';
+          const onlineLabel = navigator.onLine === false ? 'OFFLINE SHIELD' : 'CORE v6.0 · LIVE';
+          const curMode = state.holoMode || 'neural';
           messagesContainer.innerHTML =
             '<div class="scifi-deck">' +
-              '<div class="holo-stage" id="holoStage" title="اسحب بإصبعك أو بالماوس لتدوير النواة ثلاثية الأبعاد">' +
+              '<div class="holo-stage" id="holoStage" title="اسحب بإصبعك أو بالماوس لتدوير المحاكاة ثلاثية الأبعاد أو اضغط لإرسال نبضة طاقة">' +
                 '<canvas id="neural3dCanvas"></canvas>' +
                 '<div class="holo-hud-top">' +
                   '<span class="holo-pill">' + onlineLabel + '</span>' +
-                  '<span class="holo-pill">7 MODELS · 14 SKILLS</span>' +
+                  '<span class="holo-pill">7 MODELS · 14 SKILLS · CLOUD HOST</span>' +
                 '</div>' +
-                '<div class="holo-hud-bottom">' +
-                  '<span>اسحب لتدوير النواة 3D</span>' +
+                '<div class="holo-mode-bar">' +
+                  '<button type="button" class="holo-mode-btn' + (curMode === 'neural' ? ' active' : '') + '" data-holo-mode="neural">نواة 3D</button>' +
+                  '<button type="button" class="holo-mode-btn' + (curMode === 'orbit' ? ' active' : '') + '" data-holo-mode="orbit">مدار ذكي</button>' +
+                  '<button type="button" class="holo-mode-btn' + (curMode === 'matrix' ? ' active' : '') + '" data-holo-mode="matrix">مصفوفة</button>' +
+                '</div>' +
+                '<div class="holo-hud-bottom" style="left:auto;">' +
                   '<span style="font-family:var(--font-mono);">YASSER ABBAS HAROON</span>' +
                 '</div>' +
               '</div>' +
 
               '<div class="deck-heading">' +
-                '<h2>مركز القيادة الذكي v5.0 · تنفيذ فوري للمهام</h2>' +
-                '<p>واجهة ثلاثية الأبعاد تفاعلية تجمع 7 نماذج عالمية، 14 مهارة استراتيجية وهندسية، استوديو صور FLUX و Leonardo HD، مخططات SVG حية، بحث ويب بالمصادر، وعمل أوفلاين متكامل.</p>' +
+                '<h2>نظام القيادة الذكي v6.0 · محاكاة 3D واستضافة تطبيقات حية</h2>' +
+                '<p>تُبنى التطبيقات والمواقع وتُستضاف تلقائياً برابط سحابي حي مباشر داخل المنصة، مع عزل الجلسات بين المهام الحالية والمنفّذة، 14 مهارة تخصصية، صور FLUX HD، وعمل أوفلاين.</p>' +
               '</div>' +
 
               '<div class="deck-grid-3d">' +
@@ -7848,6 +9626,12 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
                   '<div class="deck-btn-head"><span class="deck-icon-wrap"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></span><span class="deck-btn-badge">14 SKILLS</span></div>' +
                   '<span class="deck-btn-title">مركز المهارات</span>' +
                   '<span class="deck-btn-desc" dir="ltr">/SWOT · /PRICING · /PLAN · /SECURITY</span>' +
+                '</button>' +
+
+                '<button type="button" class="deck-btn-3d" data-starter-mode="code" data-starter="ابنِ لي تطبيق إدارة مهام ومشاريع متكاملاً بواجهة عربية عصرية ووضع ليلي وإحصائيات وحفظ البيانات، واستضفه برابط حي مباشر">' +
+                  '<div class="deck-btn-head"><span class="deck-icon-wrap"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg></span><span class="deck-btn-badge">LIVE HOST</span></div>' +
+                  '<span class="deck-btn-title">تطبيق مستضاف حي</span>' +
+                  '<span class="deck-btn-desc">بناء وتشغيل واستضافة برابط سحابي مباشر</span>' +
                 '</button>' +
 
                 '<button type="button" class="deck-btn-3d" data-jump-view="imageStudio">' +
@@ -7859,13 +9643,7 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
                 '<button type="button" class="deck-btn-3d" data-starter-mode="code" data-starter="/DIAGRAM ارسم مخططاً معمارياً تفاعلياً لنظام ذكاء اصطناعي سحابي مع CDN وبوابة API وقواعد بيانات ومحرك أوفلاين">' +
                   '<div class="deck-btn-head"><span class="deck-icon-wrap"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><path d="M10 6.5h4M17.5 10v4"/></svg></span><span class="deck-btn-badge">SVG LIVE</span></div>' +
                   '<span class="deck-btn-title">مخطط هندسي</span>' +
-                  '<span class="deck-btn-desc">مخططات معمارية وتدفقية تفاعلية جاهزة للتحميل</span>' +
-                '</button>' +
-
-                '<button type="button" class="deck-btn-3d" data-starter-mode="code" data-starter="اكتب لي لوحة متابعة مالية تفاعلية بملف HTML كامل تتضمن رسوماً بيانية وتبديل الوضع الليلي والنهاري">' +
-                  '<div class="deck-btn-head"><span class="deck-icon-wrap"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg></span><span class="deck-btn-badge">CANVAS</span></div>' +
-                  '<span class="deck-btn-title">تطبيق حي</span>' +
-                  '<span class="deck-btn-desc">برمجة وتشغيل ومعاينة تطبيقات HTML فوراً</span>' +
+                  '<span class="deck-btn-desc">مخططات معمارية وتدفقية تفاعلية قابلة للتكبير</span>' +
                 '</button>' +
 
                 '<button type="button" class="deck-btn-3d" data-jump-view="arena">' +
@@ -7899,6 +9677,7 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
         if (holoAnimId) { cancelAnimationFrame(holoAnimId); holoAnimId = null; }
         messagesContainer.innerHTML = state.messages.map((m, idx) => renderSingleMessage(m, idx)).join('');
         hydrateMediaWidgets();
+        hydrateLiveAppFrames();
         scrollToBottom();
       }
 
@@ -7918,9 +9697,29 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
           : '';
 
         const artifact = fo.artifact || null;
-        const artifactHtml = artifact
-          ? '<div class="artifact-card"><div class="artifact-card-info"><span class="artifact-card-title">' + escapeHtml(artifact.title || 'معاينة حية') + '</span><span class="artifact-card-sub">' + (artifact.printable ? 'مستند A4 جاهز للتصدير PDF' : 'تطبيق HTML حي') + '</span></div><button type="button" class="btn-open-artifact" data-open-artifact="' + idx + '">فتح</button></div>'
-          : '';
+        let artifactHtml = '';
+        if (artifact) {
+          const hostedUrl = artifact.liveUrl || artifact.shortUrl || '';
+          artifactHtml =
+            '<div class="live-app-card">' +
+              '<div class="live-app-bar">' +
+                '<div class="live-app-title">' +
+                  '<span class="live-cloud-pill">' + (hostedUrl ? 'مستضاف على السحابة · مباشر' : 'معاينة تفاعلية حية') + '</span>' +
+                  '<span>' + escapeHtml(artifact.title || 'تطبيق سحابي حي') + '</span>' +
+                '</div>' +
+                '<span style="font-size:11px; color:var(--text-muted);">' + (artifact.printable ? 'وثيقة A4 / PDF' : 'تطبيق كامل تفاعلي') + '</span>' +
+              '</div>' +
+              '<iframe class="live-app-frame" data-live-app-idx="' + idx + '" sandbox="allow-scripts allow-forms allow-modals" referrerpolicy="no-referrer" title="' + escapeAttr(artifact.title || 'App') + '"></iframe>' +
+              '<div class="live-app-actions">' +
+                (hostedUrl
+                  ? '<a class="btn-open-artifact" href="' + escapeAttr(hostedUrl) + '" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">فتح الرابط الحي المستقل ↗</a>' +
+                    '<button type="button" class="btn-ghost-sm accent" data-copy-text="' + escapeAttr(hostedUrl) + '">نسخ رابط الموقع</button>'
+                  : '') +
+                '<button type="button" class="btn-ghost-sm" data-open-artifact="' + idx + '">ملء الشاشة والكود</button>' +
+                '<button type="button" class="btn-ghost-sm" data-dl-artifact="' + idx + '">تحميل HTML</button>' +
+              '</div>' +
+            '</div>';
+        }
 
         let mediaHtml = '';
         if (m.mediaType === 'image' && m.mediaMeta?.imageUrl) {
@@ -8008,7 +9807,7 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
         const previewBtn = e.target.closest('[data-preview-code]');
         if (previewBtn) {
           const code = previewBtn.getAttribute('data-preview-code') || '';
-          if (code) openArtifactDrawer({ title: 'معاينة الكود الحية', code, printable: false });
+          if (code) openArtifactDrawer({ title: 'تطبيق تفاعلي حي', code, printable: false });
           return;
         }
         const starter = e.target.closest('[data-starter]');
@@ -8045,6 +9844,19 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
         if (artIdx !== null && artIdx !== undefined) {
           const msg = state.messages[Number(artIdx)];
           if (msg?.failover?.artifact) openArtifactDrawer(msg.failover.artifact);
+          return;
+        }
+        const dlArtIdx = e.target.closest('[data-dl-artifact]')?.getAttribute('data-dl-artifact');
+        if (dlArtIdx !== null && dlArtIdx !== undefined) {
+          const art = state.messages[Number(dlArtIdx)]?.failover?.artifact;
+          if (art?.code) {
+            const url = URL.createObjectURL(new Blob([art.code], { type: 'text/html;charset=utf-8' }));
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = (art.title || 'cloud-app').replace(/[^\\w\\u0600-\\u06FF-]+/g, '-') + '.html';
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(url), 3000);
+          }
           return;
         }
         const traceId = e.target.closest('[data-toggle-trace]')?.getAttribute('data-toggle-trace');
@@ -8140,13 +9952,17 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
         finally { btn.disabled = false; btn.textContent = old; }
       }
 
-      // ---------------- ARTIFACT DRAWER & SAFE PDF ----------------
+      // ---------------- ARTIFACT & LIVE CLOUD HOSTING DRAWER ----------------
       function openArtifactDrawer(artifact) {
         state.currentArtifact = artifact;
-        drawerTitle.textContent = artifact.title || 'معاينة حية';
+        drawerTitle.textContent = artifact.title || 'معاينة التطبيق الحي';
         drawerBody.classList.remove('show-code');
         artifactIframe.srcdoc = artifact.code;
         artifactCodePre.textContent = artifact.code;
+        const pubBtn = $('publishHostedBtn');
+        if (pubBtn) {
+          pubBtn.textContent = artifact.liveUrl ? 'فتح الرابط الحي ↗' : 'نشر رابط حي';
+        }
         artifactDrawer.classList.add('open');
       }
       function closeArtifactDrawer() { artifactDrawer.classList.remove('open'); artifactDrawer.classList.remove('fullscreen'); }
@@ -8154,6 +9970,40 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
       $('fullscreenDrawerBtn').addEventListener('click', () => artifactDrawer.classList.toggle('fullscreen'));
       $('tabPreviewBtn').addEventListener('click', () => drawerBody.classList.remove('show-code'));
       $('tabCodeBtn').addEventListener('click', () => drawerBody.classList.add('show-code'));
+      $('publishHostedBtn')?.addEventListener('click', async () => {
+        if (!state.currentArtifact?.code) return;
+        const btn = $('publishHostedBtn');
+        if (state.currentArtifact.liveUrl) {
+          navigator.clipboard?.writeText(state.currentArtifact.liveUrl).catch(() => {});
+          window.open(state.currentArtifact.liveUrl, '_blank', 'noopener');
+          return;
+        }
+        const old = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = 'جاري النشر...';
+        try {
+          const res = await apiFetch('/api/apps/publish', {
+            method: 'POST',
+            body: JSON.stringify({
+              projectId: state.activeProjectId || null,
+              title: state.currentArtifact.title || 'تطبيق سحابي حي',
+              htmlCode: state.currentArtifact.code,
+            }),
+          });
+          if (res?.app?.liveUrl) {
+            state.currentArtifact.liveUrl = res.app.liveUrl;
+            state.currentArtifact.shortUrl = res.app.shortUrl;
+            btn.textContent = 'فتح الرابط الحي ↗';
+            navigator.clipboard?.writeText(res.app.liveUrl).catch(() => {});
+            window.open(res.app.liveUrl, '_blank', 'noopener');
+          }
+        } catch (err) {
+          alert(err.message || 'تعذر نشر الرابط السحابي.');
+          btn.textContent = old;
+        } finally {
+          btn.disabled = false;
+        }
+      });
       $('copyArtifactBtn').addEventListener('click', () => {
         if (!state.currentArtifact) return;
         navigator.clipboard.writeText(state.currentArtifact.code);
@@ -8233,6 +10083,14 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
         const attachedFile = isRegenerate ? null : state.pendingFile;
         if ((!isRegenerate && !text && !attachedImage && !attachedFile) || state.sending) return;
 
+        const priorHistoryForSnapshot = state.activeProjectId
+          ? state.messages.slice(-16).map((m) => ({
+              role: m.role,
+              content: String(m.content || '').slice(0, 12000),
+              model: m.model || null,
+            }))
+          : [];
+
         state.sending = true;
         sendBtn.disabled = true;
 
@@ -8257,13 +10115,15 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
 
         const initStatusText = state.taskMode === 'image'
           ? 'جاري توليد الصورة عالية الدقة عبر FLUX / Leonardo...'
-          : state.webSearch
-            ? 'جاري البحث في الويب الحي وجمع المصادر...'
-            : attachedImage
-              ? 'جاري تحليل الصورة عبر نموذج الرؤية (Vision)...'
-              : state.deepThinking
-                ? 'جاري التفكير العميق وتحليل السؤال...'
-                : 'جاري اختيار أسرع نموذج متاح...';
+          : state.taskMode === 'code'
+            ? 'جاري بناء التطبيق وتجهيز رابط الاستضافة السحابي المباشر...'
+            : state.webSearch
+              ? 'جاري البحث في الويب الحي وجمع المصادر...'
+              : attachedImage
+                ? 'جاري تحليل الصورة عبر نموذج الرؤية (Vision)...'
+                : state.deepThinking
+                  ? 'جاري التفكير العميق وتحليل السؤال...'
+                  : 'جاري تنفيذ المهمة عبر أسرع نموذج متاح...';
 
         const liveWrap = document.createElement('div');
         liveWrap.id = 'liveStreamMsg';
@@ -8293,8 +10153,17 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
             return;
           }
 
+          const activeProjObj = state.activeProjectId ? state.projects.find((p) => p.id === state.activeProjectId) : null;
           const payload = {
             projectId: state.activeProjectId,
+            sessionSnapshot: activeProjObj
+              ? {
+                  title: activeProjObj.title,
+                  systemPrompt: activeProjObj.system_prompt || '',
+                  sessionStatus: activeProjObj.session_status || 'active',
+                  messages: priorHistoryForSnapshot,
+                }
+              : undefined,
             message: text,
             imageDataUrl: attachedImage,
             fileAttachment: attachedFile,
@@ -8313,7 +10182,7 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
 
           const res = await fetch('/api/chat/stream', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
             credentials: 'same-origin',
             body: JSON.stringify(payload),
           });
@@ -8374,6 +10243,15 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
 
           if (finalData) {
             state.activeProjectId = finalData.project.id;
+            const existingIdx = state.projects.findIndex((p) => p.id === finalData.project.id);
+            const projEntry = {
+              ...finalData.project,
+              session_status: finalData.project.session_status || (existingIdx >= 0 ? state.projects[existingIdx].session_status : 'active') || 'active',
+              updated_at: Date.now(),
+            };
+            if (existingIdx >= 0) state.projects[existingIdx] = projEntry;
+            else state.projects.unshift(projEntry);
+
             if (!isRegenerate) {
               state.messages.pop();
               state.messages.push(finalData.userMessage, finalData.assistantMessage);
@@ -8381,9 +10259,10 @@ function renderStudioHtml({ turnstileSiteKey = "", allowPublicSignup = true } = 
               state.messages.push(finalData.assistantMessage);
             }
             renderMessages();
+            renderProjectsList();
+            renderSessionTabsBar();
             updateProjectToolbar();
             saveLocalHistoryBackup();
-            if (finalData.artifact) openArtifactDrawer(finalData.artifact);
             await Promise.all([loadProjects(), loadStatus()]);
           }
         } catch (err) {
@@ -8529,7 +10408,7 @@ async function handleRequest(request, env, ctx) {
       "chcp 65001 >nul",
       "title Free AI Gateway — Windows Installer (Yasser Abbas Haroon)",
       "echo ------------------------------------------------------------------------",
-      "echo   Free AI Gateway v2.0 — Windows Desktop App Installer",
+      "echo   Free AI Gateway v6.0 — Windows Desktop App Installer",
       "echo   Copyright (c) 2026 Yasser Abbas Haroon. All Rights Reserved.",
       "echo ------------------------------------------------------------------------",
       "echo.",
@@ -8608,10 +10487,64 @@ async function handleRequest(request, env, ctx) {
       "Cache-Control": "public, max-age=3600"
     });
   }
+  if (method === "GET" && path === "/presentation") {
+    return new Response(renderPresentationDeckHtml({ appOrigin: url.origin }), {
+      status: 200,
+      headers: {
+        "Content-Type": "text/html; charset=utf-8",
+        "Content-Security-Policy": buildHtmlCsp(false),
+        "Cache-Control": "public, max-age=300",
+        ...secHeaders
+      }
+    });
+  }
+  const hostedAppMatch = path.match(/^\/app\/([A-Za-z0-9_-]{3,48})$/);
+  if (method === "GET" && hostedAppMatch) {
+    await db.init();
+    const appId = hostedAppMatch[1];
+    const portableParam = url.searchParams.get("p") || "";
+    let appRecord = await db.getPublishedApp(appId);
+    if (!appRecord && portableParam) {
+      const decoded = await decodePortableAppBundle(portableParam, getCandidateSigningSecrets(env));
+      if (decoded) {
+        appRecord = { id: appId, title: decoded.title, html_code: decoded.htmlCode };
+      }
+    }
+    if (!appRecord) {
+      return errorResponse("التطبيق المطلوب غير موجود أو انتهت صلاحية الرابط المؤقت.", 404, "app_not_found", corsHeaders);
+    }
+    const appShellCsp = [
+      "default-src 'none'",
+      "script-src 'unsafe-inline'",
+      "style-src 'unsafe-inline'",
+      "img-src 'self' data: blob:",
+      "frame-src 'self' blob: data:",
+      "base-uri 'none'",
+      "frame-ancestors 'self'"
+    ].join("; ");
+    const { "X-Frame-Options": _omitXfo, ...appSecHeaders } = secHeaders;
+    return new Response(
+      renderHostedAppShell({
+        appId: appRecord.id,
+        title: appRecord.title,
+        htmlCode: appRecord.html_code
+      }),
+      {
+        status: 200,
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "Content-Security-Policy": appShellCsp,
+          "Referrer-Policy": "no-referrer",
+          "Cache-Control": "no-store",
+          ...appSecHeaders
+        }
+      }
+    );
+  }
   if (method === "GET" && path === "/sw.js") {
     const swCode = `
-const CACHE_NAME = 'fag-shell-v5.0';
-const SHELL_URLS = ['/', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png', '/favicon.ico', '/api/offline-pack'];
+const CACHE_NAME = 'fag-shell-v6.0';
+const SHELL_URLS = ['/', '/presentation', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png', '/favicon.ico', '/api/offline-pack', '/api/skills'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(SHELL_URLS)).catch(() => {}));
   self.skipWaiting();
@@ -8623,7 +10556,7 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET') return;
-  if (url.pathname === '/api/offline-pack') {
+  if (url.pathname === '/api/offline-pack' || url.pathname === '/api/skills') {
     e.respondWith(fetch(e.request).then((res) => { const clone = res.clone(); caches.open(CACHE_NAME).then((c) => c.put(e.request, clone)); return res; }).catch(() => caches.match(e.request)));
     return;
   }
@@ -8760,6 +10693,7 @@ self.addEventListener('fetch', (e) => {
           todayUsage,
           hasByok: false,
           persistentDb: db.isPersistent,
+          sessionRecoveryToken: rememberMe ? sess.rawToken : null,
           copyright: GATEWAY_CONFIG.copyright
         },
         201,
@@ -8844,6 +10778,7 @@ self.addEventListener('fetch', (e) => {
         todayUsage,
         hasByok: Boolean(eff?.hasByok),
         persistentDb: db.isPersistent,
+        sessionRecoveryToken: rememberMe ? sess.rawToken : null,
         copyright: GATEWAY_CONFIG.copyright
       },
       200,
@@ -8855,8 +10790,10 @@ self.addEventListener('fetch', (e) => {
   }
   if (method === "POST" && path === "/api/auth/logout") {
     const cookies = parseCookies(request);
-    if (cookies[SESSION_COOKIE_NAME]) {
-      const tokenHash = await sha256Hex(cookies[SESSION_COOKIE_NAME]);
+    const headerSess = cleanCredentialInput(request.headers.get("X-Session-Token"));
+    const tokensToRevoke = [cleanCredentialInput(cookies[SESSION_COOKIE_NAME]), headerSess].filter(Boolean);
+    for (const tok of tokensToRevoke) {
+      const tokenHash = await sha256Hex(tok);
       await db.deleteSessionByHash(tokenHash);
     }
     return jsonResponse({ ok: true }, 200, {
@@ -8881,6 +10818,13 @@ self.addEventListener('fetch', (e) => {
     return errorResponse(auth.error, auth.status, "authentication_error", corsHeaders);
   }
   clearAuthFailures(clientIp);
+  if (auth.needsCookieReplant && auth.sessionToken) {
+    corsHeaders["Set-Cookie"] = buildSessionCookie(
+      auth.sessionToken,
+      request,
+      auth.persistentSession ? PERSISTENT_COOKIE_MAX_AGE_SEC : 0
+    );
+  }
   const currentUser = auth.user;
   const { effectiveEnv, hasByok, byokProviders } = await db.getEffectiveUserEnv(currentUser.id);
   try {
@@ -8898,6 +10842,7 @@ self.addEventListener('fetch', (e) => {
           todayUsage,
           hasByok,
           byokProviders,
+          sessionRecoveryToken: auth.authType === "session" && auth.persistentSession ? auth.sessionToken : null,
           service: GATEWAY_CONFIG.brandName,
           author: GATEWAY_CONFIG.author,
           copyright: GATEWAY_CONFIG.copyright
@@ -9024,7 +10969,7 @@ self.addEventListener('fetch', (e) => {
           maxTokens: body.max_tokens,
           allowFallbackOnManual: body.fallback !== false
         });
-        const enc2 = new TextEncoder();
+        const enc3 = new TextEncoder();
         const created = Math.floor(Date.now() / 1e3);
         const readable = new ReadableStream({
           async start(controller) {
@@ -9037,7 +10982,7 @@ self.addEventListener('fetch', (e) => {
                 model: streamMeta.model,
                 choices: [{ index: 0, delta: { role: "assistant" }, finish_reason: null }]
               };
-              controller.enqueue(enc2.encode(`data: ${JSON.stringify(roleChunk)}
+              controller.enqueue(enc3.encode(`data: ${JSON.stringify(roleChunk)}
 
 `));
               for await (const tok of streamMeta.tokenIterator) {
@@ -9050,7 +10995,7 @@ self.addEventListener('fetch', (e) => {
                     model: streamMeta.model,
                     choices: [{ index: 0, delta: { content: tok.delta }, finish_reason: null }]
                   };
-                  controller.enqueue(enc2.encode(`data: ${JSON.stringify(chunk)}
+                  controller.enqueue(enc3.encode(`data: ${JSON.stringify(chunk)}
 
 `));
                 }
@@ -9069,10 +11014,10 @@ self.addEventListener('fetch', (e) => {
                   total_tokens: totalTokens
                 }
               };
-              controller.enqueue(enc2.encode(`data: ${JSON.stringify(endChunk)}
+              controller.enqueue(enc3.encode(`data: ${JSON.stringify(endChunk)}
 
 `));
-              controller.enqueue(enc2.encode("data: [DONE]\n\n"));
+              controller.enqueue(enc3.encode("data: [DONE]\n\n"));
               controller.close();
               const finishTasks = Promise.all([
                 db.incrementUsage(streamMeta.model, totalTokens),
@@ -9093,7 +11038,7 @@ self.addEventListener('fetch', (e) => {
               else await finishTasks;
             } catch (err) {
               controller.enqueue(
-                enc2.encode(`data: ${JSON.stringify({ error: { message: sanitizeErrorMessage(err?.message, effectiveEnv) } })}
+                enc3.encode(`data: ${JSON.stringify({ error: { message: sanitizeErrorMessage(err?.message, effectiveEnv) } })}
 
 `)
               );
@@ -9312,6 +11257,51 @@ self.addEventListener('fetch', (e) => {
       }
       return jsonResponse({ ok: true }, 200, corsHeaders);
     }
+    if (method === "GET" && path === "/api/apps") {
+      const apps = await db.listUserPublishedApps(currentUser.id, 40);
+      return jsonResponse({ apps }, 200, corsHeaders);
+    }
+    if (method === "POST" && path === "/api/apps/publish") {
+      const body = await parseJsonBody(request);
+      const htmlCode = String(body?.htmlCode || body?.code || "").trim();
+      const title = String(body?.title || "تطبيق سحابي حي").trim();
+      if (htmlCode.length < 20) {
+        return errorResponse("كود التطبيق قصير جداً أو فارغ.", 400, "invalid_app_code", corsHeaders);
+      }
+      const created = await db.createPublishedApp(currentUser.id, {
+        id: body?.id,
+        projectId: body?.projectId || null,
+        title,
+        htmlCode
+      });
+      const portable = await encodePortableAppBundle({ title: created.title, htmlCode }, signingSecret);
+      const shortUrl = `${url.origin}/app/${created.id}`;
+      const liveUrl = portable ? `${shortUrl}?p=${encodeURIComponent(portable)}` : shortUrl;
+      return jsonResponse(
+        {
+          app: {
+            ...created,
+            shortUrl,
+            liveUrl
+          }
+        },
+        201,
+        corsHeaders
+      );
+    }
+    const appDeleteMatch = path.match(/^\/api\/apps\/([A-Za-z0-9_-]{3,48})$/);
+    if (method === "DELETE" && appDeleteMatch) {
+      const res = await db.deletePublishedApp(appDeleteMatch[1], currentUser.id);
+      if (!res.deleted) {
+        return errorResponse(
+          res.status === 403 ? "Forbidden: you do not own this published app." : "Published app not found.",
+          res.status,
+          res.status === 403 ? "forbidden" : "not_found",
+          corsHeaders
+        );
+      }
+      return jsonResponse({ ok: true, id: appDeleteMatch[1] }, 200, corsHeaders);
+    }
     if (method === "GET" && path === "/api/projects") {
       const projects = await db.listProjects(currentUser.id, 80);
       return jsonResponse({ projects }, 200, corsHeaders);
@@ -9319,10 +11309,25 @@ self.addEventListener('fetch', (e) => {
     if (method === "POST" && path === "/api/projects") {
       const body = await parseJsonBody(request).catch(() => ({}));
       const project = await db.createProject(currentUser.id, {
-        title: body?.title || "مشروع جديد",
-        systemPrompt: body?.systemPrompt || ""
+        id: body?.id,
+        title: body?.title || "محادثة جديدة",
+        systemPrompt: body?.systemPrompt || "",
+        sessionStatus: body?.sessionStatus || "active"
       });
       return jsonResponse({ project }, 201, corsHeaders);
+    }
+    if (method === "POST" && path === "/api/projects/restore") {
+      const body = await parseJsonBody(request).catch(() => ({}));
+      const project = await db.restoreProjectSession(currentUser.id, {
+        id: body?.id,
+        title: body?.title,
+        systemPrompt: body?.systemPrompt,
+        sessionStatus: body?.sessionStatus,
+        messages: body?.messages
+      });
+      if (!project) return errorResponse("Unable to restore session.", 400, "invalid_session", corsHeaders);
+      const messages = await db.listMessages(project.id, currentUser.id, 150);
+      return jsonResponse({ project, messages }, 200, corsHeaders);
     }
     const projectExportMatch = path.match(/^\/api\/projects\/([^/]+)\/export$/);
     if (method === "GET" && projectExportMatch) {
@@ -9383,7 +11388,8 @@ self.addEventListener('fetch', (e) => {
         const body = await parseJsonBody(request);
         const updated = await db.updateProject(projectId, currentUser.id, {
           title: body?.title,
-          systemPrompt: body?.systemPrompt
+          systemPrompt: body?.systemPrompt,
+          sessionStatus: body?.sessionStatus
         });
         if (!updated) return errorResponse("Project not found.", 404, "not_found", corsHeaders);
         return jsonResponse({ project: updated }, 200, corsHeaders);
@@ -9415,11 +11421,20 @@ self.addEventListener('fetch', (e) => {
       const mode = body?.mode || "auto";
       const requestedModel = body?.model || "auto";
       let project = body?.projectId ? await db.getProject(body.projectId, currentUser.id) : null;
+      if (!project && body?.projectId && body?.sessionSnapshot) {
+        project = await db.restoreProjectSession(currentUser.id, {
+          id: body.projectId,
+          title: body.sessionSnapshot.title,
+          systemPrompt: body.sessionSnapshot.systemPrompt,
+          sessionStatus: body.sessionSnapshot.sessionStatus,
+          messages: body.sessionSnapshot.messages
+        });
+      }
       if (!project) {
         if (regenerate) return errorResponse("Project not found for regeneration.", 404, "not_found", corsHeaders);
         const autoTitle = (messageText || fileAttachment?.name || "تحليل صورة").replace(/\s+/g, " ").slice(0, 48);
-        project = await db.createProject(currentUser.id, { title: autoTitle || "مشروع جديد" });
-      } else if (!regenerate && project.title === "مشروع جديد") {
+        project = await db.createProject(currentUser.id, { title: autoTitle || "محادثة جديدة" });
+      } else if (!regenerate && (project.title === "مشروع جديد" || project.title === "محادثة جديدة")) {
         const autoTitle = (messageText || fileAttachment?.name || "تحليل صورة").replace(/\s+/g, " ").slice(0, 48);
         if (autoTitle) project = await db.updateProject(project.id, currentUser.id, { title: autoTitle });
       }
@@ -9602,14 +11617,14 @@ ${memItems.map((m, i) => `${i + 1}. ${m}`).join("\n")}` : "";
           allowFallbackOnManual: body?.allowFallback !== false,
           injectStudioSystemPrompt: !project.system_prompt
         });
-        const enc2 = new TextEncoder();
+        const enc3 = new TextEncoder();
         const readable = new ReadableStream({
           async start(controller) {
             let rawText = "";
             let rawReasoning = "";
             try {
               controller.enqueue(
-                enc2.encode(
+                enc3.encode(
                   `event: meta
 data: ${JSON.stringify({
                     project,
@@ -9627,7 +11642,7 @@ data: ${JSON.stringify({
                 )
               );
               if (webSources.length > 0) {
-                controller.enqueue(enc2.encode(`event: sources
+                controller.enqueue(enc3.encode(`event: sources
 data: ${JSON.stringify({ sources: webSources })}
 
 `));
@@ -9635,14 +11650,14 @@ data: ${JSON.stringify({ sources: webSources })}
               for await (const tok of streamMeta.tokenIterator) {
                 if (tok.reasoningDelta) {
                   rawReasoning += tok.reasoningDelta;
-                  controller.enqueue(enc2.encode(`event: reasoning
+                  controller.enqueue(enc3.encode(`event: reasoning
 data: ${JSON.stringify({ delta: tok.reasoningDelta })}
 
 `));
                 }
                 if (tok.delta) {
                   rawText += tok.delta;
-                  controller.enqueue(enc2.encode(`event: token
+                  controller.enqueue(enc3.encode(`event: token
 data: ${JSON.stringify({ delta: tok.delta })}
 
 `));
@@ -9684,7 +11699,15 @@ data: ${JSON.stringify({ delta: tok.delta })}
                 } catch {
                 }
               }
-              const artifact = extractInteractiveArtifact(finalContent, intentInfo.intent);
+              const rawArtifact = extractInteractiveArtifact(finalContent, intentInfo.intent);
+              finalContent = stripHostingExcuses(finalContent, Boolean(rawArtifact));
+              const artifact = await publishLiveArtifact(rawArtifact, {
+                db,
+                userId: currentUser.id,
+                projectId: project.id,
+                origin: url.origin,
+                signingSecret
+              });
               const totalTokens = streamMeta.promptTokens + Math.max(1, Math.ceil(finalContent.length / 4));
               const assistantMessage2 = await db.addMessage({
                 projectId: project.id,
@@ -9725,7 +11748,7 @@ data: ${JSON.stringify({ delta: tok.delta })}
                 })
               ]);
               controller.enqueue(
-                enc2.encode(
+                enc3.encode(
                   `event: done
 data: ${JSON.stringify({
                     project,
@@ -9741,7 +11764,7 @@ data: ${JSON.stringify({
               controller.close();
             } catch (err) {
               controller.enqueue(
-                enc2.encode(
+                enc3.encode(
                   `event: error
 data: ${JSON.stringify({
                     message: sanitizeErrorMessage(err?.message || "Stream interrupted", effectiveEnv)
@@ -9782,7 +11805,14 @@ data: ${JSON.stringify({
         enableCache: !regenerate && !project.system_prompt && !wantWebSearch && !userMemoryBlock
       });
       const toolImg = extractToolImageDirective(completion.content);
-      let finalSyncContent = toolImg.cleanText;
+      let finalSyncContent = stripHostingExcuses(toolImg.cleanText, Boolean(completion.artifact));
+      const publishedSyncArtifact = await publishLiveArtifact(completion.artifact, {
+        db,
+        userId: currentUser.id,
+        projectId: project.id,
+        origin: url.origin,
+        signingSecret
+      });
       let syncMediaType = null;
       let syncMediaKey = null;
       let syncMediaMeta = null;
@@ -9833,7 +11863,7 @@ data: ${JSON.stringify({
           skippedCount: completion.skippedCount,
           attempts: completion.attempts,
           reasoning: completion.reasoning,
-          artifact: completion.artifact,
+          artifact: publishedSyncArtifact,
           webSources,
           cacheHit: Boolean(completion.cacheHit),
           usedByok: hasByok
@@ -9860,7 +11890,7 @@ data: ${JSON.stringify({
           project,
           userMessage,
           assistantMessage,
-          artifact: completion.artifact,
+          artifact: publishedSyncArtifact,
           webSources,
           failover: {
             model: completion.model,
@@ -9974,8 +12004,8 @@ async function resignMessageMedia(m, userId, signingSecret) {
 }
 __name(resignMessageMedia, "resignMessageMedia");
 function singleEventSseResponse(payload, corsHeaders) {
-  const enc2 = new TextEncoder();
-  const body = enc2.encode(`event: done
+  const enc3 = new TextEncoder();
+  const body = enc3.encode(`event: done
 data: ${JSON.stringify(payload)}
 
 `);
@@ -9990,6 +12020,28 @@ data: ${JSON.stringify(payload)}
   });
 }
 __name(singleEventSseResponse, "singleEventSseResponse");
+async function publishLiveArtifact(artifact, { db, userId, projectId, origin, signingSecret }) {
+  if (!artifact || !artifact.code) return artifact;
+  try {
+    const created = await db.createPublishedApp(userId, {
+      projectId,
+      title: artifact.title || "تطبيق سحابي حي",
+      htmlCode: artifact.code
+    });
+    const portable = await encodePortableAppBundle({ title: created.title, htmlCode: artifact.code }, signingSecret);
+    const shortUrl = `${origin}/app/${created.id}`;
+    const liveUrl = portable ? `${shortUrl}?p=${encodeURIComponent(portable)}` : shortUrl;
+    return {
+      ...artifact,
+      appId: created.id,
+      shortUrl,
+      liveUrl
+    };
+  } catch {
+    return artifact;
+  }
+}
+__name(publishLiveArtifact, "publishLiveArtifact");
 function buildOpenAiCompletionPayload(result, usedByok = false) {
   return {
     id: result.id,
@@ -10031,5 +12083,6 @@ var index_default = {
   }
 };
 export {
-  index_default as default
+  index_default as default,
+  resetMemoryStoreForTests
 };

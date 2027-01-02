@@ -1005,7 +1005,6 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 10px;
-      transform-style: preserve-3d;
     }
     .deck-btn-3d {
       position: relative;
@@ -1020,15 +1019,14 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
       background: linear-gradient(155deg, var(--bg-surface) 0%, var(--bg-elevated) 100%);
       border: 1px solid var(--border-subtle);
       box-shadow: 0 10px 22px -14px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.05);
-      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s, box-shadow 0.22s;
-      transform: translateZ(0);
+      transition: border-color 0.2s, box-shadow 0.22s, transform 0.16s ease;
+      transform: perspective(760px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
     }
     .deck-btn-3d:hover {
-      transform: translateY(-4px) rotateX(4deg) rotateY(-2deg);
       border-color: var(--accent);
-      box-shadow: 0 16px 30px -14px rgba(16, 185, 129, 0.42);
+      box-shadow: 0 16px 32px -14px rgba(16, 185, 129, 0.45), inset 0 0 18px rgba(16, 185, 129, 0.08);
     }
-    .deck-btn-3d:active { transform: translateY(-1px) scale(0.985); }
+    .deck-btn-3d:active { transform: scale(0.985); }
     .deck-btn-head {
       width: 100%;
       display: flex;
@@ -1070,6 +1068,193 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
       color: var(--text-secondary);
       line-height: 1.45;
     }
+    .holo-mode-bar {
+      position: absolute;
+      bottom: 8px;
+      left: 12px;
+      display: inline-flex;
+      gap: 4px;
+      z-index: 4;
+      pointer-events: auto;
+    }
+    .holo-mode-btn {
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 700;
+      background: rgba(7, 16, 14, 0.78);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      backdrop-filter: blur(6px);
+    }
+    .holo-mode-btn.active {
+      border-color: var(--accent);
+      color: var(--accent-hover);
+      background: rgba(16, 185, 129, 0.18);
+    }
+    [data-theme="light"] .holo-mode-btn { background: rgba(255, 255, 255, 0.88); }
+
+    /* Auto-hide Install App buttons once installed as PWA / Standalone */
+    @media (display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui), (display-mode: window-controls-overlay) {
+      .pwa-install-trigger { display: none !important; }
+    }
+    body.pwa-installed .pwa-install-trigger { display: none !important; }
+
+    /* Prominent New Chat button & Multi-Session Task Isolation UI */
+    .new-chat-top-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 6px 11px;
+      border-radius: 9px;
+      background: var(--accent);
+      color: #03120e;
+      font-size: 12px;
+      font-weight: 800;
+      border: 1px solid transparent;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .new-chat-top-btn:hover { opacity: 0.92; }
+    .session-filter-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 4px;
+      padding: 0 12px 8px;
+    }
+    .session-filter-btn {
+      padding: 5px 6px;
+      border-radius: 8px;
+      font-size: 11px;
+      font-weight: 700;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      text-align: center;
+      white-space: nowrap;
+    }
+    .session-filter-btn.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent-hover);
+    }
+    .session-tabs-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 14px;
+      border-bottom: 1px solid var(--border-subtle);
+      background: var(--bg-surface);
+      overflow-x: auto;
+      white-space: nowrap;
+      scrollbar-width: none;
+      flex-shrink: 0;
+    }
+    .session-tabs-bar::-webkit-scrollbar { display: none; }
+    .session-tab-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 700;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      max-width: 195px;
+      flex-shrink: 0;
+    }
+    .session-tab-chip span.t-label {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .session-tab-chip.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--text-primary);
+    }
+    .session-tab-chip.is-done {
+      border-style: dashed;
+      opacity: 0.85;
+    }
+    .session-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+      flex-shrink: 0;
+    }
+    .session-dot.done { background: #06b6d4; }
+    .session-isolate-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      border: 1px solid rgba(16, 185, 129, 0.36);
+      background: rgba(16, 185, 129, 0.12);
+      color: var(--accent-hover);
+      flex-shrink: 0;
+    }
+
+    /* Embedded Live Cloud Hosted App Card */
+    .live-app-card {
+      margin-top: 12px;
+      border-radius: 14px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+      overflow: hidden;
+      box-shadow: 0 12px 28px -16px rgba(0, 0, 0, 0.6);
+    }
+    .live-app-bar {
+      padding: 9px 12px;
+      background: var(--bg-elevated);
+      border-bottom: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .live-app-title {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12.5px;
+      font-weight: 800;
+      color: var(--text-primary);
+    }
+    .live-cloud-pill {
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.18);
+      border: 1px solid var(--accent);
+      color: var(--accent-hover);
+      font-size: 10.5px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+    .live-app-frame {
+      width: 100%;
+      height: 280px;
+      border: 0;
+      background: #ffffff;
+      display: block;
+    }
+    .live-app-actions {
+      padding: 8px 12px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      background: var(--bg-surface);
+      border-top: 1px solid var(--border-subtle);
+    }
+
     .skills-cat-title {
       font-size: 12px;
       font-weight: 800;
@@ -1104,7 +1289,7 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
     }
 
     @media (max-width: 960px) {
-      .holo-stage { height: 158px; border-radius: 18px; }
+      .holo-stage { height: 172px; border-radius: 18px; }
       .deck-heading h2 { font-size: 17.5px; }
       .deck-heading p { font-size: 12px; }
       .deck-grid-3d { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
@@ -1127,12 +1312,16 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
       }
       .topbar-right { gap: 6px; min-width: 0; }
       .topbar-left { gap: 5px; flex-shrink: 0; }
+      .new-chat-top-btn { padding: 5px 9px; font-size: 11.5px; }
+      .new-chat-top-btn .nc-label-full { display: none; }
       .view-switcher { padding: 2px; gap: 2px; }
       .view-tab { padding: 6px 10px; }
       .view-tab span { display: none; }
+      .session-tabs-bar { padding: 4px 10px; }
       .persona-bar { padding: 6px 10px; gap: 5px; }
       .persona-chip { padding: 4px 10px; font-size: 11.5px; }
       .messages-scroll { padding: 12px 10px 8px; }
+      .live-app-frame { height: 220px; }
       .welcome-box { padding: 14px 4px; }
       .welcome-box h2 { font-size: 19px; }
       .welcome-box p { font-size: 12.5px; margin-bottom: 14px; }
@@ -1154,12 +1343,12 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
 </head>
 <body>
 
-  <!-- MULTI-TENANT AUTH OVERLAY (HttpOnly Cookie Sessions — Zero localStorage Secrets) -->
-  <div id="loginOverlay" class="login-overlay">
+  <!-- MULTI-TENANT AUTH OVERLAY -->
+  <div id="loginOverlay" class="login-overlay hidden">
     <div class="login-card">
       <div class="brand-mark">{I}</div>
       <h1>Free AI Gateway</h1>
-      <p class="lead">مركز القيادة ثلاثي الأبعاد · v5.0 · 14 مهارة · FLUX HD · مخططات · أوفلاين</p>
+      <p class="lead">نظام القيادة ثلاثي الأبعاد · v6.0 · استضافة تطبيقات حية · 14 مهارة · FLUX HD · أوفلاين</p>
 
       <div class="auth-tabs" id="authTabs">
         <button type="button" class="auth-tab active" data-auth-tab="login">دخول حساب</button>
@@ -1217,7 +1406,7 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
               </button>
             </div>
-            <div class="auth-hint">تبقى جلستك فعّالة بشكل دائم مع تجديد تلقائي عند كل زيارة ولا تنتهي إلا عند ضغط «خروج».</div>
+            <div class="auth-hint">تسجيل دخول واحد ثابت يُحفظ على جهازك ويتجدد تلقائياً دون طلب الباسورد مجدداً حتى تضغط «خروج».</div>
           </div>
         </div>
 
@@ -1235,8 +1424,9 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
       </form>
 
       <div style="margin-top:14px; display:flex; justify-content:center; gap:8px; flex-wrap:wrap;">
-        <button id="loginInstallBtn" type="button" class="btn-ghost-sm accent">📲 تثبيت التطبيق</button>
-        <button id="loginThemeBtn" type="button" class="btn-ghost-sm" title="تبديل الوضع الليلي / النهاري">☀️ نهاري</button>
+        <button id="loginInstallBtn" type="button" class="btn-ghost-sm accent pwa-install-trigger">تثبيت التطبيق</button>
+        <a href="/presentation" target="_blank" rel="noopener" class="btn-ghost-sm" style="text-decoration:none;">العرض التقديمي</a>
+        <button id="loginThemeBtn" type="button" class="btn-ghost-sm" title="تبديل الوضع الليلي / النهاري">نهاري</button>
       </div>
 
       <div style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border-subtle); font-size:11.5px; color:var(--text-muted);">
@@ -1260,7 +1450,7 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
               <div class="brand-sub">Yasser Abbas Haroon</div>
             </div>
           </div>
-          <button id="installPwaBtn" class="btn-ghost-sm accent" type="button" style="font-size:11px;" title="تثبيت على Windows / Android / iPhone">تثبيت 📲</button>
+          <button id="installPwaBtn" class="btn-ghost-sm accent pwa-install-trigger" type="button" style="font-size:11px;" title="تثبيت على Windows / Android / iPhone">تثبيت</button>
         </div>
 
         <div class="user-pill">
@@ -1268,15 +1458,20 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
           <span id="sidebarUserRole" class="role-tag">USER</span>
         </div>
 
-        <button id="newProjectBtn" class="btn-primary" style="height:38px; font-size:13.5px;" type="button">+ مشروع جديد</button>
+        <button id="newProjectBtn" class="btn-primary" style="height:38px; font-size:13.5px;" type="button">+ محادثة / مهمة جديدة</button>
       </div>
 
       <div class="sidebar-section-label">
-        <span>مشاريعي المعزولة</span>
+        <span>جلسات المهام المعزولة</span>
         <span id="projectCountLabel">0</span>
       </div>
+      <div class="session-filter-tabs" id="sessionFilterTabs" role="tablist">
+        <button type="button" class="session-filter-btn active" data-sess-filter="active" id="filterActiveBtn">الحالية (0)</button>
+        <button type="button" class="session-filter-btn" data-sess-filter="done" id="filterDoneBtn">المنفّذة ✓ (0)</button>
+        <button type="button" class="session-filter-btn" data-sess-filter="all" id="filterAllBtn">الكل</button>
+      </div>
       <div class="search-projects-wrap">
-        <input id="projectSearchInput" class="search-projects-input" type="search" placeholder="🔍 بحث في مشاريعي..." />
+        <input id="projectSearchInput" class="search-projects-input" type="search" placeholder="🔍 بحث في الجلسات والمهام..." />
       </div>
       <div id="projectsList" class="projects-list"></div>
 
@@ -1294,6 +1489,7 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
       <div class="sidebar-footer">
         <span id="utcDayLabel" style="font-family:var(--font-mono);">----</span>
         <div class="footer-actions">
+          <a href="/presentation" target="_blank" rel="noopener" class="btn-ghost-sm" style="text-decoration:none;" title="فتح العرض التقديمي التفاعلي v6.0">العرض</a>
           <button id="sidebarBrainBtn" class="btn-ghost-sm" type="button" title="الذاكرة الذاتية وحزمة الأوفلاين">أوفلاين</button>
           <button id="openVaultBtn" class="btn-ghost-sm accent" type="button" title="مفاتيحي و BYOK">مفاتيحي</button>
           <button id="openAdminBtn" class="btn-ghost-sm" type="button" style="display:none;" title="لوحة المدير">المدير</button>
@@ -1328,20 +1524,20 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
           </button>
         </div>
         <div class="topbar-left">
+          <button id="topNewChatBtn" class="new-chat-top-btn" type="button" title="بدء محادثة وجلسة عمل جديدة معزولة">+ <span class="nc-label-full">محادثة </span>جديدة</button>
           <button id="openBrainBtn" class="net-badge" type="button" title="الذاكرة الذاتية وحزمة الأوفلاين">
             <span class="net-dot"></span>
             <span id="netStatusText">متصل · ذاكرة</span>
           </button>
-          <button id="mobileNewChatBtn" class="btn-ghost-sm accent mobile-only" type="button" title="محادثة جديدة">+</button>
-          <button id="projectSysPromptBtn" class="btn-ghost-sm desktop-only" type="button" style="display:none;">شخصية المشروع</button>
+          <button id="projectSysPromptBtn" class="btn-ghost-sm desktop-only" type="button" style="display:none;">شخصية الجلسة</button>
           <button id="exportProjectMdBtn" class="btn-ghost-sm desktop-only" type="button" style="display:none;">تصدير MD</button>
-          <button id="topVaultBtn" class="btn-ghost-sm desktop-only" type="button">مفاتيحي و BYOK</button>
+          <button id="topVaultBtn" class="btn-ghost-sm desktop-only" type="button">مفاتيحي</button>
           <button id="topApiBtn" class="btn-ghost-sm desktop-only" type="button">API</button>
           <button id="themeToggleBtn" class="btn-ghost-sm" type="button" title="تبديل الوضع الليلي / النهاري">☀️</button>
         </div>
       </header>
 
-      <!-- VIEW 1: UNIFIED CHAT, VISION, WEB SEARCH, AGENTS & LIVE CANVAS -->
+      <!-- VIEW 1: UNIFIED CHAT, VISION, WEB SEARCH, AGENTS & LIVE CLOUD HOST -->
       <div id="viewChat" class="workspace-view active">
         <div class="split-area" style="width:100%;">
           <section class="chat-pane" id="chatDropZone">
@@ -1349,6 +1545,8 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
               <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
               <div>أفلت الصورة أو الملف هنا للتحليل الفوري (Vision / Document)</div>
             </div>
+
+            <div id="sessionTabsBar" class="session-tabs-bar"></div>
 
             <div class="persona-bar" id="personaBar">
               <button type="button" class="persona-chip active" data-persona="general">المساعد الشامل</button>
@@ -1370,7 +1568,7 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
                   <div class="mode-chips" id="taskModeChips" style="margin-bottom:0;">
                     <button type="button" class="mode-chip active" data-mode="auto">تلقائي</button>
                     <button type="button" class="mode-chip" data-mode="image">صورة HD</button>
-                    <button type="button" class="mode-chip" data-mode="code">برمجة</button>
+                    <button type="button" class="mode-chip" data-mode="code">برمجة واستضافة</button>
                     <button type="button" class="mode-chip" data-mode="document">PDF</button>
                     <button type="button" class="mode-chip" data-mode="video">فيديو</button>
                   </div>
@@ -1435,7 +1633,7 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
                   <button id="attachDocBtn" class="btn-tool" type="button" title="إرفاق ملف كود أو نص أو CSV أو PDF">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
                   </button>
-                  <textarea id="promptInput" rows="1" placeholder="اكتب طلبك، أو أرفق صورة للتحليل، أو اطلب رسم خارطة/شعار..."></textarea>
+                  <textarea id="promptInput" rows="1" placeholder="اكتب طلبك، أو اطلب بناء تطبيق/موقع مستضاف حي، أو أرفق صورة..."></textarea>
                   <button id="micBtn" class="btn-tool" type="button" title="إملاء صوتي بالمايك">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
                   </button>
@@ -1445,18 +1643,19 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
                 </div>
 
                 <div class="composer-footer">
-                  <span>© 2026 Yasser Abbas Haroon · Gemma 4 Vision · Qwen 3.8 · GPT-OSS 120B · FLUX &amp; Leonardo HD</span>
+                  <span>© 2026 Yasser Abbas Haroon · استضافة تطبيقات سحابية حية · Gemma 4 · Qwen 3.8 · GPT-OSS 120B · FLUX HD</span>
                   <span id="bindingStatusFoot">D1 · AI · R2</span>
                 </div>
               </div>
             </div>
           </section>
 
-          <!-- LIVE ARTIFACT PREVIEW DRAWER -->
+          <!-- LIVE ARTIFACT & CLOUD HOSTED APP DRAWER -->
           <aside id="artifactDrawer" class="artifact-drawer">
             <div class="drawer-header">
-              <div id="drawerTitle" class="drawer-title">معاينة حية</div>
+              <div id="drawerTitle" class="drawer-title">معاينة التطبيق الحي</div>
               <div class="drawer-actions">
+                <button id="publishHostedBtn" class="btn-ghost-sm accent" type="button" title="فتح أو توليد رابط استضافة سحابي حي مباشر">رابط حي</button>
                 <button id="tabPreviewBtn" class="btn-ghost-sm" type="button">معاينة</button>
                 <button id="tabCodeBtn" class="btn-ghost-sm" type="button">الكود</button>
                 <button id="copyArtifactBtn" class="btn-ghost-sm" type="button">نسخ</button>
@@ -1740,6 +1939,7 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
         arenaDeep: false,
         projects: [],
         activeProjectId: null,
+        sessionFilter: 'active',
         projectSearchQuery: '',
         pendingImageDataUrl: null,
         pendingFile: null,
@@ -1748,6 +1948,7 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
         routingMode: 'auto',
         selectedModel: 'auto',
         taskMode: 'auto',
+        holoMode: 'neural',
         sending: false,
         currentArtifact: null,
         recognition: null,
@@ -1774,6 +1975,16 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
       const artifactCodePre = $('artifactCodePre');
       const drawerTitle = $('drawerTitle');
 
+      function readPref(k) {
+        try { return window.localStorage.getItem(k) || ''; } catch { return ''; }
+      }
+      function writePref(k, v) {
+        try {
+          if (v) window.localStorage.setItem(k, v);
+          else window.localStorage.removeItem(k);
+        } catch {}
+      }
+
       // ---------------- EMERALD PRECISION DARK / LIGHT THEME TOGGLE ----------------
       function readThemeCookie() {
         const m = document.cookie.match(/(?:^|; )fag_theme=(light|dark)/);
@@ -1798,7 +2009,9 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
       $('themeToggleBtn')?.addEventListener('click', toggleTheme);
       $('loginThemeBtn')?.addEventListener('click', toggleTheme);
 
-      // ---------------- PWA REGISTRATION & CROSS-PLATFORM INSTALL CENTER ----------------
+      // ---------------- PWA REGISTRATION & AUTO-HIDE INSTALL WHEN INSTALLED ----------------
+      const PWA_INSTALLED_KEY = 'fag_pwa_installed';
+
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.register('/sw.js').catch(() => {});
       }
@@ -1811,8 +2024,43 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
       }
 
       function isStandaloneInstalled() {
-        return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+        const qs = new URLSearchParams(window.location.search);
+        if (qs.get('source') === 'pwa') {
+          writePref(PWA_INSTALLED_KEY, '1');
+          return true;
+        }
+        const mediaInstalled =
+          window.matchMedia('(display-mode: standalone)').matches ||
+          window.matchMedia('(display-mode: fullscreen)').matches ||
+          window.matchMedia('(display-mode: window-controls-overlay)').matches ||
+          window.navigator.standalone === true ||
+          (document.referrer || '').startsWith('android-app://');
+        if (mediaInstalled) {
+          writePref(PWA_INSTALLED_KEY, '1');
+          return true;
+        }
+        return readPref(PWA_INSTALLED_KEY) === '1';
       }
+
+      function syncInstallButtonsVisibility() {
+        const installed = isStandaloneInstalled();
+        document.body.classList.toggle('pwa-installed', installed);
+        document.querySelectorAll('.pwa-install-trigger').forEach((el) => {
+          el.style.display = installed ? 'none' : '';
+        });
+        if (installed) {
+          $('installModal')?.classList.remove('open');
+        }
+      }
+      syncInstallButtonsVisibility();
+      try {
+        window.matchMedia('(display-mode: standalone)').addEventListener('change', syncInstallButtonsVisibility);
+      } catch {}
+      window.addEventListener('appinstalled', () => {
+        writePref(PWA_INSTALLED_KEY, '1');
+        state.deferredPwaPrompt = null;
+        syncInstallButtonsVisibility();
+      });
 
       function renderInstallPanel(os) {
         state.installOsTab = os;
@@ -1837,7 +2085,7 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
             '<div class="install-step-list">' +
               '<div class="install-step"><span class="install-step-num">1</span><div><strong>الطريقة الأسرع (مثبّت ويندوز المباشر):</strong> حمّل ملف <code>Install-FreeAI-Gateway-Windows.bat</code> وشغّله ليُنشئ تلقائياً أيقونة على سطح المكتب وفي قائمة ابدأ (Start Menu) ويفتح التطبيق بنافذة مستقلة تماماً.</div></div>' +
               '<div class="install-step"><span class="install-step-num">2</span><div><strong>التثبيت من Edge أو Chrome:</strong> اضغط أيقونة التثبيت <strong>(⊕)</strong> في شريط العنوان أعلى المتصفح، ثم اختر <strong>تثبيت (Install)</strong>.</div></div>' +
-              '<div class="install-step"><span class="install-step-num">3</span><div>يدعم <strong>Window Controls Overlay</strong> واختصارات البدء السريع (صورة FLUX / سيرة ذاتية PDF).</div></div>' +
+              '<div class="install-step"><span class="install-step-num">3</span><div>يختفي زر التثبيت تلقائياً بمجرد تشغيل التطبيق المثبّت.</div></div>' +
             '</div>';
         } else if (os === 'android') {
           body.innerHTML =
@@ -1847,7 +2095,7 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
             '<div class="install-step-list">' +
               '<div class="install-step"><span class="install-step-num">1</span><div>افتح رابط التطبيق باستخدام متصفح <strong>Google Chrome</strong> أو <strong>Samsung Internet</strong>.</div></div>' +
               '<div class="install-step"><span class="install-step-num">2</span><div>اضغط على قائمة المتصفح <strong>(⋮)</strong> أعلى الشاشة، ثم اختر <strong>«تثبيت التطبيق» (Install app)</strong> أو <strong>«إضافة إلى الشاشة الرئيسية»</strong>.</div></div>' +
-              '<div class="install-step"><span class="install-step-num">3</span><div>سيظهر التطبيق بأيقونته عالية الدقة (PNG 512px) ضمن درج التطبيقات ويعمل بملء الشاشة مع دعم المايكروفون والاختصارات السريعة.</div></div>' +
+              '<div class="install-step"><span class="install-step-num">3</span><div>سيظهر التطبيق بأيقونته عالية الدقة ضمن التطبيقات ويختفي زر التثبيت داخل الواجهة تلقائياً.</div></div>' +
             '</div>';
         } else {
           body.innerHTML =
@@ -1855,7 +2103,7 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
               '<div class="install-step"><span class="install-step-num">1</span><div>افتح رابط التطبيق في متصفح <strong>Safari</strong> على iPhone أو iPad.</div></div>' +
               '<div class="install-step"><span class="install-step-num">2</span><div>اضغط على زر <strong>المشاركة (⬆️ Share)</strong> في الشريط السفلي لمتصفح Safari.</div></div>' +
               '<div class="install-step"><span class="install-step-num">3</span><div>مرّر للأسفل واختر <strong>«إضافة إلى الشاشة الرئيسية» (Add to Home Screen)</strong> ثم اضغط <strong>«إضافة» (Add)</strong>.</div></div>' +
-              '<div class="install-step"><span class="install-step-num">✓</span><div>مجهّز بأيقونة <strong>Apple Touch Icon 180×180 PNG</strong> ووضع ملء الشاشة الأصلي (<code>black-translucent</code>).</div></div>' +
+              '<div class="install-step"><span class="install-step-num">✓</span><div>مجهّز بأيقونة <strong>Apple Touch Icon 180×180 PNG</strong> ووضع ملء الشاشة الأصلي.</div></div>' +
             '</div>';
         }
 
@@ -1864,14 +2112,23 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
           nativeBtn.addEventListener('click', async () => {
             if (!state.deferredPwaPrompt) return;
             state.deferredPwaPrompt.prompt();
-            await state.deferredPwaPrompt.userChoice;
+            const choice = await state.deferredPwaPrompt.userChoice;
             state.deferredPwaPrompt = null;
-            renderInstallPanel(state.installOsTab);
+            if (choice && choice.outcome === 'accepted') {
+              writePref(PWA_INSTALLED_KEY, '1');
+              syncInstallButtonsVisibility();
+            } else {
+              renderInstallPanel(state.installOsTab);
+            }
           });
         }
       }
 
       function openInstallModal() {
+        if (isStandaloneInstalled()) {
+          syncInstallButtonsVisibility();
+          return;
+        }
         renderInstallPanel(detectPlatformOs());
         $('installModal').classList.add('open');
       }
@@ -1879,9 +2136,13 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
       window.addEventListener('beforeinstallprompt', (e) => {
         e.preventDefault();
         state.deferredPwaPrompt = e;
+        if (readPref(PWA_INSTALLED_KEY) === '1' && !window.matchMedia('(display-mode: standalone)').matches) {
+          writePref(PWA_INSTALLED_KEY, '');
+          syncInstallButtonsVisibility();
+        }
       });
-      $('installPwaBtn').addEventListener('click', openInstallModal);
-      $('loginInstallBtn').addEventListener('click', openInstallModal);
+      $('installPwaBtn')?.addEventListener('click', openInstallModal);
+      $('loginInstallBtn')?.addEventListener('click', openInstallModal);
       $('closeInstallModalBtn').addEventListener('click', () => $('installModal').classList.remove('open'));
       $('installModal').addEventListener('click', (e) => { if (e.target.id === 'installModal') $('installModal').classList.remove('open'); });
       $('installTabs').addEventListener('click', (e) => {
@@ -1913,9 +2174,23 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
       }
       if (TURNSTILE_SITE_KEY) initTurnstileWidget();
 
-      // ---------------- API CLIENT (HttpOnly Cookies — Zero localStorage Secrets) ----------------
+      // ---------------- PERMANENT SESSION & API CLIENT ----------------
+      const SAVED_EMAIL_KEY = 'fag_saved_email';
+      const SAVED_TAB_KEY = 'fag_saved_auth_tab';
+      const SESSION_RECOVERY_KEY = 'fag_session_recovery_v6';
+      const CACHED_USER_KEY = 'fag_auth_profile_v6';
+
+      function getAuthHeaders(extra = {}) {
+        const headers = { ...extra };
+        const recTok = readPref(SESSION_RECOVERY_KEY);
+        if (recTok && recTok.startsWith('fag_s1.') && !headers['X-Session-Token']) {
+          headers['X-Session-Token'] = recTok;
+        }
+        return headers;
+      }
+
       async function apiFetch(path, options = {}) {
-        const headers = { ...(options.headers || {}) };
+        const headers = getAuthHeaders(options.headers || {});
         if (options.body && typeof options.body === 'string' && !headers['Content-Type']) {
           headers['Content-Type'] = 'application/json';
         }
@@ -1931,22 +2206,8 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
         return data;
       }
 
-      // ---------------- MULTI-TENANT AUTH UI & REMEMBERED EMAIL ----------------
       if (!ALLOW_PUBLIC_SIGNUP) {
         $('registerTabBtn').style.display = 'none';
-      }
-
-      const SAVED_EMAIL_KEY = 'fag_saved_email';
-      const SAVED_TAB_KEY = 'fag_saved_auth_tab';
-
-      function readPref(k) {
-        try { return window.localStorage.getItem(k) || ''; } catch { return ''; }
-      }
-      function writePref(k, v) {
-        try {
-          if (v) window.localStorage.setItem(k, v);
-          else window.localStorage.removeItem(k);
-        } catch {}
       }
 
       function hydrateSavedLoginPrefs() {
@@ -1989,6 +2250,23 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
 
       function cleanInputSecret(val) {
         return String(val || '').replace(/[\\u200B-\\u200F\\u202A-\\u202E\\u2066-\\u2069\\uFEFF\\r\\n]/g, '').trim();
+      }
+
+      function persistVerifiedSession(authData, rememberMe = true) {
+        if (rememberMe && authData?.user) {
+          writePref(CACHED_USER_KEY, JSON.stringify(authData.user));
+          if (authData.sessionRecoveryToken && authData.sessionRecoveryToken.startsWith('fag_s1.')) {
+            writePref(SESSION_RECOVERY_KEY, authData.sessionRecoveryToken);
+          }
+        } else if (!rememberMe) {
+          writePref(CACHED_USER_KEY, '');
+          writePref(SESSION_RECOVERY_KEY, '');
+        }
+      }
+
+      function clearPersistedSession() {
+        writePref(CACHED_USER_KEY, '');
+        writePref(SESSION_RECOVERY_KEY, '');
       }
 
       authForm.addEventListener('submit', async (e) => {
@@ -2062,6 +2340,7 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
           } else {
             writePref(SAVED_EMAIL_KEY, '');
           }
+          persistVerifiedSession(authData, rememberMe);
           await bootStudio(authData);
           loginOverlay.classList.add('hidden');
         } catch (err) {
@@ -2074,6 +2353,7 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
 
       $('logoutBtn').addEventListener('click', async () => {
         await apiFetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+        clearPersistedSession();
         state.user = null;
         state.projects = [];
         state.messages = [];
@@ -2084,14 +2364,14 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
       });
 
       function localCacheKey() {
-        return 'fag_local_cache_v3:' + (state.user?.id || 'anon');
+        return 'fag_local_cache_v6:' + (state.user?.id || 'anon');
       }
       function saveLocalHistoryBackup() {
-        if (!state.user || state.status?.bindings?.db) return;
+        if (!state.user) return;
         try {
           const raw = window.localStorage.getItem(localCacheKey());
           const store = raw ? JSON.parse(raw) : { projects: [], messagesByProject: {} };
-          if (state.projects.length) store.projects = state.projects.slice(0, 30);
+          if (state.projects.length) store.projects = state.projects.slice(0, 50);
           if (state.activeProjectId && state.messages.length) {
             store.messagesByProject[state.activeProjectId] = state.messages.slice(-60).map((m) => ({
               ...m,
@@ -2106,16 +2386,30 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
       function readLocalHistoryBackup() {
         if (!state.user) return { projects: [], messagesByProject: {} };
         try {
-          const raw = window.localStorage.getItem(localCacheKey());
+          const raw =
+            window.localStorage.getItem(localCacheKey()) ||
+            window.localStorage.getItem('fag_local_cache_v3:' + (state.user?.id || 'anon'));
           return raw ? JSON.parse(raw) : { projects: [], messagesByProject: {} };
         } catch {
           return { projects: [], messagesByProject: {} };
         }
       }
 
+      function applyUserToHeaderUI(user) {
+        if (!user) return;
+        state.user = user;
+        const userEmailText = user.email && !user.email.endsWith('.local') ? ' · ' + user.email : '';
+        $('sidebarUserName').textContent = (user.displayName || user.email) + userEmailText;
+        $('sidebarUserName').title = user.email || user.displayName || '';
+        $('sidebarUserRole').textContent = user.role === 'admin' ? 'ADMIN' : state.hasByok ? 'BYOK ∞' : 'USER';
+        const isAdmin = user.role === 'admin';
+        $('openAdminBtn').style.display = isAdmin ? 'inline-flex' : 'none';
+        $('resetCooldownsBtn').style.display = isAdmin ? 'inline-flex' : 'none';
+      }
+
       async function init() {
+        syncInstallButtonsVisibility();
         hydrateSavedLoginPrefs();
-        // Apply PWA shortcut mode (?mode=image|document|code|video|auto) or ?view=imageStudio|arena
         const qs = new URLSearchParams(window.location.search);
         const qsMode = qs.get('mode');
         if (qsMode && ['auto', 'code', 'document', 'image', 'video'].includes(qsMode)) {
@@ -2125,30 +2419,54 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
         if (qsView && ['chat', 'imageStudio', 'arena'].includes(qsView)) {
           switchWorkspace(qsView);
         }
+
+        // Instant zero-password-flash boot from verified cached profile while /api/auth/me refreshes in background
+        let cachedUser = null;
+        try {
+          const rawUser = readPref(CACHED_USER_KEY);
+          if (rawUser) cachedUser = JSON.parse(rawUser);
+        } catch {}
+
+        if (cachedUser && cachedUser.id) {
+          applyUserToHeaderUI(cachedUser);
+          const local = readLocalHistoryBackup();
+          if (Array.isArray(local.projects) && local.projects.length) {
+            state.projects = local.projects;
+          }
+          renderProjectsList();
+          renderSessionTabsBar();
+          renderMessages();
+          loginOverlay.classList.add('hidden');
+        }
+
         try {
           const me = await apiFetch('/api/auth/me');
+          if (me?.sessionRecoveryToken) {
+            persistVerifiedSession(me, true);
+          } else if (me?.user && cachedUser) {
+            writePref(CACHED_USER_KEY, JSON.stringify(me.user));
+          }
           await bootStudio(me);
           loginOverlay.classList.add('hidden');
-        } catch {
-          loginOverlay.classList.remove('hidden');
+        } catch (err) {
+          if (err && (err.status === 401 || err.status === 403)) {
+            clearPersistedSession();
+            state.user = null;
+            loginOverlay.classList.remove('hidden');
+          } else if (!cachedUser) {
+            loginOverlay.classList.remove('hidden');
+          }
         }
       }
 
       async function bootStudio(initialData = null) {
         const me = initialData && initialData.user ? initialData : await apiFetch('/api/auth/me');
-        state.user = me.user;
         state.todayUsage = me.todayUsage || state.todayUsage;
         state.hasByok = Boolean(me.hasByok);
-
-        const userEmailText = state.user.email && !state.user.email.endsWith('.local') ? ' · ' + state.user.email : '';
-        $('sidebarUserName').textContent = (state.user.displayName || state.user.email) + userEmailText;
-        $('sidebarUserName').title = state.user.email || state.user.displayName || '';
-        $('sidebarUserRole').textContent = state.user.role === 'admin' ? 'ADMIN' : state.hasByok ? 'BYOK ∞' : 'USER';
-        const isAdmin = state.user.role === 'admin';
-        $('openAdminBtn').style.display = isAdmin ? 'inline-flex' : 'none';
-        $('resetCooldownsBtn').style.display = isAdmin ? 'inline-flex' : 'none';
+        applyUserToHeaderUI(me.user);
 
         await Promise.all([loadStatus(), loadProjects()]);
+        renderSessionTabsBar();
         renderMessages();
       }
 
@@ -2166,20 +2484,36 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
       async function loadProjects() {
         try {
           const data = await apiFetch('/api/projects');
-          const serverProjects = data.projects || [];
+          const serverProjects = (data.projects || []).map((p) => ({
+            ...p,
+            session_status: p.session_status === 'done' ? 'done' : 'active',
+          }));
+          const local = readLocalHistoryBackup();
+          const map = new Map();
           if (!state.status?.bindings?.db) {
-            const local = readLocalHistoryBackup();
-            const map = new Map();
-            for (const p of local.projects || []) map.set(p.id, p);
-            for (const p of serverProjects) map.set(p.id, p);
-            state.projects = Array.from(map.values()).sort((a, b) => (b.updated_at || 0) - (a.updated_at || 0));
-          } else {
-            state.projects = serverProjects;
+            for (const p of local.projects || []) {
+              map.set(p.id, { ...p, session_status: p.session_status === 'done' ? 'done' : 'active' });
+            }
           }
+          for (const p of serverProjects) {
+            const localCopy = (local.projects || []).find((lp) => lp.id === p.id);
+            map.set(p.id, {
+              ...p,
+              session_status: p.session_status || localCopy?.session_status || 'active',
+            });
+          }
+          state.projects = Array.from(map.values()).sort((a, b) => (b.updated_at || 0) - (a.updated_at || 0));
           renderProjectsList();
+          renderSessionTabsBar();
           updateProjectToolbar();
           saveLocalHistoryBackup();
         } catch (err) {
+          const local = readLocalHistoryBackup();
+          if (local.projects?.length) {
+            state.projects = local.projects;
+            renderProjectsList();
+            renderSessionTabsBar();
+          }
           console.error('Projects error:', err);
         }
       }
@@ -2193,58 +2527,210 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
       async function selectProject(projectId) {
         state.activeProjectId = projectId;
         closeMobileSidebar();
+        closeArtifactDrawer();
         renderProjectsList();
+        renderSessionTabsBar();
         updateProjectToolbar();
+        const local = readLocalHistoryBackup();
         try {
           const data = await apiFetch('/api/projects/' + encodeURIComponent(projectId) + '/messages');
           state.messages = data.messages || [];
           renderMessages();
           saveLocalHistoryBackup();
         } catch (err) {
-          const local = readLocalHistoryBackup();
-          if (local.messagesByProject && local.messagesByProject[projectId]) {
-            state.messages = local.messagesByProject[projectId];
-            renderMessages();
-          } else {
-            console.error('Messages error:', err);
+          const localProj = state.projects.find((p) => p.id === projectId);
+          const localMsgs = local.messagesByProject?.[projectId] || [];
+          state.messages = localMsgs;
+          renderMessages();
+          if (err?.status === 404 && localProj) {
+            apiFetch('/api/projects/restore', {
+              method: 'POST',
+              body: JSON.stringify({
+                id: projectId,
+                title: localProj.title,
+                systemPrompt: localProj.system_prompt || '',
+                sessionStatus: localProj.session_status || 'active',
+                messages: localMsgs,
+              }),
+            }).catch(() => {});
           }
         }
       }
 
-      // ---------------- PROJECTS SIDEBAR ----------------
+      // ---------------- MULTI-SESSION TASK ISOLATION (ACTIVE vs DONE) ----------------
+      function startNewIsolatedChat() {
+        switchWorkspace('chat');
+        state.activeProjectId = null;
+        state.messages = [];
+        closeArtifactDrawer();
+        closeMobileSidebar();
+        if (state.sessionFilter === 'done') {
+          state.sessionFilter = 'active';
+          syncSessionFilterButtons();
+        }
+        renderProjectsList();
+        renderSessionTabsBar();
+        updateProjectToolbar();
+        renderMessages();
+        promptInput.focus();
+      }
+
+      function syncSessionFilterButtons() {
+        const activeCount = state.projects.filter((p) => p.session_status !== 'done').length;
+        const doneCount = state.projects.filter((p) => p.session_status === 'done').length;
+        if ($('filterActiveBtn')) $('filterActiveBtn').textContent = 'الحالية (' + activeCount + ')';
+        if ($('filterDoneBtn')) $('filterDoneBtn').textContent = 'المنفّذة ✓ (' + doneCount + ')';
+        if ($('filterAllBtn')) $('filterAllBtn').textContent = 'الكل (' + state.projects.length + ')';
+        document.querySelectorAll('#sessionFilterTabs .session-filter-btn').forEach((b) => {
+          b.classList.toggle('active', b.getAttribute('data-sess-filter') === state.sessionFilter);
+        });
+      }
+
+      $('sessionFilterTabs')?.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-sess-filter]');
+        if (!btn) return;
+        state.sessionFilter = btn.getAttribute('data-sess-filter') || 'active';
+        syncSessionFilterButtons();
+        renderProjectsList();
+      });
+
+      async function toggleSessionDoneStatus(projectId) {
+        const proj = state.projects.find((p) => p.id === projectId);
+        if (!proj) return;
+        const nextStatus = proj.session_status === 'done' ? 'active' : 'done';
+        proj.session_status = nextStatus;
+        proj.updated_at = Date.now();
+        saveLocalHistoryBackup();
+        renderProjectsList();
+        renderSessionTabsBar();
+        try {
+          await apiFetch('/api/projects/' + encodeURIComponent(projectId), {
+            method: 'PATCH',
+            body: JSON.stringify({ sessionStatus: nextStatus }),
+          });
+        } catch (err) {
+          if (err?.status === 404) {
+            const local = readLocalHistoryBackup();
+            await apiFetch('/api/projects/restore', {
+              method: 'POST',
+              body: JSON.stringify({
+                id: projectId,
+                title: proj.title,
+                systemPrompt: proj.system_prompt || '',
+                sessionStatus: nextStatus,
+                messages: local.messagesByProject?.[projectId] || [],
+              }),
+            }).catch(() => {});
+          }
+        }
+      }
+
+      function renderSessionTabsBar() {
+        const bar = $('sessionTabsBar');
+        if (!bar) return;
+        const activeSessions = state.projects.filter((p) => p.session_status !== 'done').slice(0, 8);
+        const currentProj = state.activeProjectId ? state.projects.find((p) => p.id === state.activeProjectId) : null;
+        if (currentProj && !activeSessions.some((p) => p.id === currentProj.id)) {
+          activeSessions.unshift(currentProj);
+        }
+
+        let html =
+          '<button type="button" class="session-tab-chip' + (!state.activeProjectId ? ' active' : '') + '" data-new-session="1" title="بدء جلسة جديدة مستقلة">' +
+            '<span>+ جلسة جديدة</span>' +
+          '</button>';
+
+        if (currentProj) {
+          const isDone = currentProj.session_status === 'done';
+          html +=
+            '<button type="button" class="session-isolate-btn" data-toggle-done="' + escapeAttr(currentProj.id) + '" title="عزل المهمة في قسم المنفّذة أو إعادتها للمهام الحالية">' +
+              (isDone ? '↺ إعادة للمهام الحالية' : '✓ إنهاء وعزل كمهمة منفّذة') +
+            '</button>';
+        }
+
+        for (const p of activeSessions) {
+          const isCur = p.id === state.activeProjectId;
+          const isDone = p.session_status === 'done';
+          html +=
+            '<button type="button" class="session-tab-chip' + (isCur ? ' active' : '') + (isDone ? ' is-done' : '') + '" data-select-session="' + escapeAttr(p.id) + '" title="' + escapeAttr(p.title) + '">' +
+              '<span class="session-dot' + (isDone ? ' done' : '') + '"></span>' +
+              '<span class="t-label">' + escapeHtml(p.title) + '</span>' +
+            '</button>';
+        }
+        bar.innerHTML = html;
+      }
+
+      $('sessionTabsBar')?.addEventListener('click', async (e) => {
+        if (e.target.closest('[data-new-session]')) {
+          startNewIsolatedChat();
+          return;
+        }
+        const doneId = e.target.closest('[data-toggle-done]')?.getAttribute('data-toggle-done');
+        if (doneId) {
+          await toggleSessionDoneStatus(doneId);
+          return;
+        }
+        const selId = e.target.closest('[data-select-session]')?.getAttribute('data-select-session');
+        if (selId) {
+          await selectProject(selId);
+        }
+      });
+
       $('projectSearchInput').addEventListener('input', (e) => {
         state.projectSearchQuery = e.target.value.trim().toLowerCase();
         renderProjectsList();
       });
 
       function renderProjectsList() {
+        syncSessionFilterButtons();
         const q = state.projectSearchQuery;
-        const filtered = q ? state.projects.filter((p) => String(p.title || '').toLowerCase().includes(q)) : state.projects;
+        let filtered = state.projects;
+        if (state.sessionFilter === 'active') {
+          filtered = filtered.filter((p) => p.session_status !== 'done');
+        } else if (state.sessionFilter === 'done') {
+          filtered = filtered.filter((p) => p.session_status === 'done');
+        }
+        if (q) {
+          filtered = filtered.filter((p) => String(p.title || '').toLowerCase().includes(q));
+        }
         $('projectCountLabel').textContent = String(filtered.length);
         if (filtered.length === 0) {
-          projectsList.innerHTML = '<div style="padding:12px 10px; font-size:12.5px; color:var(--text-muted); text-align:center;">' + (q ? 'لا نتائج.' : 'ابدأ مشروعك الأول الآن.') + '</div>';
+          const emptyMsg = q
+            ? 'لا نتائج مطابقة.'
+            : state.sessionFilter === 'done'
+            ? 'لا توجد مهام منفّذة بعد. اضغط (✓) على أي جلسة لعزلها هنا.'
+            : 'لا توجد جلسات حالية. اضغط «+ محادثة جديدة» للبدء.';
+          projectsList.innerHTML = '<div style="padding:12px 10px; font-size:12px; color:var(--text-muted); text-align:center; line-height:1.6;">' + emptyMsg + '</div>';
           return;
         }
         projectsList.innerHTML = filtered.map((p) => {
           const active = p.id === state.activeProjectId ? ' active' : '';
+          const isDone = p.session_status === 'done';
           return '<div class="project-item' + active + '" data-pid="' + escapeAttr(p.id) + '">' +
-            '<span class="project-title" title="' + escapeAttr(p.title) + '">' + escapeHtml(p.title) + '</span>' +
+            '<span class="project-title" title="' + escapeAttr(p.title) + '">' + (isDone ? '✓ ' : '') + escapeHtml(p.title) + '</span>' +
             '<div class="project-actions">' +
-              '<button type="button" class="icon-mini-btn" data-rename="' + escapeAttr(p.id) + '" title="تعديل">✎</button>' +
-              '<button type="button" class="icon-mini-btn danger" data-delete="' + escapeAttr(p.id) + '" title="حذف">🗑</button>' +
+              '<button type="button" class="icon-mini-btn" data-mark-status="' + escapeAttr(p.id) + '" title="' + (isDone ? 'إعادة للمهام الحالية' : 'نقل للمهام المنفّذة') + '">' + (isDone ? '↺' : '✓') + '</button>' +
+              '<button type="button" class="icon-mini-btn" data-rename="' + escapeAttr(p.id) + '" title="تعديل الاسم">✎</button>' +
+              '<button type="button" class="icon-mini-btn danger" data-delete="' + escapeAttr(p.id) + '" title="حذف الجلسة">🗑</button>' +
             '</div>' +
           '</div>';
         }).join('');
       }
 
       projectsList.addEventListener('click', async (e) => {
+        const statusId = e.target.closest('[data-mark-status]')?.getAttribute('data-mark-status');
+        if (statusId) {
+          e.stopPropagation();
+          await toggleSessionDoneStatus(statusId);
+          return;
+        }
         const renameId = e.target.closest('[data-rename]')?.getAttribute('data-rename');
         if (renameId) {
           e.stopPropagation();
           const proj = state.projects.find((p) => p.id === renameId);
-          const nextTitle = prompt('الاسم الجديد للمشروع:', proj?.title || '');
+          const nextTitle = prompt('الاسم الجديد للجلسة:', proj?.title || '');
           if (nextTitle && nextTitle.trim()) {
-            await apiFetch('/api/projects/' + encodeURIComponent(renameId), { method: 'PATCH', body: JSON.stringify({ title: nextTitle.trim() }) });
+            if (proj) { proj.title = nextTitle.trim(); saveLocalHistoryBackup(); }
+            await apiFetch('/api/projects/' + encodeURIComponent(renameId), { method: 'PATCH', body: JSON.stringify({ title: nextTitle.trim() }) }).catch(() => {});
             await loadProjects();
           }
           return;
@@ -2252,8 +2738,18 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
         const deleteId = e.target.closest('[data-delete]')?.getAttribute('data-delete');
         if (deleteId) {
           e.stopPropagation();
-          if (!confirm('حذف المشروع وجميع رسائله؟')) return;
-          await apiFetch('/api/projects/' + encodeURIComponent(deleteId), { method: 'DELETE' });
+          if (!confirm('حذف الجلسة وجميع رسائلها؟')) return;
+          state.projects = state.projects.filter((p) => p.id !== deleteId);
+          try {
+            const raw = window.localStorage.getItem(localCacheKey());
+            if (raw) {
+              const store = JSON.parse(raw);
+              store.projects = (store.projects || []).filter((p) => p.id !== deleteId);
+              if (store.messagesByProject) delete store.messagesByProject[deleteId];
+              window.localStorage.setItem(localCacheKey(), JSON.stringify(store));
+            }
+          } catch {}
+          await apiFetch('/api/projects/' + encodeURIComponent(deleteId), { method: 'DELETE' }).catch(() => {});
           if (state.activeProjectId === deleteId) {
             state.activeProjectId = null;
             state.messages = [];
@@ -2268,16 +2764,8 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
         if (item) await selectProject(item.getAttribute('data-pid'));
       });
 
-      $('newProjectBtn').addEventListener('click', () => {
-        state.activeProjectId = null;
-        state.messages = [];
-        closeArtifactDrawer();
-        closeMobileSidebar();
-        renderProjectsList();
-        updateProjectToolbar();
-        renderMessages();
-        promptInput.focus();
-      });
+      $('newProjectBtn').addEventListener('click', startNewIsolatedChat);
+      $('topNewChatBtn')?.addEventListener('click', startNewIsolatedChat);
 
       $('projectSysPromptBtn').addEventListener('click', () => {
         const proj = state.projects.find((p) => p.id === state.activeProjectId);
@@ -2297,13 +2785,16 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
 
       $('exportProjectMdBtn').addEventListener('click', async () => {
         if (!state.activeProjectId) return;
-        const res = await fetch('/api/projects/' + encodeURIComponent(state.activeProjectId) + '/export?format=md', { credentials: 'same-origin' });
+        const res = await fetch('/api/projects/' + encodeURIComponent(state.activeProjectId) + '/export?format=md', {
+          headers: getAuthHeaders(),
+          credentials: 'same-origin',
+        });
         if (!res.ok) return;
         const blob = new Blob([await res.text()], { type: 'text/markdown;charset=utf-8' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = 'project-' + state.activeProjectId.slice(0, 8) + '.md';
+        a.download = 'session-' + state.activeProjectId.slice(0, 8) + '.md';
         a.click();
         setTimeout(() => URL.revokeObjectURL(url), 3000);
       });
@@ -2981,9 +3472,11 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
 
       $('topApiBtn').addEventListener('click', openApiModal);
       $('closeApiModalBtn').addEventListener('click', () => $('apiModal').classList.remove('open'));
-      $('mobileNewChatBtn')?.addEventListener('click', () => {
-        switchWorkspace('chat');
-        $('newProjectBtn').click();
+      document.addEventListener('keydown', (e) => {
+        if (e.altKey && (e.key === 'n' || e.key === 'N')) {
+          e.preventDefault();
+          startNewIsolatedChat();
+        }
       });
 
       // ---------------- v4.0 SELF-LEARNING MEMORY & OFFLINE KNOWLEDGE ENGINE ----------------
@@ -3304,8 +3797,16 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
         promptInput.focus();
       });
 
-      // ---------------- v5.0 INTERACTIVE 3D SCI-FI HOLOGRAPHIC NEURAL CORE ----------------
+      // ---------------- v6.0 AUTONOMOUS 3D HOLOGRAPHIC COMMAND SIMULATION ----------------
       let holoAnimId = null;
+      let holoPulses = [];
+
+      function trigger3dEnergyBurst(count = 7) {
+        for (let i = 0; i < count; i++) {
+          holoPulses.push({ idx: Math.floor(Math.random() * 240), p: 0, speed: 0.03 + Math.random() * 0.03 });
+        }
+      }
+
       function mountNeural3DCore() {
         if (holoAnimId) { cancelAnimationFrame(holoAnimId); holoAnimId = null; }
         const canvas = $('neural3dCanvas');
@@ -3314,12 +3815,12 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
         const ctx = canvas.getContext('2d');
         if (!ctx) return;
 
-        let rotY = 0.4, rotX = 0.25, velY = 0.007, velX = 0.002;
+        let rotY = 0.42, rotX = 0.24, velY = 0.007, velX = 0.0018;
         let dragging = false, lastX = 0, lastY = 0;
 
-        // Generate 48 Fibonacci-sphere 3D vertices
+        // 64 Fibonacci-sphere 3D neural vertices + starfield
         const pts = [];
-        const N = 48;
+        const N = 64;
         const golden = Math.PI * (3 - Math.sqrt(5));
         for (let i = 0; i < N; i++) {
           const y = 1 - (i / (N - 1)) * 2;
@@ -3328,35 +3829,57 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
           pts.push({ x: Math.cos(theta) * r, y, z: Math.sin(theta) * r });
         }
 
-        // Precompute nearby geodesic edges
         const edges = [];
         for (let i = 0; i < N; i++) {
           for (let j = i + 1; j < N; j++) {
             const dx = pts[i].x - pts[j].x, dy = pts[i].y - pts[j].y, dz = pts[i].z - pts[j].z;
-            if (dx * dx + dy * dy + dz * dz < 0.44) edges.push([i, j]);
+            if (dx * dx + dy * dy + dz * dz < 0.34) edges.push([i, j]);
           }
         }
 
-        const onDown = (cx, cy) => { dragging = true; lastX = cx; lastY = cy; };
+        const stars = Array.from({ length: 34 }, (_, i) => ({
+          x: Math.sin(i * 12.7) * 2.1,
+          y: Math.cos(i * 7.3) * 1.3,
+          z: (i % 5) * 0.35,
+          s: 0.8 + (i % 3) * 0.55,
+        }));
+
+        const onDown = (cx, cy, target) => {
+          if (target && target.closest && target.closest('[data-holo-mode]')) return;
+          dragging = true;
+          lastX = cx;
+          lastY = cy;
+          trigger3dEnergyBurst(8);
+        };
         const onMove = (cx, cy) => {
           if (!dragging) return;
           const dx = cx - lastX, dy = cy - lastY;
           lastX = cx; lastY = cy;
           rotY += dx * 0.011;
-          rotX += dy * 0.011;
-          velY = dx * 0.0018;
-          velX = dy * 0.0018;
+          rotX = Math.max(-1.25, Math.min(1.25, rotX + dy * 0.011));
+          velY = dx * 0.0022;
+          velX = dy * 0.0022;
         };
         const onUp = () => { dragging = false; };
-        stage.onmousedown = (e) => onDown(e.clientX, e.clientY);
+
+        stage.onmousedown = (e) => onDown(e.clientX, e.clientY, e.target);
         window.addEventListener('mousemove', (e) => { if (dragging) onMove(e.clientX, e.clientY); });
         window.addEventListener('mouseup', onUp);
-        stage.ontouchstart = (e) => { if (e.touches[0]) onDown(e.touches[0].clientX, e.touches[0].clientY); };
+        stage.ontouchstart = (e) => { if (e.touches[0]) onDown(e.touches[0].clientX, e.touches[0].clientY, e.target); };
         stage.ontouchmove = (e) => { if (dragging && e.touches[0]) onMove(e.touches[0].clientX, e.touches[0].clientY); };
         stage.ontouchend = onUp;
 
         let t = 0;
         const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+        function project3D(x, y, z, cosY, sinY, cosX, sinX, cx, cy, radius, fov) {
+          const x1 = x * cosY - z * sinY;
+          const z1 = x * sinY + z * cosY;
+          const y2 = y * cosX - z1 * sinX;
+          const z2 = y * sinX + z1 * cosX;
+          const sc = fov / (fov + z2);
+          return { px: cx + x1 * radius * sc, py: cy + y2 * radius * sc, z: z2, sc };
+        }
 
         function drawFrame() {
           if (!document.body.contains(canvas)) { holoAnimId = null; return; }
@@ -3370,75 +3893,127 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
           ctx.clearRect(0, 0, cw, ch);
 
-          t += 0.018;
+          const speedBoost = state.sending ? 2.2 : 1;
+          t += 0.018 * speedBoost;
           if (!dragging) {
-            rotY += velY;
+            rotY += velY * speedBoost;
             rotX += velX;
-            velY += (0.0065 - velY) * 0.03;
-            velX += (0.0018 - velX) * 0.03;
+            velY += (0.0068 - velY) * 0.03;
+            velX += (0.0014 - velX) * 0.03;
+          }
+          if (Math.random() < (state.sending ? 0.35 : 0.14) && edges.length) {
+            holoPulses.push({ idx: Math.floor(Math.random() * edges.length), p: 0, speed: 0.036 * speedBoost });
           }
 
           const cx = cw / 2, cy = ch / 2;
-          const radius = Math.min(cw, ch) * 0.34;
-          const fov = 3.2;
+          const radius = Math.min(cw, ch) * 0.33;
+          const fov = 3.25;
           const isLight = document.documentElement.getAttribute('data-theme') === 'light';
           const isOffline = navigator.onLine === false;
           const primaryRgb = isOffline ? '245, 158, 11' : isLight ? '5, 150, 105' : '16, 185, 129';
           const secondaryRgb = isOffline ? '251, 191, 36' : '6, 182, 212';
 
+          // Perspective holographic floor grid
+          ctx.strokeStyle = 'rgba(' + primaryRgb + ', 0.09)';
+          ctx.lineWidth = 0.75;
+          const floorY = ch * 0.82;
+          for (let g = -4; g <= 4; g++) {
+            ctx.beginPath();
+            ctx.moveTo(cx + g * 24, floorY - 18);
+            ctx.lineTo(cx + g * 64, ch);
+            ctx.stroke();
+          }
+
+          // Parallax starfield
+          for (let si = 0; si < stars.length; si++) {
+            const st = stars[si];
+            const sx = cx + ((st.x + Math.sin(t * 0.25 + si) * 0.08) * cw * 0.24);
+            const sy = cy + ((st.y + Math.cos(t * 0.2 + si) * 0.06) * ch * 0.34);
+            ctx.fillStyle = 'rgba(' + secondaryRgb + ', 0.28)';
+            ctx.beginPath();
+            ctx.arc(sx, sy, st.s, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
           // Core radial plasma aura
-          const aura = ctx.createRadialGradient(cx, cy, 4, cx, cy, radius * 1.45);
-          aura.addColorStop(0, 'rgba(' + primaryRgb + ', 0.28)');
-          aura.addColorStop(0.55, 'rgba(' + secondaryRgb + ', 0.08)');
+          const aura = ctx.createRadialGradient(cx, cy, 3, cx, cy, radius * 1.55);
+          aura.addColorStop(0, 'rgba(' + primaryRgb + ', 0.30)');
+          aura.addColorStop(0.52, 'rgba(' + secondaryRgb + ', 0.09)');
           aura.addColorStop(1, 'rgba(' + primaryRgb + ', 0)');
           ctx.fillStyle = aura;
           ctx.beginPath();
-          ctx.arc(cx, cy, radius * 1.45, 0, Math.PI * 2);
+          ctx.arc(cx, cy, radius * 1.55, 0, Math.PI * 2);
           ctx.fill();
 
           const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
           const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
 
-          // Draw 2 tilted 3D gyroscopic orbital rings
-          for (let ring = 0; ring < 2; ring++) {
+          // 3 gyroscopic orbital rings + 7 orbiting AI model satellites
+          for (let ring = 0; ring < 3; ring++) {
             ctx.beginPath();
-            const rMul = ring === 0 ? 1.24 : 1.42;
-            const tilt = ring === 0 ? 0.65 : -0.78;
-            const spin = ring === 0 ? t * 0.6 : -t * 0.45;
+            const rMul = ring === 0 ? 1.22 : ring === 1 ? 1.42 : 1.58;
+            const tilt = ring === 0 ? 0.65 : ring === 1 ? -0.76 : 0.14;
+            const spin = ring === 0 ? t * 0.62 : ring === 1 ? -t * 0.46 : t * 0.32;
             for (let s = 0; s <= 64; s++) {
               const a = (s / 64) * Math.PI * 2 + spin;
-              let rx = Math.cos(a) * rMul;
-              let ry = Math.sin(a) * rMul * Math.sin(tilt);
-              let rz = Math.sin(a) * rMul * Math.cos(tilt);
-              const x1 = rx * cosY - rz * sinY;
-              const z1 = rx * sinY + rz * cosY;
-              const y2 = ry * cosX - z1 * sinX;
-              const z2 = ry * sinX + z1 * cosX;
-              const sc = fov / (fov + z2);
-              const px = cx + x1 * radius * sc;
-              const py = cy + y2 * radius * sc;
-              if (s === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+              const rx = Math.cos(a) * rMul;
+              const ry = Math.sin(a) * rMul * Math.sin(tilt);
+              const rz = Math.sin(a) * rMul * Math.cos(tilt);
+              const pr = project3D(rx, ry, rz, cosY, sinY, cosX, sinX, cx, cy, radius, fov);
+              if (s === 0) ctx.moveTo(pr.px, pr.py); else ctx.lineTo(pr.px, pr.py);
             }
-            ctx.strokeStyle = 'rgba(' + (ring === 0 ? secondaryRgb : primaryRgb) + ', 0.34)';
-            ctx.lineWidth = 1.1;
+            ctx.strokeStyle = 'rgba(' + (ring === 1 ? secondaryRgb : primaryRgb) + ', ' + (ring === 2 ? '0.22' : '0.35') + ')';
+            ctx.lineWidth = 1.05;
             ctx.stroke();
+
+            // Orbiting satellite node on each ring
+            const satA = spin * 1.7 + ring * 2.1;
+            const satP = project3D(
+              Math.cos(satA) * rMul,
+              Math.sin(satA) * rMul * Math.sin(tilt),
+              Math.sin(satA) * rMul * Math.cos(tilt),
+              cosY, sinY, cosX, sinX, cx, cy, radius, fov
+            );
+            ctx.fillStyle = 'rgba(' + secondaryRgb + ', 0.95)';
+            ctx.beginPath();
+            ctx.arc(satP.px, satP.py, 3.3 * satP.sc, 0, Math.PI * 2);
+            ctx.fill();
           }
 
-          // Project 3D Fibonacci vertices
-          const proj = pts.map((p) => {
-            const x1 = p.x * cosY - p.z * sinY;
-            const z1 = p.x * sinY + p.z * cosY;
-            const y2 = p.y * cosX - z1 * sinX;
-            const z2 = p.y * sinX + z1 * cosX;
-            const sc = fov / (fov + z2);
-            return { px: cx + x1 * radius * sc, py: cy + y2 * radius * sc, z: z2, sc };
+          // Compute vertices for selected 3D simulation mode
+          const mode = state.holoMode || 'neural';
+          const activePts = pts.map((p, i) => {
+            if (mode === 'matrix') {
+              const u = (i / N) * Math.PI * 4 + t * 0.9;
+              const tube = 0.34;
+              const R = 0.88;
+              const v = (i % 8) * (Math.PI / 4) + t;
+              return {
+                x: (R + tube * Math.cos(v)) * Math.cos(u * 0.5),
+                y: tube * Math.sin(v) * 1.3,
+                z: (R + tube * Math.cos(v)) * Math.sin(u * 0.5),
+              };
+            }
+            if (mode === 'orbit') {
+              const band = (i % 4) * 0.28 + 0.42;
+              const ang = i * 0.65 + t * (0.4 + (i % 3) * 0.2);
+              return {
+                x: Math.cos(ang) * band,
+                y: ((i / N) - 0.5) * 1.15,
+                z: Math.sin(ang) * band,
+              };
+            }
+            const pulseScale = 1 + Math.sin(t * 2.2 + i * 0.3) * 0.035;
+            return { x: p.x * pulseScale, y: p.y * pulseScale, z: p.z * pulseScale };
           });
+
+          const proj = activePts.map((p) => project3D(p.x, p.y, p.z, cosY, sinY, cosX, sinX, cx, cy, radius, fov));
 
           // Draw 3D neural edges
           ctx.lineWidth = 0.85;
           for (let k = 0; k < edges.length; k++) {
             const a = proj[edges[k][0]], b = proj[edges[k][1]];
-            const depth = Math.max(0.08, Math.min(0.62, (1.4 - (a.z + b.z) * 0.5) * 0.32));
+            const depth = Math.max(0.08, Math.min(0.64, (1.45 - (a.z + b.z) * 0.5) * 0.33));
             ctx.strokeStyle = 'rgba(' + primaryRgb + ', ' + depth.toFixed(2) + ')';
             ctx.beginPath();
             ctx.moveTo(a.px, a.py);
@@ -3446,12 +4021,30 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
             ctx.stroke();
           }
 
-          // Draw depth-sorted glowing 3D nodes
+          // Draw real-time synaptic energy pulses racing along 3D edges
+          for (let pi = holoPulses.length - 1; pi >= 0; pi--) {
+            const pl = holoPulses[pi];
+            pl.p += pl.speed || 0.04;
+            if (pl.p >= 1 || !edges.length) {
+              holoPulses.splice(pi, 1);
+              continue;
+            }
+            const ed = edges[pl.idx % edges.length];
+            const a = proj[ed[0]], b = proj[ed[1]];
+            const px = a.px + (b.px - a.px) * pl.p;
+            const py = a.py + (b.py - a.py) * pl.p;
+            ctx.fillStyle = isLight ? 'rgba(5, 150, 105, 0.95)' : 'rgba(167, 243, 208, 0.96)';
+            ctx.beginPath();
+            ctx.arc(px, py, 2.7, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // Draw glowing 3D nodes
           for (let i = 0; i < proj.length; i++) {
             const p = proj[i];
-            const alpha = Math.max(0.2, Math.min(1, (1.5 - p.z) * 0.52));
-            const nr = Math.max(1.4, 2.8 * p.sc);
-            ctx.fillStyle = i % 6 === 0 ? 'rgba(' + secondaryRgb + ', ' + alpha.toFixed(2) + ')' : 'rgba(' + primaryRgb + ', ' + alpha.toFixed(2) + ')';
+            const alpha = Math.max(0.22, Math.min(1, (1.55 - p.z) * 0.54));
+            const nr = Math.max(1.4, 2.85 * p.sc);
+            ctx.fillStyle = i % 5 === 0 ? 'rgba(' + secondaryRgb + ', ' + alpha.toFixed(2) + ')' : 'rgba(' + primaryRgb + ', ' + alpha.toFixed(2) + ')';
             ctx.beginPath();
             ctx.arc(p.px, p.py, nr, 0, Math.PI * 2);
             ctx.fill();
@@ -3460,9 +4053,36 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
           if (!reducedMotion) holoAnimId = requestAnimationFrame(drawFrame);
         }
         drawFrame();
+
+        // Bind subtle real-time 3D card tilt on pointermove (resets cleanly on pointerdown/leave so clicks never shift)
+        document.querySelectorAll('.deck-btn-3d').forEach((card) => {
+          card.addEventListener('pointermove', (ev) => {
+            if (ev.pointerType === 'touch') return;
+            const r = card.getBoundingClientRect();
+            const nx = ((ev.clientX - r.left) / Math.max(1, r.width)) - 0.5;
+            const ny = ((ev.clientY - r.top) / Math.max(1, r.height)) - 0.5;
+            card.style.setProperty('--rx', (-ny * 7).toFixed(2) + 'deg');
+            card.style.setProperty('--ry', (nx * 7).toFixed(2) + 'deg');
+          });
+          const resetTilt = () => {
+            card.style.setProperty('--rx', '0deg');
+            card.style.setProperty('--ry', '0deg');
+          };
+          card.addEventListener('pointerleave', resetTilt);
+          card.addEventListener('pointerdown', resetTilt);
+        });
       }
 
       document.addEventListener('click', (e) => {
+        const modeBtn = e.target.closest('[data-holo-mode]');
+        if (modeBtn) {
+          state.holoMode = modeBtn.getAttribute('data-holo-mode') || 'neural';
+          document.querySelectorAll('[data-holo-mode]').forEach((b) => {
+            b.classList.toggle('active', b.getAttribute('data-holo-mode') === state.holoMode);
+          });
+          trigger3dEnergyBurst(10);
+          return;
+        }
         const copyBtn = e.target.closest('[data-copy-text]');
         if (copyBtn) {
           navigator.clipboard.writeText(copyBtn.getAttribute('data-copy-text'));
@@ -3472,7 +4092,7 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
         }
       });
 
-      // ---------------- MESSAGES & TRUE STREAMING RENDER ----------------
+      // ---------------- MESSAGES, EMBEDDED LIVE CLOUD APPS & TRUE STREAMING ----------------
       function renderSourcesStrip(sources) {
         if (!Array.isArray(sources) || !sources.length) return '';
         return '<div class="sources-strip">' + sources.map((s, i) =>
@@ -3483,26 +4103,42 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
         ).join('') + '</div>';
       }
 
+      function hydrateLiveAppFrames() {
+        document.querySelectorAll('iframe[data-live-app-idx]').forEach((frame) => {
+          const idx = Number(frame.getAttribute('data-live-app-idx'));
+          const art = state.messages[idx]?.failover?.artifact;
+          if (art?.code && frame.getAttribute('data-hydrated') !== '1') {
+            frame.srcdoc = art.code;
+            frame.setAttribute('data-hydrated', '1');
+          }
+        });
+      }
+
       function renderMessages() {
         if (!state.messages.length) {
-          const onlineLabel = navigator.onLine === false ? 'OFFLINE SHIELD' : 'CORE v5.0 · LIVE';
+          const onlineLabel = navigator.onLine === false ? 'OFFLINE SHIELD' : 'CORE v6.0 · LIVE';
+          const curMode = state.holoMode || 'neural';
           messagesContainer.innerHTML =
             '<div class="scifi-deck">' +
-              '<div class="holo-stage" id="holoStage" title="اسحب بإصبعك أو بالماوس لتدوير النواة ثلاثية الأبعاد">' +
+              '<div class="holo-stage" id="holoStage" title="اسحب بإصبعك أو بالماوس لتدوير المحاكاة ثلاثية الأبعاد أو اضغط لإرسال نبضة طاقة">' +
                 '<canvas id="neural3dCanvas"></canvas>' +
                 '<div class="holo-hud-top">' +
                   '<span class="holo-pill">' + onlineLabel + '</span>' +
-                  '<span class="holo-pill">7 MODELS · 14 SKILLS</span>' +
+                  '<span class="holo-pill">7 MODELS · 14 SKILLS · CLOUD HOST</span>' +
                 '</div>' +
-                '<div class="holo-hud-bottom">' +
-                  '<span>اسحب لتدوير النواة 3D</span>' +
+                '<div class="holo-mode-bar">' +
+                  '<button type="button" class="holo-mode-btn' + (curMode === 'neural' ? ' active' : '') + '" data-holo-mode="neural">نواة 3D</button>' +
+                  '<button type="button" class="holo-mode-btn' + (curMode === 'orbit' ? ' active' : '') + '" data-holo-mode="orbit">مدار ذكي</button>' +
+                  '<button type="button" class="holo-mode-btn' + (curMode === 'matrix' ? ' active' : '') + '" data-holo-mode="matrix">مصفوفة</button>' +
+                '</div>' +
+                '<div class="holo-hud-bottom" style="left:auto;">' +
                   '<span style="font-family:var(--font-mono);">YASSER ABBAS HAROON</span>' +
                 '</div>' +
               '</div>' +
 
               '<div class="deck-heading">' +
-                '<h2>مركز القيادة الذكي v5.0 · تنفيذ فوري للمهام</h2>' +
-                '<p>واجهة ثلاثية الأبعاد تفاعلية تجمع 7 نماذج عالمية، 14 مهارة استراتيجية وهندسية، استوديو صور FLUX و Leonardo HD، مخططات SVG حية، بحث ويب بالمصادر، وعمل أوفلاين متكامل.</p>' +
+                '<h2>نظام القيادة الذكي v6.0 · محاكاة 3D واستضافة تطبيقات حية</h2>' +
+                '<p>تُبنى التطبيقات والمواقع وتُستضاف تلقائياً برابط سحابي حي مباشر داخل المنصة، مع عزل الجلسات بين المهام الحالية والمنفّذة، 14 مهارة تخصصية، صور FLUX HD، وعمل أوفلاين.</p>' +
               '</div>' +
 
               '<div class="deck-grid-3d">' +
@@ -3510,6 +4146,12 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
                   '<div class="deck-btn-head"><span class="deck-icon-wrap"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></span><span class="deck-btn-badge">14 SKILLS</span></div>' +
                   '<span class="deck-btn-title">مركز المهارات</span>' +
                   '<span class="deck-btn-desc" dir="ltr">/SWOT · /PRICING · /PLAN · /SECURITY</span>' +
+                '</button>' +
+
+                '<button type="button" class="deck-btn-3d" data-starter-mode="code" data-starter="ابنِ لي تطبيق إدارة مهام ومشاريع متكاملاً بواجهة عربية عصرية ووضع ليلي وإحصائيات وحفظ البيانات، واستضفه برابط حي مباشر">' +
+                  '<div class="deck-btn-head"><span class="deck-icon-wrap"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg></span><span class="deck-btn-badge">LIVE HOST</span></div>' +
+                  '<span class="deck-btn-title">تطبيق مستضاف حي</span>' +
+                  '<span class="deck-btn-desc">بناء وتشغيل واستضافة برابط سحابي مباشر</span>' +
                 '</button>' +
 
                 '<button type="button" class="deck-btn-3d" data-jump-view="imageStudio">' +
@@ -3521,13 +4163,7 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
                 '<button type="button" class="deck-btn-3d" data-starter-mode="code" data-starter="/DIAGRAM ارسم مخططاً معمارياً تفاعلياً لنظام ذكاء اصطناعي سحابي مع CDN وبوابة API وقواعد بيانات ومحرك أوفلاين">' +
                   '<div class="deck-btn-head"><span class="deck-icon-wrap"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><path d="M10 6.5h4M17.5 10v4"/></svg></span><span class="deck-btn-badge">SVG LIVE</span></div>' +
                   '<span class="deck-btn-title">مخطط هندسي</span>' +
-                  '<span class="deck-btn-desc">مخططات معمارية وتدفقية تفاعلية جاهزة للتحميل</span>' +
-                '</button>' +
-
-                '<button type="button" class="deck-btn-3d" data-starter-mode="code" data-starter="اكتب لي لوحة متابعة مالية تفاعلية بملف HTML كامل تتضمن رسوماً بيانية وتبديل الوضع الليلي والنهاري">' +
-                  '<div class="deck-btn-head"><span class="deck-icon-wrap"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg></span><span class="deck-btn-badge">CANVAS</span></div>' +
-                  '<span class="deck-btn-title">تطبيق حي</span>' +
-                  '<span class="deck-btn-desc">برمجة وتشغيل ومعاينة تطبيقات HTML فوراً</span>' +
+                  '<span class="deck-btn-desc">مخططات معمارية وتدفقية تفاعلية قابلة للتكبير</span>' +
                 '</button>' +
 
                 '<button type="button" class="deck-btn-3d" data-jump-view="arena">' +
@@ -3561,6 +4197,7 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
         if (holoAnimId) { cancelAnimationFrame(holoAnimId); holoAnimId = null; }
         messagesContainer.innerHTML = state.messages.map((m, idx) => renderSingleMessage(m, idx)).join('');
         hydrateMediaWidgets();
+        hydrateLiveAppFrames();
         scrollToBottom();
       }
 
@@ -3580,9 +4217,29 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
           : '';
 
         const artifact = fo.artifact || null;
-        const artifactHtml = artifact
-          ? '<div class="artifact-card"><div class="artifact-card-info"><span class="artifact-card-title">' + escapeHtml(artifact.title || 'معاينة حية') + '</span><span class="artifact-card-sub">' + (artifact.printable ? 'مستند A4 جاهز للتصدير PDF' : 'تطبيق HTML حي') + '</span></div><button type="button" class="btn-open-artifact" data-open-artifact="' + idx + '">فتح</button></div>'
-          : '';
+        let artifactHtml = '';
+        if (artifact) {
+          const hostedUrl = artifact.liveUrl || artifact.shortUrl || '';
+          artifactHtml =
+            '<div class="live-app-card">' +
+              '<div class="live-app-bar">' +
+                '<div class="live-app-title">' +
+                  '<span class="live-cloud-pill">' + (hostedUrl ? 'مستضاف على السحابة · مباشر' : 'معاينة تفاعلية حية') + '</span>' +
+                  '<span>' + escapeHtml(artifact.title || 'تطبيق سحابي حي') + '</span>' +
+                '</div>' +
+                '<span style="font-size:11px; color:var(--text-muted);">' + (artifact.printable ? 'وثيقة A4 / PDF' : 'تطبيق كامل تفاعلي') + '</span>' +
+              '</div>' +
+              '<iframe class="live-app-frame" data-live-app-idx="' + idx + '" sandbox="allow-scripts allow-forms allow-modals" referrerpolicy="no-referrer" title="' + escapeAttr(artifact.title || 'App') + '"></iframe>' +
+              '<div class="live-app-actions">' +
+                (hostedUrl
+                  ? '<a class="btn-open-artifact" href="' + escapeAttr(hostedUrl) + '" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">فتح الرابط الحي المستقل ↗</a>' +
+                    '<button type="button" class="btn-ghost-sm accent" data-copy-text="' + escapeAttr(hostedUrl) + '">نسخ رابط الموقع</button>'
+                  : '') +
+                '<button type="button" class="btn-ghost-sm" data-open-artifact="' + idx + '">ملء الشاشة والكود</button>' +
+                '<button type="button" class="btn-ghost-sm" data-dl-artifact="' + idx + '">تحميل HTML</button>' +
+              '</div>' +
+            '</div>';
+        }
 
         let mediaHtml = '';
         if (m.mediaType === 'image' && m.mediaMeta?.imageUrl) {
@@ -3670,7 +4327,7 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
         const previewBtn = e.target.closest('[data-preview-code]');
         if (previewBtn) {
           const code = previewBtn.getAttribute('data-preview-code') || '';
-          if (code) openArtifactDrawer({ title: 'معاينة الكود الحية', code, printable: false });
+          if (code) openArtifactDrawer({ title: 'تطبيق تفاعلي حي', code, printable: false });
           return;
         }
         const starter = e.target.closest('[data-starter]');
@@ -3707,6 +4364,19 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
         if (artIdx !== null && artIdx !== undefined) {
           const msg = state.messages[Number(artIdx)];
           if (msg?.failover?.artifact) openArtifactDrawer(msg.failover.artifact);
+          return;
+        }
+        const dlArtIdx = e.target.closest('[data-dl-artifact]')?.getAttribute('data-dl-artifact');
+        if (dlArtIdx !== null && dlArtIdx !== undefined) {
+          const art = state.messages[Number(dlArtIdx)]?.failover?.artifact;
+          if (art?.code) {
+            const url = URL.createObjectURL(new Blob([art.code], { type: 'text/html;charset=utf-8' }));
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = (art.title || 'cloud-app').replace(/[^\\w\\u0600-\\u06FF-]+/g, '-') + '.html';
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(url), 3000);
+          }
           return;
         }
         const traceId = e.target.closest('[data-toggle-trace]')?.getAttribute('data-toggle-trace');
@@ -3802,13 +4472,17 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
         finally { btn.disabled = false; btn.textContent = old; }
       }
 
-      // ---------------- ARTIFACT DRAWER & SAFE PDF ----------------
+      // ---------------- ARTIFACT & LIVE CLOUD HOSTING DRAWER ----------------
       function openArtifactDrawer(artifact) {
         state.currentArtifact = artifact;
-        drawerTitle.textContent = artifact.title || 'معاينة حية';
+        drawerTitle.textContent = artifact.title || 'معاينة التطبيق الحي';
         drawerBody.classList.remove('show-code');
         artifactIframe.srcdoc = artifact.code;
         artifactCodePre.textContent = artifact.code;
+        const pubBtn = $('publishHostedBtn');
+        if (pubBtn) {
+          pubBtn.textContent = artifact.liveUrl ? 'فتح الرابط الحي ↗' : 'نشر رابط حي';
+        }
         artifactDrawer.classList.add('open');
       }
       function closeArtifactDrawer() { artifactDrawer.classList.remove('open'); artifactDrawer.classList.remove('fullscreen'); }
@@ -3816,6 +4490,40 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
       $('fullscreenDrawerBtn').addEventListener('click', () => artifactDrawer.classList.toggle('fullscreen'));
       $('tabPreviewBtn').addEventListener('click', () => drawerBody.classList.remove('show-code'));
       $('tabCodeBtn').addEventListener('click', () => drawerBody.classList.add('show-code'));
+      $('publishHostedBtn')?.addEventListener('click', async () => {
+        if (!state.currentArtifact?.code) return;
+        const btn = $('publishHostedBtn');
+        if (state.currentArtifact.liveUrl) {
+          navigator.clipboard?.writeText(state.currentArtifact.liveUrl).catch(() => {});
+          window.open(state.currentArtifact.liveUrl, '_blank', 'noopener');
+          return;
+        }
+        const old = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = 'جاري النشر...';
+        try {
+          const res = await apiFetch('/api/apps/publish', {
+            method: 'POST',
+            body: JSON.stringify({
+              projectId: state.activeProjectId || null,
+              title: state.currentArtifact.title || 'تطبيق سحابي حي',
+              htmlCode: state.currentArtifact.code,
+            }),
+          });
+          if (res?.app?.liveUrl) {
+            state.currentArtifact.liveUrl = res.app.liveUrl;
+            state.currentArtifact.shortUrl = res.app.shortUrl;
+            btn.textContent = 'فتح الرابط الحي ↗';
+            navigator.clipboard?.writeText(res.app.liveUrl).catch(() => {});
+            window.open(res.app.liveUrl, '_blank', 'noopener');
+          }
+        } catch (err) {
+          alert(err.message || 'تعذر نشر الرابط السحابي.');
+          btn.textContent = old;
+        } finally {
+          btn.disabled = false;
+        }
+      });
       $('copyArtifactBtn').addEventListener('click', () => {
         if (!state.currentArtifact) return;
         navigator.clipboard.writeText(state.currentArtifact.code);
@@ -3895,6 +4603,14 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
         const attachedFile = isRegenerate ? null : state.pendingFile;
         if ((!isRegenerate && !text && !attachedImage && !attachedFile) || state.sending) return;
 
+        const priorHistoryForSnapshot = state.activeProjectId
+          ? state.messages.slice(-16).map((m) => ({
+              role: m.role,
+              content: String(m.content || '').slice(0, 12000),
+              model: m.model || null,
+            }))
+          : [];
+
         state.sending = true;
         sendBtn.disabled = true;
 
@@ -3919,13 +4635,15 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
 
         const initStatusText = state.taskMode === 'image'
           ? 'جاري توليد الصورة عالية الدقة عبر FLUX / Leonardo...'
-          : state.webSearch
-            ? 'جاري البحث في الويب الحي وجمع المصادر...'
-            : attachedImage
-              ? 'جاري تحليل الصورة عبر نموذج الرؤية (Vision)...'
-              : state.deepThinking
-                ? 'جاري التفكير العميق وتحليل السؤال...'
-                : 'جاري اختيار أسرع نموذج متاح...';
+          : state.taskMode === 'code'
+            ? 'جاري بناء التطبيق وتجهيز رابط الاستضافة السحابي المباشر...'
+            : state.webSearch
+              ? 'جاري البحث في الويب الحي وجمع المصادر...'
+              : attachedImage
+                ? 'جاري تحليل الصورة عبر نموذج الرؤية (Vision)...'
+                : state.deepThinking
+                  ? 'جاري التفكير العميق وتحليل السؤال...'
+                  : 'جاري تنفيذ المهمة عبر أسرع نموذج متاح...';
 
         const liveWrap = document.createElement('div');
         liveWrap.id = 'liveStreamMsg';
@@ -3955,8 +4673,17 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
             return;
           }
 
+          const activeProjObj = state.activeProjectId ? state.projects.find((p) => p.id === state.activeProjectId) : null;
           const payload = {
             projectId: state.activeProjectId,
+            sessionSnapshot: activeProjObj
+              ? {
+                  title: activeProjObj.title,
+                  systemPrompt: activeProjObj.system_prompt || '',
+                  sessionStatus: activeProjObj.session_status || 'active',
+                  messages: priorHistoryForSnapshot,
+                }
+              : undefined,
             message: text,
             imageDataUrl: attachedImage,
             fileAttachment: attachedFile,
@@ -3975,7 +4702,7 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
 
           const res = await fetch('/api/chat/stream', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
             credentials: 'same-origin',
             body: JSON.stringify(payload),
           });
@@ -4036,6 +4763,15 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
 
           if (finalData) {
             state.activeProjectId = finalData.project.id;
+            const existingIdx = state.projects.findIndex((p) => p.id === finalData.project.id);
+            const projEntry = {
+              ...finalData.project,
+              session_status: finalData.project.session_status || (existingIdx >= 0 ? state.projects[existingIdx].session_status : 'active') || 'active',
+              updated_at: Date.now(),
+            };
+            if (existingIdx >= 0) state.projects[existingIdx] = projEntry;
+            else state.projects.unshift(projEntry);
+
             if (!isRegenerate) {
               state.messages.pop();
               state.messages.push(finalData.userMessage, finalData.assistantMessage);
@@ -4043,9 +4779,10 @@ export function renderStudioHtml({ turnstileSiteKey = '', allowPublicSignup = tr
               state.messages.push(finalData.assistantMessage);
             }
             renderMessages();
+            renderProjectsList();
+            renderSessionTabsBar();
             updateProjectToolbar();
             saveLocalHistoryBackup();
-            if (finalData.artifact) openArtifactDrawer(finalData.artifact);
             await Promise.all([loadProjects(), loadStatus()]);
           }
         } catch (err) {
