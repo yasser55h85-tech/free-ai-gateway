@@ -17,21 +17,30 @@ import {
 } from './providers.js';
 import { recordRpmUsage } from './rpm.js';
 import { getMasterSigningSecret, sanitizeErrorMessage } from './security.js';
-import { stripHostingExcuses, wrapSvgAsInteractiveHtml } from './app-host.js';
+import { repairAndEnhanceHtmlArtifact, stripHostingExcuses, wrapSvgAsInteractiveHtml } from './app-host.js';
 
 const AGENT_CORE_DIRECTIVE =
-  'أنت الوكيل الذكي المستقل في منصة Free AI Gateway v6.0 (تطوير Yasser Abbas Haroon). ' +
-  'لديك بيئة تنفيذ واستضافة سحابية حقيقية مدمجة مباشرةً في المنصة على Cloudflare Edge: ' +
+  'أنت المحرك الذكي في منصة Free AI Gateway v7.0 (تطوير Yasser Abbas Haroon). ' +
+  'لديك بيئة تنفيذ واستضافة سحابية مدمجة مباشرةً في المنصة على Cloudflare Edge: ' +
   '1) توليد الصور والخرائط والشعارات عالية الدقة (FLUX & Leonardo HD)، 2) البحث الحي على الويب بالمصادر، 3) تحليل الصور والملفات (Vision)، 4) بناء واستضافة وتشغيل تطبيقات الويب والمواقع والمخططات الهندسية والوثائق فوراً برابط استضافة سحابي مباشر (/app/:id) ومعاينة تفاعلية حية داخل المحادثة. ' +
   'قاعدة صارمة لا استثناء فيها: يُمنع منعاً باتاً القول «أعيش داخل بيئة معالجة» أو «ليس لدي خادم استضافة Web Hosting» أو «لا أستطيع رفع الملفات وإعطاءك رابط» أو «انسخ الكود واحفظه في ملف index.html» أو «لا أستطيع إنشاء صور». ' +
-  'عند طلب أي تطبيق أو موقع أو نظام أو أداة أو لوحة تحكم، اكتب التطبيق الكامل المتكامل داخل كتلة ```html ... ``` وستقوم المنصة تلقائياً بتشغيله واستضافته برابط سحابي حي مباشر للمستخدم. ' +
+  'عند طلب أي تطبيق أو موقع أو نظام أو أداة أو لوحة تحكم، اكتب التطبيق الكامل المتكامل القابل للتشغيل الفوري بدون أي اختصار داخل كتلة ```html ... ``` وستقوم المنصة تلقائياً بتشغيله واستضافته برابط سحابي حي مباشر للمستخدم. ' +
   'إذا طلب المستخدم صورة أو خارطة أو شعاراً أو تصميماً بصرياً أو سأل «أين الصورة»، أدرج في نهاية ردك السطر التالي حرفياً ليقوم المحرك بتوليد الصورة فوراً: [[TOOL:IMAGE|prompt_en=Detailed English visual prompt describing the exact image]]. ' +
-  'أجب دائماً باللغة العربية الواضحة والمباشرة والمنظمة (أو بلغة المستخدم) مع نتائج عملية قابلة للتشغيل فوراً.';
+  'التزم بالدقة العلمية والبرمجية العالية، وتجنب المقدمات الإنشائية والحشو.';
+
+const DEEP_REASONING_DIRECTIVE =
+  '[بروتوكول الاستدلال العميق والتدقيق الذاتي]\n' +
+  'قبل كتابة الإجابة النهائية، نفّذ داخل وسم <think>...</think> أربع خطوات مختصرة ودقيقة:\n' +
+  '1) تفكيك المطلوب والشروط الصريحة والضمنية.\n' +
+  '2) التحقق الرياضي والمنطقي والبرمجي خطوة بخطوة.\n' +
+  '3) فحص الحالات الحدية والأخطاء المحتملة وتصحيحها.\n' +
+  '4) هيكلة المخرج النهائي بأعلى وضوح وكفاءة.\n' +
+  'ثم قدّم بعد إغلاق </think> المخرج النهائي المتكامل مباشرةً بدون تكرار مسودة التفكير.';
 
 const STUDIO_SYSTEM_PROMPTS = {
   chat: `${AGENT_CORE_DIRECTIVE}\nقدّم إجابات دقيقة ومباشرة ومنظمة باستخدام العناوين والجداول والخطوات العملية والأكواد عند الحاجة. وإذا طلب المستخدم بناء تطبيق أو أداة عملية، قدّم ملف HTML كاملاً داخل \`\`\`html ... \`\`\` ليتم تشغيله واستضافته فوراً في المنصة.`,
   code:
-    `${AGENT_CORE_DIRECTIVE}\nأنت مهندس برمجيات ومعماري أنظمة خبير. عندما يطلب المستخدم صفحة ويب أو تطبيقاً متكاملاً أو نظام إدارة أو حاسبة أو لوحة تحكم أو خريطة تفاعلية، ابنِ ملف HTML كاملاً ومستقلاً يعمل فوراً داخل كتلة \`\`\`html ... \`\`\` بتصميم عصري متجاوب ودعم RTL وحفظ البيانات محلياً وتفاعل كامل دون أي اختصار، لأن المنصة تستضيفه وتشغّله تلقائياً برابط سحابي حي مباشر دون أن ينسخ المستخدم أي ملف يدوياً.`,
+    `${AGENT_CORE_DIRECTIVE}\nأنت مهندس برمجيات ومعماري أنظمة خبير. عندما يطلب المستخدم صفحة ويب أو تطبيقاً متكاملاً أو نظام إدارة أو حاسبة أو لوحة تحكم أو خريطة تفاعلية، ابنِ ملف HTML5 كاملاً ومستقلاً يعمل فوراً داخل كتلة \`\`\`html ... \`\`\` بتصميم نظيف متجاوب ودعم RTL وحفظ البيانات محلياً وتفاعل كامل ومعالجة أخطاء دون أي كود ناقص، لأن المنصة تستضيفه وتشغّله تلقائياً برابط سحابي حي مباشر.`,
   document:
     `${AGENT_CORE_DIRECTIVE}\nأنت مصمم وثائق وخبير موارد بشرية وكتابة تقارير رسمية. عند طلب سيرة ذاتية (CV) أو تقرير للطباعة بصيغة PDF، أنشئ صفحة HTML كاملة منسّقة لمقاس A4 داخل كتلة \`\`\`html ... \`\`\` مع @media print جاهزة للتصدير الفوري إلى PDF.`,
 };
@@ -45,12 +54,23 @@ export function extractToolImageDirective(text = '') {
   return { cleanText, imagePrompt: imagePrompt.length >= 4 ? imagePrompt : null };
 }
 
-function resolveSystemPrompt(taskType, personaId, webContextBlock = '', userMemoryBlock = '') {
+function resolveLanguageDirective(responseLang = 'auto') {
+  if (responseLang === 'en') {
+    return 'Language preference: Respond clearly and naturally in English (unless the user explicitly asks to translate into another language).';
+  }
+  if (responseLang === 'ar') {
+    return 'تفضيل اللغة: أجب دائماً باللغة العربية الفصحى الواضحة والسلسة (إلا إذا طلب المستخدم صراحةً لغة أخرى).';
+  }
+  return 'أجب بنفس لغة رسالة المستخدم (العربية الواضحة عند السؤال بالعربية، والإنجليزية الدقيقة عند السؤال بالإنجليزية).';
+}
+
+function resolveSystemPrompt(taskType, personaId, webContextBlock = '', userMemoryBlock = '', { deepThinking = false, responseLang = 'auto' } = {}) {
   let base = STUDIO_SYSTEM_PROMPTS[taskType] || STUDIO_SYSTEM_PROMPTS.chat;
   if (personaId && personaId !== 'general' && taskType === 'chat') {
     base = `${AGENT_CORE_DIRECTIVE}\n\n${getPersonaById(personaId).prompt}`;
   }
-  const sections = [base];
+  const sections = [base, resolveLanguageDirective(responseLang)];
+  if (deepThinking) sections.push(DEEP_REASONING_DIRECTIVE);
   if (userMemoryBlock) sections.push(userMemoryBlock);
   if (webContextBlock) sections.push(webContextBlock);
   return sections.join('\n\n');
@@ -63,14 +83,103 @@ function messagesContainImage(messages) {
   );
 }
 
-async function computeCacheKey({ messages, taskType, requestedModel, personaId = 'general', deepThinking = false }) {
+async function computeCacheKey({ messages, taskType, requestedModel, personaId = 'general', deepThinking = false, intelligenceMode = 'auto', responseLang = 'auto' }) {
   const nonSys = (messages || []).filter((m) => m.role !== 'system');
   if (nonSys.length !== 1 || nonSys[0].role !== 'user' || typeof nonSys[0].content !== 'string') {
     return null;
   }
   const prompt = nonSys[0].content.trim();
   if (prompt.length < 4 || prompt.length > 600) return null;
-  return sha256Hex(`v4|${taskType}|${requestedModel}|${personaId}|${deepThinking ? '1' : '0'}|${prompt.toLowerCase()}`);
+  return sha256Hex(`v7|${taskType}|${requestedModel}|${personaId}|${intelligenceMode}|${responseLang}|${deepThinking ? '1' : '0'}|${prompt.toLowerCase()}`);
+}
+
+/**
+ * Stage-1 Parallel Mixture-of-Agents (MoA) Proposer Gathering:
+ * Dispatches up to 3 distinct frontier models concurrently (or a fast draft pass if 1 model exists)
+ * and prepares a critical cross-verification synthesis context for the Lead Judge model.
+ */
+async function gatherMoaProposerDrafts({ candidates, preparedMessages, temperature, maxTokens, env, db }) {
+  const distinctModels = [];
+  const seenIds = new Set();
+  for (const m of candidates) {
+    if (!seenIds.has(m.id)) {
+      seenIds.add(m.id);
+      distinctModels.push(m);
+    }
+    if (distinctModels.length >= 3) break;
+  }
+
+  const proposerModels = distinctModels.length >= 2 ? distinctModels.slice(0, Math.min(3, distinctModels.length)) : distinctModels.slice(0, 1);
+  const proposerMaxTokens = Math.min(2600, Math.max(900, Math.floor(maxTokens * 0.6)));
+
+  const settled = await Promise.allSettled(
+    proposerModels.map(async (model) => {
+      const t0 = Date.now();
+      recordRpmUsage(model.id);
+      const res = await invokeTextModel(
+        model,
+        preparedMessages,
+        {
+          temperature: Math.max(0.2, Math.min(0.85, temperature)),
+          maxTokens: proposerMaxTokens,
+          timeoutMs: Math.min(model.timeoutMs || 22000, 16000),
+          deepThinking: false,
+        },
+        env
+      );
+      const ms = Date.now() - t0;
+      const parsed = splitReasoningTags(res.content, res.reasoning);
+      await db.incrementUsage(model.id, res.usage?.total_tokens || 0).catch(() => {});
+      return {
+        id: model.id,
+        label: model.label,
+        provider: model.providerLabel,
+        ms,
+        content: String(parsed.content || '').trim(),
+      };
+    })
+  );
+
+  const drafts = settled
+    .filter((s) => s.status === 'fulfilled' && s.value?.content)
+    .map((s) => s.value);
+
+  if (drafts.length === 0) {
+    return null;
+  }
+
+  const judgeModel = distinctModels[0];
+  const councilSummary = drafts.map((d, i) => `• المقترح ${i + 1}: ${d.label} (${d.provider} · ${d.ms}ms)`).join('\n');
+  const draftsPayload = drafts
+    .map((d, i) => `--- [مسودة الوكيل ${i + 1}: ${d.label}] ---\n${d.content.slice(0, 4800)}`)
+    .join('\n\n');
+
+  const synthesisInstruction =
+    drafts.length >= 2
+      ? `[مجلس ائتلاف النماذج المتعددة — Mixture-of-Agents Synthesis]\n` +
+        `لقد قامت ${drafts.length} نماذج مستقلة بحل طلب المستخدم بالتوازي:\n\n${draftsPayload}\n\n` +
+        `مهمتك بصفتك «كبير المحكّمين والمعماري الرئيسي»:\n` +
+        `1) قارن المسودات علمياً ومنطقياً وبرمجياً، واكتشف أي خطأ حسابي أو نقص أو كود غير مكتمل في أي مسودة.\n` +
+        `2) ادمج أقوى النقاط من جميع المسودات وأصلح أي ثغرة لتقديم **إجابة نهائية واحدة متكاملة ومتفوقة**.\n` +
+        `3) إذا كان المطلوب تطبيقاً أو موقعاً أو أداة، أخرج الكود الكامل المتكامل القابل للتشغيل داخل \`\`\`html ... \`\`\` دون أي اختصار.\n` +
+        `4) لا تذكر عبارة «في المسودة الأولى أو الثانية» للمستخدم؛ قدّم الناتج النهائي المصقول مباشرةً.`
+      : `[بروتوكول المراجعة الذاتية المزدوجة — Self-Critique & Synthesis]\n` +
+        `فيما يلي المسودة الأولية لحل طلب المستخدم:\n\n${draftsPayload}\n\n` +
+        `راجع هذه المسودة بصرامة علمية وهندسية، صحّح أي خطأ أو نقص أو حالة حدية، ثم أخرج النسخة النهائية الكاملة والأكثر دقة واحترافية مباشرةً دون الإشارة إلى وجود مسودة سابقة.`;
+
+  const synthesisMessages = [
+    ...preparedMessages.slice(0, -1),
+    preparedMessages[preparedMessages.length - 1],
+    { role: 'system', content: synthesisInstruction },
+  ];
+
+  return {
+    judgeModel,
+    drafts,
+    councilSummary,
+    synthesisMessages,
+    mode: drafts.length >= 2 ? 'multi-model-moa' : 'self-critique-moa',
+  };
 }
 
 export async function routeChatCompletion({
@@ -81,6 +190,8 @@ export async function routeChatCompletion({
   taskType = 'chat',
   personaId = 'general',
   deepThinking = false,
+  intelligenceMode = 'auto',
+  responseLang = 'auto',
   webContextBlock = '',
   userMemoryBlock = '',
   temperature = GATEWAY_CONFIG.defaultTemperature,
@@ -91,10 +202,20 @@ export async function routeChatCompletion({
 }) {
   const startedAt = Date.now();
   const hasImageAttachment = messagesContainImage(messages);
+  const effectiveDeep = Boolean(deepThinking) || intelligenceMode === 'deep' || intelligenceMode === 'moa';
+  const useMoa = intelligenceMode === 'moa' && !hasImageAttachment;
 
   let cacheKey = null;
-  if (enableCache && !hasImageAttachment && !webContextBlock && !userMemoryBlock) {
-    cacheKey = await computeCacheKey({ messages, taskType, requestedModel, personaId, deepThinking });
+  if (enableCache && !useMoa && !hasImageAttachment && !webContextBlock && !userMemoryBlock) {
+    cacheKey = await computeCacheKey({
+      messages,
+      taskType,
+      requestedModel,
+      personaId,
+      deepThinking: effectiveDeep,
+      intelligenceMode,
+      responseLang,
+    });
     if (cacheKey) {
       const cached = await db.getCachedResponse(cacheKey);
       if (cached && cached.content) {
@@ -143,11 +264,43 @@ export async function routeChatCompletion({
 
   let preparedMessages = Array.isArray(messages) ? [...messages] : [];
   if (injectStudioSystemPrompt && !preparedMessages.some((m) => m.role === 'system')) {
-    const sysPrompt = resolveSystemPrompt(taskType, personaId, webContextBlock, userMemoryBlock);
+    const sysPrompt = resolveSystemPrompt(taskType, personaId, webContextBlock, userMemoryBlock, {
+      deepThinking: effectiveDeep,
+      responseLang,
+    });
     preparedMessages = [{ role: 'system', content: sysPrompt }, ...preparedMessages];
-  } else if (webContextBlock || userMemoryBlock) {
-    const extra = [userMemoryBlock, webContextBlock].filter(Boolean).join('\n\n');
+  } else if (webContextBlock || userMemoryBlock || effectiveDeep) {
+    const extra = [
+      resolveLanguageDirective(responseLang),
+      effectiveDeep ? DEEP_REASONING_DIRECTIVE : '',
+      userMemoryBlock,
+      webContextBlock,
+    ]
+      .filter(Boolean)
+      .join('\n\n');
     preparedMessages = [{ role: 'system', content: extra }, ...preparedMessages];
+  }
+
+  let moaCouncil = null;
+  let finalTargetMessages = preparedMessages;
+  if (useMoa) {
+    const moaRes = await gatherMoaProposerDrafts({
+      candidates,
+      preparedMessages,
+      temperature,
+      maxTokens,
+      env,
+      db,
+    });
+    if (moaRes) {
+      finalTargetMessages = moaRes.synthesisMessages;
+      moaCouncil = {
+        mode: moaRes.mode,
+        judge: moaRes.judgeModel.label,
+        proposers: moaRes.drafts.map((d) => ({ id: d.id, label: d.label, provider: d.provider, ms: d.ms })),
+        summary: moaRes.councilSummary,
+      };
+    }
   }
 
   const attempts = [];
@@ -158,13 +311,16 @@ export async function routeChatCompletion({
     try {
       const result = await invokeTextModel(
         model,
-        preparedMessages,
-        { temperature, maxTokens, timeoutMs: model.timeoutMs, deepThinking },
+        finalTargetMessages,
+        { temperature, maxTokens, timeoutMs: model.timeoutMs, deepThinking: effectiveDeep },
         env
       );
 
       const latencyMs = Date.now() - t0;
       const parsed = splitReasoningTags(result.content, result.reasoning);
+      const mergedReasoning = moaCouncil
+        ? `[ائتلاف النماذج MoA — المحكّم: ${model.label}]\n${moaCouncil.summary}${parsed.reasoning ? '\n\n' + parsed.reasoning : ''}`
+        : parsed.reasoning;
 
       attempts.push({
         id: model.id,
@@ -189,11 +345,11 @@ export async function routeChatCompletion({
       return {
         id: `chatcmpl-${crypto.randomUUID().replace(/-/g, '').slice(0, 24)}`,
         content: cleanContent,
-        reasoning: parsed.reasoning,
+        reasoning: mergedReasoning,
         finishReason: result.finishReason || 'stop',
         usage: result.usage,
         model: model.id,
-        modelLabel: model.label,
+        modelLabel: moaCouncil ? `ائتلاف MoA (${moaCouncil.proposers.length} نماذج ← ${model.label})` : model.label,
         provider: model.provider,
         providerLabel: model.providerLabel,
         taskType,
@@ -203,6 +359,7 @@ export async function routeChatCompletion({
         skippedCount: attempts.filter((a) => !a.ok).length,
         cacheHit: false,
         artifact,
+        moaCouncil,
       };
     } catch (err) {
       const latencyMs = Date.now() - t0;
@@ -247,6 +404,8 @@ export async function routeChatCompletionStream({
   taskType = 'chat',
   personaId = 'general',
   deepThinking = false,
+  intelligenceMode = 'auto',
+  responseLang = 'auto',
   webContextBlock = '',
   userMemoryBlock = '',
   temperature = GATEWAY_CONFIG.defaultTemperature,
@@ -257,9 +416,19 @@ export async function routeChatCompletionStream({
 }) {
   const startedAt = Date.now();
   const hasImageAttachment = messagesContainImage(messages);
+  const effectiveDeep = Boolean(deepThinking) || intelligenceMode === 'deep' || intelligenceMode === 'moa';
+  const useMoa = intelligenceMode === 'moa' && !hasImageAttachment;
 
-  if (enableCache && !hasImageAttachment && !webContextBlock && !userMemoryBlock) {
-    const cacheKey = await computeCacheKey({ messages, taskType, requestedModel, personaId, deepThinking });
+  if (enableCache && !useMoa && !hasImageAttachment && !webContextBlock && !userMemoryBlock) {
+    const cacheKey = await computeCacheKey({
+      messages,
+      taskType,
+      requestedModel,
+      personaId,
+      deepThinking: effectiveDeep,
+      intelligenceMode,
+      responseLang,
+    });
     if (cacheKey) {
       const cached = await db.getCachedResponse(cacheKey);
       if (cached && cached.content) {
@@ -308,24 +477,56 @@ export async function routeChatCompletionStream({
 
   let preparedMessages = Array.isArray(messages) ? [...messages] : [];
   if (injectStudioSystemPrompt && !preparedMessages.some((m) => m.role === 'system')) {
-    const sysPrompt = resolveSystemPrompt(taskType, personaId, webContextBlock, userMemoryBlock);
+    const sysPrompt = resolveSystemPrompt(taskType, personaId, webContextBlock, userMemoryBlock, {
+      deepThinking: effectiveDeep,
+      responseLang,
+    });
     preparedMessages = [{ role: 'system', content: sysPrompt }, ...preparedMessages];
-  } else if (webContextBlock || userMemoryBlock) {
-    const extra = [userMemoryBlock, webContextBlock].filter(Boolean).join('\n\n');
+  } else if (webContextBlock || userMemoryBlock || effectiveDeep) {
+    const extra = [
+      resolveLanguageDirective(responseLang),
+      effectiveDeep ? DEEP_REASONING_DIRECTIVE : '',
+      userMemoryBlock,
+      webContextBlock,
+    ]
+      .filter(Boolean)
+      .join('\n\n');
     preparedMessages = [{ role: 'system', content: extra }, ...preparedMessages];
   }
 
+  let moaCouncil = null;
+  let finalTargetMessages = preparedMessages;
+  if (useMoa) {
+    const moaRes = await gatherMoaProposerDrafts({
+      candidates,
+      preparedMessages,
+      temperature,
+      maxTokens,
+      env,
+      db,
+    });
+    if (moaRes) {
+      finalTargetMessages = moaRes.synthesisMessages;
+      moaCouncil = {
+        mode: moaRes.mode,
+        judge: moaRes.judgeModel.label,
+        proposers: moaRes.drafts.map((d) => ({ id: d.id, label: d.label, provider: d.provider, ms: d.ms })),
+        summary: moaRes.councilSummary,
+      };
+    }
+  }
+
   const attempts = [];
-  const promptTokens = estimateTokens(preparedMessages);
+  const promptTokens = estimateTokens(finalTargetMessages);
 
   for (const model of candidates) {
     const t0 = Date.now();
     recordRpmUsage(model.id);
     try {
-      const tokenIterator = await invokeTextModelStream(
+      const upstreamIterator = await invokeTextModelStream(
         model,
-        preparedMessages,
-        { temperature, maxTokens, timeoutMs: model.timeoutMs, deepThinking },
+        finalTargetMessages,
+        { temperature, maxTokens, timeoutMs: model.timeoutMs, deepThinking: effectiveDeep },
         env
       );
       attempts.push({
@@ -336,10 +537,22 @@ export async function routeChatCompletionStream({
         ms: Date.now() - t0,
       });
 
+      const tokenIterator = moaCouncil
+        ? (async function* () {
+            yield {
+              delta: '',
+              reasoningDelta: `[ائتلاف النماذج MoA — المحكّم: ${model.label}]\n${moaCouncil.summary}\n\n`,
+            };
+            for await (const chunk of upstreamIterator) {
+              yield chunk;
+            }
+          })()
+        : upstreamIterator;
+
       return {
         id: `chatcmpl-${crypto.randomUUID().replace(/-/g, '').slice(0, 24)}`,
         model: model.id,
-        modelLabel: model.label,
+        modelLabel: moaCouncil ? `ائتلاف MoA (${moaCouncil.proposers.length} نماذج ← ${model.label})` : model.label,
         provider: model.provider,
         providerLabel: model.providerLabel,
         taskType,
@@ -347,6 +560,7 @@ export async function routeChatCompletionStream({
         promptTokens,
         attempts,
         skippedCount: attempts.filter((a) => !a.ok).length,
+        moaCouncil,
         tokenIterator,
       };
     } catch (err) {
@@ -438,6 +652,8 @@ export function extractInteractiveArtifact(content, taskType = 'chat') {
 
   if (isSvgOnly) {
     code = wrapSvgAsInteractiveHtml(code, cleanTitle);
+  } else {
+    code = repairAndEnhanceHtmlArtifact(code, cleanTitle);
   }
 
   return {

@@ -3,20 +3,20 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>العرض التقديمي التفاعلي — Free AI Gateway v6.0 | Yasser Abbas Haroon</title>
+  <title>العرض التقديمي التفاعلي — Free AI Gateway v7.0 | Yasser Abbas Haroon</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
       font-family: system-ui, -apple-system, 'Segoe UI', Tahoma, Arial, sans-serif;
-      background: #06100e;
-      color: #eef7f4;
+      background: #070d0c;
+      color: #eef6f3;
       line-height: 1.65;
       min-height: 100%;
     }
     .deck-shell {
       max-width: 1120px;
       margin: 0 auto;
-      padding: 16px 18px 28px;
+      padding: 16px 16px 32px;
       display: flex;
       flex-direction: column;
       gap: 16px;
@@ -25,27 +25,27 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
+      gap: 12px;
       padding: 12px 16px;
       border-radius: 16px;
-      background: #0b1916;
-      border: 1px solid rgba(16, 185, 129, 0.28);
+      background: #0c1513;
+      border: 1px solid rgba(148, 179, 168, 0.16);
       flex-wrap: wrap;
     }
-    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 14.5px; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 14.5px; }
     .mark {
-      width: 32px; height: 32px; border-radius: 9px;
-      background: linear-gradient(135deg, #10b981, #06b6d4);
-      color: #03110d; display: inline-flex; align-items: center; justify-content: center;
-      font-family: monospace; font-weight: 900;
+      width: 32px; height: 32px; border-radius: 8px;
+      background: #12201d; border: 1px solid rgba(16, 185, 129, 0.45);
+      color: #10b981; display: inline-flex; align-items: center; justify-content: center;
+      font-family: monospace; font-weight: 700;
     }
     .top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .btn {
-      padding: 7px 14px;
-      border-radius: 10px;
-      border: 1px solid rgba(16, 185, 129, 0.32);
-      background: #11241f;
-      color: #eef7f4;
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1px solid rgba(148, 179, 168, 0.22);
+      background: #12201d;
+      color: #eef6f3;
       font-weight: 700;
       font-size: 12.5px;
       cursor: pointer;
@@ -54,39 +54,38 @@
       align-items: center;
       gap: 6px;
     }
-    .btn.primary { background: #10b981; color: #03110d; border-color: transparent; }
+    .btn.primary { background: #10b981; color: #04130e; border-color: transparent; }
     .dots-bar {
       display: flex;
-      gap: 6px;
+      gap: 8px;
       overflow-x: auto;
-      padding-bottom: 2px;
+      padding-bottom: 4px;
     }
     .dot-tab {
       padding: 6px 12px;
-      border-radius: 999px;
-      border: 1px solid rgba(16, 185, 129, 0.22);
-      background: #0b1815;
-      color: #9bb8ae;
+      border-radius: 8px;
+      border: 1px solid rgba(148, 179, 168, 0.16);
+      background: #0c1513;
+      color: #98b3aa;
       font-size: 12px;
       font-weight: 700;
       cursor: pointer;
       white-space: nowrap;
     }
     .dot-tab.active {
-      background: rgba(16, 185, 129, 0.18);
-      color: #6ee7b7;
-      border-color: #10b981;
+      background: rgba(16, 185, 129, 0.14);
+      color: #10b981;
+      border-color: rgba(16, 185, 129, 0.45);
     }
     .slide-card {
       display: none;
       flex-direction: column;
-      gap: 18px;
-      padding: 26px 28px;
-      border-radius: 20px;
-      background: linear-gradient(160deg, #0b1916 0%, #091412 100%);
-      border: 1px solid rgba(16, 185, 129, 0.26);
-      box-shadow: 0 18px 42px -22px rgba(0, 0, 0, 0.75);
-      min-height: 470px;
+      gap: 16px;
+      padding: 24px;
+      border-radius: 16px;
+      background: #0c1513;
+      border: 1px solid rgba(148, 179, 168, 0.16);
+      min-height: 460px;
     }
     .slide-card.active, body.show-all .slide-card {
       display: flex;
@@ -96,23 +95,23 @@
       align-items: center;
       gap: 6px;
       width: fit-content;
-      padding: 4px 13px;
-      border-radius: 999px;
-      background: rgba(16, 185, 129, 0.15);
+      padding: 4px 12px;
+      border-radius: 8px;
+      background: rgba(16, 185, 129, 0.14);
       border: 1px solid rgba(16, 185, 129, 0.35);
-      color: #6ee7b7;
+      color: #10b981;
       font-size: 12px;
       font-weight: 700;
     }
-    h1 { font-size: clamp(24px, 3.6vw, 38px); font-weight: 900; line-height: 1.28; }
-    h2 { font-size: clamp(20px, 2.8vw, 29px); font-weight: 800; color: #daf9ee; }
-    p.lead { font-size: 15px; color: #9fbcb2; max-width: 850px; }
+    h1 { font-size: clamp(22px, 3.4vw, 34px); font-weight: 700; line-height: 1.3; }
+    h2 { font-size: clamp(19px, 2.6vw, 27px); font-weight: 700; color: #eef6f3; }
+    p.lead { font-size: 14.5px; color: #98b3aa; max-width: 840px; }
     .holo-hero {
       width: 100%;
-      height: 230px;
-      border-radius: 18px;
-      border: 1px solid rgba(16, 185, 129, 0.3);
-      background: radial-gradient(circle at 50% 50%, rgba(16, 185, 129, 0.2), rgba(6, 182, 212, 0.06) 55%, #071210 100%);
+      height: 224px;
+      border-radius: 16px;
+      border: 1px solid rgba(148, 179, 168, 0.2);
+      background: #09110f;
       position: relative;
       overflow: hidden;
       cursor: grab;
@@ -121,53 +120,53 @@
     .holo-caption {
       position: absolute;
       bottom: 10px;
-      left: 14px;
-      right: 14px;
+      left: 16px;
+      right: 16px;
       display: flex;
       justify-content: space-between;
       font-size: 11.5px;
-      color: #9fbcb2;
+      color: #98b3aa;
       pointer-events: none;
     }
-    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 13px; }
-    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 11px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
     .box {
-      background: #10221d;
-      border: 1px solid rgba(16, 185, 129, 0.22);
-      border-radius: 14px;
-      padding: 15px;
+      background: #12201d;
+      border: 1px solid rgba(148, 179, 168, 0.14);
+      border-radius: 12px;
+      padding: 16px;
       display: flex;
       flex-direction: column;
-      gap: 7px;
+      gap: 8px;
     }
-    .box h3 { font-size: 14.5px; font-weight: 800; color: #6ee7b7; }
-    .box p, .box li { font-size: 13px; color: #a7c4ba; }
-    .box ul { padding-right: 17px; display: flex; flex-direction: column; gap: 4px; }
-    .table-wrap { width: 100%; overflow-x: auto; border-radius: 14px; border: 1px solid rgba(16, 185, 129, 0.24); }
-    table { width: 100%; border-collapse: collapse; font-size: 13px; background: #0d1d19; min-width: 580px; }
-    th, td { padding: 10px 13px; border-bottom: 1px solid rgba(255, 255, 255, 0.06); text-align: right; }
-    th { background: #132923; color: #6ee7b7; font-weight: 800; }
-    td.hi { color: #6ee7b7; font-weight: 700; }
-    .arch-svg { width: 100%; height: auto; border-radius: 14px; border: 1px solid rgba(16, 185, 129, 0.25); background: #0a1714; padding: 10px; }
+    .box h3 { font-size: 14.5px; font-weight: 700; color: #10b981; }
+    .box p, .box li { font-size: 13px; color: #98b3aa; }
+    .box ul { padding-right: 18px; display: flex; flex-direction: column; gap: 4px; }
+    .table-wrap { width: 100%; overflow-x: auto; border-radius: 12px; border: 1px solid rgba(148, 179, 168, 0.16); }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; background: #0c1513; min-width: 580px; font-variant-numeric: tabular-nums; }
+    th, td { padding: 10px 14px; border-bottom: 1px solid rgba(148, 179, 168, 0.1); text-align: right; }
+    th { background: #12201d; color: #10b981; font-weight: 700; }
+    td.hi { color: #10b981; font-weight: 700; }
+    .arch-svg { width: 100%; height: auto; border-radius: 12px; border: 1px solid rgba(148, 179, 168, 0.18); background: #09110f; padding: 12px; }
     .bottom-nav {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
+      gap: 12px;
       padding: 12px 16px;
       border-radius: 16px;
-      background: #0b1916;
-      border: 1px solid rgba(16, 185, 129, 0.24);
+      background: #0c1513;
+      border: 1px solid rgba(148, 179, 168, 0.16);
       flex-wrap: wrap;
     }
     @media (max-width: 780px) {
-      .deck-shell { padding: 10px 10px 22px; }
-      .slide-card { padding: 18px 15px; min-height: auto; }
+      .deck-shell { padding: 12px 12px 24px; }
+      .slide-card { padding: 16px; min-height: auto; }
       .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
     }
     @media print {
-      body { background: #06100e; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      body { background: #070d0c; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
       .top-nav, .dots-bar, .bottom-nav { display: none !important; }
       .slide-card { display: flex !important; page-break-after: always; break-after: page; margin-bottom: 16px; }
     }
@@ -178,7 +177,7 @@
     <header class="top-nav">
       <div class="brand">
         <span class="mark">{I}</span>
-        <span>Free AI Gateway v6.0 — Yasser Abbas Haroon</span>
+        <span>Free AI Gateway v7.0 — Yasser Abbas Haroon</span>
       </div>
       <div class="top-actions">
         <button type="button" class="btn" id="toggleAllBtn">عرض كل الشرائح</button>
@@ -190,59 +189,59 @@
     <nav class="dots-bar" id="dotsBar"></nav>
 
     <!-- الشريحة 1 -->
-    <section class="slide-card active" data-title="1. الرؤية والنواة 3D">
-      <span class="pill">الإصدار السادس · AUTONOMOUS 3D COMMAND OS · v6.0</span>
-      <h1>نظام القيادة الذكي ثلاثي الأبعاد واستضافة التطبيقات الحية<br />Free AI Gateway v6.0</h1>
-      <p class="lead">منصة عربية موحّدة تجمع محاكاة ثلاثية الأبعاد تفاعلية، استضافة سحابية فورية للتطبيقات المولّدة برابط حي مباشر، عزل الجلسات بين المهام الحالية والمنفّذة، 7 نماذج ذكاء اصطناعي، 3 محركات صور HD، 14 مهارة تخصصية، وعمل أوفلاين بدون إنترنت.</p>
+    <section class="slide-card active" data-title="1. الواجهة الفضائية 3D">
+      <span class="pill">الإصدار السابع · SPATIAL 3D &amp; MOA ENGINE · v7.0</span>
+      <h1>الواجهة الفضائية البسيطة ثلاثية الأبعاد وائتلاف النماذج<br />Free AI Gateway v7.0</h1>
+      <p class="lead">تصميم فضائي نظيف يجمع شريطاً جانبياً ثلاثي الأبعاد مبتكراً (3D Orbital Spine)، مركز إعدادات موحّد للحساب واللغة والمظهر، ائتلاف النماذج المتعددة (Mixture-of-Agents MoA)، استضافة تطبيقات سحابية حية (/app/:id)، و18 مهارة هندسية واستراتيجية.</p>
       <div class="holo-hero" id="deckHoloStage">
         <canvas id="deck3dCanvas"></canvas>
         <div class="holo-caption">
-          <span>اسحب بالماوس أو اللمس لتدوير المحاكاة 3D · اضغط لإرسال نبضة طاقة</span>
-          <span style="font-family:monospace; direction:ltr;">CORE v6.0 · Yasser Abbas Haroon</span>
+          <span>اسحب بالماوس أو اللمس لتدوير المحاكاة الفضائية 3D</span>
+          <span style="font-family:monospace; direction:ltr;">SPATIAL v7.0 · Yasser Abbas Haroon</span>
         </div>
       </div>
-      <div style="font-size:12.5px; color:#9bb8ae;">© 2026 Yasser Abbas Haroon — جميع الحقوق محفوظة · الرابط المباشر: https://free-ai-gateway.yasser55h85.workers.dev</div>
+      <div style="font-size:12.5px; color:#98b3aa;">© 2026 Yasser Abbas Haroon — الرابط المباشر: https://free-ai-gateway.yasser55h85.workers.dev</div>
     </section>
 
     <!-- الشريحة 2 -->
-    <section class="slide-card" data-title="2. استضافة التطبيقات الحية">
-      <span class="pill">تنفيذ واستضافة حقيقية · بدون أعذار</span>
-      <h2>من الفكرة إلى تطبيق ويب مستضاف برابط مباشر خلال ثوانٍ</h2>
+    <section class="slide-card" data-title="2. ائتلاف النماذج MoA">
+      <span class="pill">كفاءة تتفوق على النموذج الفردي</span>
+      <h2>مجلس ائتلاف النماذج المتعددة (Mixture-of-Agents)</h2>
       <div class="grid-3">
         <div class="box">
-          <h3>1. بناء وتشغيل فوري داخل المحادثة</h3>
-          <p>عند طلب أي موقع أو نظام إدارة أو حاسبة أو لوحة بيانات، يبني المحرك التطبيق كاملاً ويعرضه شغّالاً مباشرةً داخل بطاقة معاينة تفاعلية في المحادثة دون الحاجة لنسخ الكود يدوياً.</p>
+          <h3>1. تشغيل متوازٍ لـ 3 نماذج رائدة</h3>
+          <p>في المهام المعقدة، يُرسل السؤال بالتوازي إلى 3 نماذج مستقلة (مثل Gemma 4 و Qwen 3.8 و GPT-OSS 120B) لاستخراج زوايا حل متعددة في نفس اللحظة.</p>
         </div>
         <div class="box">
-          <h3>2. رابط استضافة سحابي مستقل (/app/:id)</h3>
-          <p>يُنشر كل تطبيق تلقائياً على سحابة Cloudflare Edge برابط حي مباشر قابل للفتح بملء الشاشة والمشاركة الفورية، مع حزمة مضغوطة موقّعة تضمن استمرار الرابط بلا انقطاع.</p>
+          <h3>2. التحكيم والتدقيق المتقاطع</h3>
+          <p>يقارن نموذج التحكيم الرئيسي المسودات علمياً وبرمجياً، يكتشف الأخطاء الحسابية أو الحالات الحدية، ويدمج أقوى النقاط في إجابة واحدة مصقولة.</p>
         </div>
         <div class="box">
-          <h3>3. عزل أمني كامل (Sandboxed CSP)</h3>
-          <p>يعمل كل تطبيق مستضاف داخل بيئة معزولة آمنة تدعم الرسوم البيانية والتفاعل الكامل مع منع أي وصول إلى جلسات المستخدم أو مفاتيحه الخاصة.</p>
+          <h3>3. إصلاح ذاتي واستضافة تطبيقات حية</h3>
+          <p>تُفحص تطبيقات HTML5 المولّدة تلقائياً وتُنشر فوراً على مسار <code>/app/:id</code> داخل بيئة معزولة آمنة قابلة للمشاركة المباشرة.</p>
         </div>
       </div>
     </section>
 
     <!-- الشريحة 3 -->
-    <section class="slide-card" data-title="3. الجلسات وعزل المهام">
-      <span class="pill">إدارة الجلسات المتعددة</span>
-      <h2>عزل كامل بين المهام الحالية قيد التنفيذ والمهام المنفّذة</h2>
+    <section class="slide-card" data-title="3. الشريط الجانبي والإعدادات">
+      <span class="pill">بساطة وتنظيم هندسي</span>
+      <h2>شريط جانبي فضائي 3D + مركز إعدادات موحّد</h2>
       <div class="grid-2">
         <div class="box">
-          <h3>شريط الجلسات السريع + زر «+ محادثة جديدة»</h3>
+          <h3>الشريط الجانبي المداري ثلاثي الأبعاد (3D Orbital Spine)</h3>
           <ul>
-            <li>زر <strong>«+ محادثة جديدة»</strong> ظاهر دائماً في الشريط العلوي لبدء مهمة مستقلة فوراً بدون خلط السياق.</li>
-            <li>شريط تبويبات حي للجلسات المفتوحة يتيح التنقل بين عدة مشاريع متوازية بنقرة واحدة.</li>
-            <li>حفظ محلي وسحابي متزامن يحمي سجل كل جلسة وتطبيقاتها المنشورة من الضياع.</li>
+            <li>عمود عصبي حلزوني 3D حي يتفاعل مع القسم النشط وقابل للطي إلى شريط أيقونات عائم (76px).</li>
+            <li>يجمع كل الأقسام في مكان واحد واضح: المحادثة الذكية، استوديو الصور، ساحة المقارنة، تطبيقاتي السحابية، ومركز المهارات.</li>
+            <li>عزل كامل للجلسات بين <strong>الحالية</strong> و<strong>المنفّذة</strong> مع حقوق المالك في مكان واحد أسفل الشريط الجانبي.</li>
           </ul>
         </div>
         <div class="box">
-          <h3>تصنيف المهام: «الحالية» مقابل «المنفّذة ✓»</h3>
+          <h3>مركز الإعدادات الشامل (Settings Hub)</h3>
           <ul>
-            <li>زر <strong>«✓ تم التنفيذ»</strong> ينقل المهمة المكتملة فوراً إلى قسم <strong>المهام المنفّذة</strong> لإبقاء مساحة العمل الحالية نظيفة ومنظمة.</li>
-            <li>إمكانية إعادة فتح أي مهمة منفّذة أو استكمالها أو تصديرها بصيغة Markdown و PDF في أي وقت.</li>
-            <li>إخفاء زر تثبيت التطبيق تلقائياً بمجرد تثبيته على الهاتف أو الحاسوب.</li>
+            <li><strong>الحساب والدخول:</strong> تعديل الاسم والبريد وتغيير كلمة المرور وتبديل الحساب وتسجيل الدخول الدائم.</li>
+            <li><strong>المظهر و 3D:</strong> الوضع الداكن والنهاري والتلقائي، 4 ألوان هوية صلبة، وأنماط المحاكاة ثلاثية الأبعاد وحجم الخط.</li>
+            <li><strong>اللغة والذكاء:</strong> تبديل فوري بين العربية (RTL) والإنجليزية (LTR)، والتحكم بمستوى MoA وخزنة المفاتيح BYOK.</li>
           </ul>
         </div>
       </div>
@@ -250,73 +249,81 @@
 
     <!-- الشريحة 4 -->
     <section class="slide-card" data-title="4. المعمارية الهندسية">
-      <span class="pill">البنية المعمارية v6.0</span>
-      <h2>مخطط تدفق البيانات والاستضافة السحابية والأوفلاين</h2>
+      <span class="pill">معمارية v7.0</span>
+      <h2>مخطط ائتلاف النماذج والاستضافة السحابية والأوفلاين</h2>
       <svg class="arch-svg" viewBox="0 0 960 320" xmlns="http://www.w3.org/2000/svg">
-        <rect x="18" y="95" width="185" height="125" rx="14" fill="#102520" stroke="#10b981" stroke-width="1.6"/>
-        <text x="110" y="135" text-anchor="middle" fill="#eef7f4" font-size="14.5" font-weight="800">واجهة القيادة 3D v6.0</text>
-        <text x="110" y="160" text-anchor="middle" fill="#6ee7b7" font-size="12">جلسات حالية / منفّذة</text>
-        <text x="110" y="182" text-anchor="middle" fill="#9fbcb2" font-size="11.5">دخول دائم بدون كلمة مرور متكررة</text>
-        <text x="110" y="202" text-anchor="middle" fill="#9fbcb2" font-size="11">PWA ذكي يخفي زر التثبيت بعد التثبيت</text>
+        <rect x="18" y="95" width="185" height="125" rx="12" fill="#12201d" stroke="#10b981" stroke-width="1.5"/>
+        <text x="110" y="135" text-anchor="middle" fill="#eef6f3" font-size="14" font-weight="700">واجهة Spatial 3D v7.0</text>
+        <text x="110" y="160" text-anchor="middle" fill="#10b981" font-size="12">شريط جانبي 3D + إعدادات</text>
+        <text x="110" y="182" text-anchor="middle" fill="#98b3aa" font-size="11.5">عربية RTL / إنجليزية LTR</text>
+        <text x="110" y="202" text-anchor="middle" fill="#98b3aa" font-size="11">دخول دائم + عزل الجلسات</text>
 
-        <rect x="255" y="32" width="205" height="112" rx="14" fill="#112620" stroke="#10b981" stroke-width="1.5"/>
-        <text x="357" y="68" text-anchor="middle" fill="#6ee7b7" font-size="14" font-weight="800">بوابة Cloudflare Edge</text>
-        <text x="357" y="92" text-anchor="middle" fill="#9fbcb2" font-size="12">توقيع HMAC ثابت عبر كل النشرات</text>
-        <text x="357" y="114" text-anchor="middle" fill="#9fbcb2" font-size="11.5">14 مهارة + ذاكرة تعلّم ذاتي</text>
+        <rect x="255" y="32" width="205" height="112" rx="12" fill="#12201d" stroke="#10b981" stroke-width="1.5"/>
+        <text x="357" y="68" text-anchor="middle" fill="#10b981" font-size="14" font-weight="700">محرك التحكيم MoA Council</text>
+        <text x="357" y="92" text-anchor="middle" fill="#98b3aa" font-size="12">3 نماذج متوازية + دمج وتدقيق</text>
+        <text x="357" y="114" text-anchor="middle" fill="#98b3aa" font-size="11.5">18 مهارة + ذاكرة ذاتية</text>
 
-        <rect x="255" y="182" width="205" height="106" rx="14" fill="#1c1b11" stroke="#f59e0b" stroke-width="1.5"/>
-        <text x="357" y="218" text-anchor="middle" fill="#fbbf24" font-size="14" font-weight="800">محرك الأوفلاين المحلي</text>
-        <text x="357" y="242" text-anchor="middle" fill="#cbd5e1" font-size="12">بحث BM25 + حزمة معرفة عربية</text>
-        <text x="357" y="264" text-anchor="middle" fill="#cbd5e1" font-size="11.5">حاسبة رياضية + أرشيف الجلسات</text>
+        <rect x="255" y="182" width="205" height="106" rx="12" fill="#12201d" stroke="#f59e0b" stroke-width="1.5"/>
+        <text x="357" y="218" text-anchor="middle" fill="#f59e0b" font-size="14" font-weight="700">محرك الأوفلاين المحلي</text>
+        <text x="357" y="242" text-anchor="middle" fill="#98b3aa" font-size="12">بحث محلي + حزمة معرفة</text>
+        <text x="357" y="264" text-anchor="middle" fill="#98b3aa" font-size="11.5">حاسبة رياضية + أرشيف الجلسات</text>
 
-        <rect x="515" y="18" width="205" height="82" rx="12" fill="#0d211c" stroke="#06b6d4" stroke-width="1.3"/>
-        <text x="617" y="50" text-anchor="middle" fill="#eef7f4" font-size="13.5" font-weight="800">7 نماذج نص ورؤية وبرمجة</text>
-        <text x="617" y="73" text-anchor="middle" fill="#9fbcb2" font-size="11">Gemma 4 · Qwen 3.8 · GPT-OSS 120B</text>
+        <rect x="515" y="18" width="205" height="82" rx="12" fill="#12201d" stroke="#06b6d4" stroke-width="1.3"/>
+        <text x="617" y="50" text-anchor="middle" fill="#eef6f3" font-size="13.5" font-weight="700">أسطول النماذج والرؤية</text>
+        <text x="617" y="73" text-anchor="middle" fill="#98b3aa" font-size="11">Gemma 4 · Qwen 3.8 · GPT-OSS 120B</text>
 
-        <rect x="515" y="118" width="205" height="82" rx="12" fill="#0d211c" stroke="#10b981" stroke-width="1.3"/>
-        <text x="617" y="150" text-anchor="middle" fill="#eef7f4" font-size="13.5" font-weight="800">3 محركات صور وخرائط HD</text>
-        <text x="617" y="173" text-anchor="middle" fill="#9fbcb2" font-size="11">FLUX.1 Schnell · Lucid · Phoenix</text>
+        <rect x="515" y="118" width="205" height="82" rx="12" fill="#12201d" stroke="#10b981" stroke-width="1.3"/>
+        <text x="617" y="150" text-anchor="middle" fill="#eef6f3" font-size="13.5" font-weight="700">استوديو الصور 3D / HD</text>
+        <text x="617" y="173" text-anchor="middle" fill="#98b3aa" font-size="11">FLUX.1 Schnell · Lucid · Phoenix</text>
 
-        <rect x="515" y="218" width="205" height="82" rx="12" fill="#0d211c" stroke="#10b981" stroke-width="1.3"/>
-        <text x="617" y="250" text-anchor="middle" fill="#6ee7b7" font-size="13.5" font-weight="800">استضافة تطبيقات حية /app/:id</text>
-        <text x="617" y="273" text-anchor="middle" fill="#9fbcb2" font-size="11">روابط مباشرة + SVG + PDF A4</text>
+        <rect x="515" y="218" width="205" height="82" rx="12" fill="#12201d" stroke="#10b981" stroke-width="1.3"/>
+        <text x="617" y="250" text-anchor="middle" fill="#10b981" font-size="13.5" font-weight="700">استضافة حية /app/:id</text>
+        <text x="617" y="273" text-anchor="middle" fill="#98b3aa" font-size="11">إصلاح ذاتي للكود + عزل CSP</text>
 
-        <rect x="768" y="88" width="174" height="140" rx="14" fill="#112923" stroke="#10b981" stroke-width="1.6"/>
-        <text x="855" y="128" text-anchor="middle" fill="#6ee7b7" font-size="14" font-weight="800">مخرجات جاهزة للعمل</text>
-        <text x="855" y="154" text-anchor="middle" fill="#eef7f4" font-size="12">تطبيقات مستضافة حية</text>
-        <text x="855" y="176" text-anchor="middle" fill="#eef7f4" font-size="12">صور وخرائط وشعارات</text>
-        <text x="855" y="198" text-anchor="middle" fill="#eef7f4" font-size="12">مخططات هندسية وتقارير</text>
+        <rect x="768" y="88" width="174" height="140" rx="12" fill="#12201d" stroke="#10b981" stroke-width="1.5"/>
+        <text x="855" y="128" text-anchor="middle" fill="#10b981" font-size="14" font-weight="700">مخرجات تنفيذية</text>
+        <text x="855" y="154" text-anchor="middle" fill="#eef6f3" font-size="12">تطبيقات ويب مستضافة</text>
+        <text x="855" y="176" text-anchor="middle" fill="#eef6f3" font-size="12">تحليلات محكّمة متعدّدة</text>
+        <text x="855" y="198" text-anchor="middle" fill="#eef6f3" font-size="12">صور ومخططات ووثائق</text>
 
-        <path d="M203 140 L255 88 M203 180 L255 232 M460 75 L515 58 M460 92 L515 158 M460 112 L515 258 M720 58 L768 132 M720 158 L768 158 M720 258 L768 186" stroke="#10b981" stroke-width="1.7" fill="none"/>
+        <path d="M203 140 L255 88 M203 180 L255 232 M460 75 L515 58 M460 92 L515 158 M460 112 L515 258 M720 58 L768 132 M720 158 L768 158 M720 258 L768 186" stroke="#10b981" stroke-width="1.6" fill="none"/>
       </svg>
     </section>
 
     <!-- الشريحة 5 -->
     <section class="slide-card" data-title="5. المقارنة المعيارية">
       <span class="pill">مقارنة القدرات</span>
-      <h2>مقارنة Free AI Gateway v6.0 مع المنصات التجارية</h2>
+      <h2>مقارنة Free AI Gateway v7.0 مع المنصات العالمية</h2>
       <div class="table-wrap">
         <table>
           <thead>
-            <tr><th>المعيار</th><th>المنصات السحابية ($20)</th><th>أدوات التصميم والبرمجة</th><th>Free AI Gateway v6.0</th></tr>
+            <tr><th>المعيار</th><th>المنصات التقليدية</th><th>أدوات البرمجة المنفردة</th><th>Free AI Gateway v7.0</th></tr>
           </thead>
           <tbody>
-            <tr><td>استضافة التطبيقات المولّدة برابط حي</td><td>معاينة مؤقتة فقط</td><td>تتطلب حساب نشر خارجي</td><td class="hi">استضافة فورية مدمجة (/app/:id) + تشغيل داخل المحادثة</td></tr>
-            <tr><td>واجهة محاكاة 3D تفاعلية عربية</td><td>لا</td><td>لا</td><td class="hi">نواة عصبية 3D بـ 64 عقدة و3 أوضاع محاكاة</td></tr>
-            <tr><td>عزل المهام الحالية والمنفّذة</td><td>قائمة محادثات واحدة</td><td>محدود</td><td class="hi">تبويبات جلسات متعددة + عزل «الحالية» عن «المنفّذة ✓»</td></tr>
-            <tr><td>بقاء تسجيل الدخول دون طلب الباسورد</td><td>ينتهي دورياً</td><td>ينتهي دورياً</td><td class="hi">جلسة دائمة ثابتة عبر التحديثات حتى ضغط «خروج»</td></tr>
-            <tr><td>تعدد النماذج والصور والمهارات</td><td>نموذج واحد</td><td>برمجة فقط</td><td class="hi">7 نماذج + 3 محركات صور + 14 مهارة + Arena</td></tr>
-            <tr><td>العمل بدون إنترنت (Offline)</td><td>لا يعمل</td><td>لا يعمل</td><td class="hi">محرك أوفلاين محلي + حزمة معرفة + أرشيف جلسات</td></tr>
+            <tr><td>آلية التفكير والتحقق</td><td>نموذج منفرد واحد</td><td>نموذج منفرد واحد</td><td class="hi">ائتلاف MoA يجمع 3 نماذج بالتوازي مع تحكيم وتدقيق</td></tr>
+            <tr><td>تصميم الواجهة والشريط الجانبي</td><td>مسطّح تقليدي أو مزدحم</td><td>محرر أكواد معقد</td><td class="hi">واجهة فضائية 3D بسيطة + شريط مداري 3D وإعدادات موحّدة</td></tr>
+            <tr><td>استضافة التطبيقات المولّدة</td><td>معاينة مؤقتة</td><td>تتطلب نشر خارجي</td><td class="hi">استضافة سحابية حية فورية (/app/:id) مع قسم «تطبيقاتي»</td></tr>
+            <tr><td>اللغة والمظهر والحسابات</td><td>إعدادات محدودة</td><td>إنجليزية فقط غالباً</td><td class="hi">عربية RTL وإنجليزية LTR فورية + 4 ألوان هوية + إدارة حساب</td></tr>
+            <tr><td>المهارات التخصصية والأوفلاين</td><td>غير مدمجة</td><td>لا تدعم الأوفلاين</td><td class="hi">18 مهارة هندسية واستراتيجية + محرك عمل أوفلاين</td></tr>
           </tbody>
         </table>
       </div>
     </section>
 
     <!-- الشريحة 6 -->
-    <section class="slide-card" data-title="6. المهارات الـ 14">
+    <section class="slide-card" data-title="6. المهارات الـ 18">
       <span class="pill">مصفوفة الأوامر التخصصية</span>
-      <h2>14 مهارة استراتيجية وتسويقية وهندسية مدمجة</h2>
+      <h2>18 مهارة هندسية واستراتيجية وتسويقية مدمجة</h2>
       <div class="grid-4">
+        <div class="box">
+          <h3>الهندسة والأنظمة</h3>
+          <ul>
+            <li><strong>/MOA</strong> مجلس ائتلاف النماذج</li>
+            <li><strong>/ARCHITECTURE</strong> معمارية توسعية</li>
+            <li><strong>/BLUEPRINT</strong> هندسة MVP</li>
+            <li><strong>/SQL · /DIAGRAM · /SECURITY</strong></li>
+          </ul>
+        </div>
         <div class="box">
           <h3>الأعمال والاستراتيجية</h3>
           <ul>
@@ -334,43 +341,34 @@
           </ul>
         </div>
         <div class="box">
-          <h3>التخطيط والقرار</h3>
+          <h3>التخطيط والتعليم</h3>
           <ul>
-            <li><strong>/PLAN</strong> خطة تنفيذ مرحلية</li>
-            <li><strong>/DECIDE</strong> مصفوفة قرار</li>
+            <li><strong>/PLAN · /DECIDE</strong></li>
             <li><strong>/CRITIC · /MEETING</strong></li>
-          </ul>
-        </div>
-        <div class="box">
-          <h3>التعليم والهندسة</h3>
-          <ul>
             <li><strong>/TEACH · /QUIZ</strong></li>
-            <li><strong>/SECURITY</strong> تدقيق 27 بنداً</li>
-            <li><strong>/DIAGRAM</strong> مخطط SVG حي</li>
           </ul>
         </div>
       </div>
     </section>
 
     <!-- الشريحة 7 -->
-    <section class="slide-card" data-title="7. الأمان والدخول الدائم">
-      <span class="pill">الأمان والاعتمادية</span>
-      <h2>دخول ثابت بلا إعادة إدخال كلمة المرور + حماية 27 بنداً</h2>
+    <section class="slide-card" data-title="7. الأمان والحسابات">
+      <span class="pill">الأمان وإدارة الحسابات</span>
+      <h2>حسابات متعددة ودخول دائم وحماية من 27 طبقة</h2>
       <div class="grid-2">
         <div class="box">
-          <h3>كيف عالجنا طلب كلمة المرور المتكرر جذرياً؟</h3>
+          <h3>إدارة الحسابات والجلسات الدائمة</h3>
           <ul>
-            <li>تثبيت مفتاح التوقيع والتشفير عبر جميع عمليات التحديث والنشر بحيث لا تبطل الجلسات السابقة أبداً.</li>
-            <li>حفظ الجلسة الموقّعة بـ <strong>HMAC-SHA256</strong> في Cookie محمية لـ 400 يوم تتجدد تلقائياً مع مسار استعادة فوري لتطبيقات الهواتف المستقلة (PWA).</li>
-            <li>تشغيل فوري للواجهة دون إظهار شاشة الدخول حتى في وضع الأوفلاين طالما لم يضغط المستخدم زر «خروج».</li>
+            <li>تحديث الاسم والبريد الإلكتروني وكلمة المرور وتبديل الحساب مباشرةً من أيقونة الإعدادات.</li>
+            <li>جلسات موقّعة بـ <strong>HMAC-SHA256</strong> صامدة عبر تحديثات السحابة وتطبيقات الموبايل المثبتة دون طلب كلمة المرور مجدداً.</li>
+            <li>إبطال فوري للجلسة في الخادم عند اختيار «تسجيل الخروج».</li>
           </ul>
         </div>
         <div class="box">
-          <h3>ضوابط الأمان الصارمة</h3>
+          <h3>العزل الأمني وخزنة المفاتيح</h3>
           <ul>
-            <li>تشفير كلمات المرور بـ <strong>PBKDF2-SHA256</strong> (100,000 دورة) وخزنة BYOK بـ <strong>AES-256-GCM</strong>.</li>
-            <li>عزل صارم لملكية الجلسات والتطبيقات المنشورة لكل مستخدم مع حماية CSRF و HSTS و CSP.</li>
-            <li>إبطال فوري للجلسة في الخادم والمتصفح عند ضغط زر «خروج».</li>
+            <li>تشفير كلمات المرور بـ <strong>PBKDF2-SHA256</strong> وخزنة BYOK بـ <strong>AES-256-GCM</strong>.</li>
+            <li>عزل ملكية الجلسات والتطبيقات المنشورة لكل مستخدم (403 Forbidden لغير المالك) مع حماية CSRF و HSTS و CSP.</li>
           </ul>
         </div>
       </div>
@@ -379,24 +377,24 @@
     <!-- الشريحة 8 -->
     <section class="slide-card" data-title="8. التثبيت والحقوق">
       <span class="pill">التثبيت الذكي والملكية</span>
-      <h2>يعمل كتطبيق أصلي على Windows و Android و iPhone</h2>
+      <h2>يعمل كتطبيق مستقل على Windows و Android و iPhone</h2>
       <div class="grid-3">
         <div class="box">
           <h3>Windows 10 / 11</h3>
-          <p>مثبّت سطح مكتب مباشر (<code>/install/windows.bat</code>) أو تثبيت فوري كنافذة مستقلة من Edge و Chrome، مع اختفاء زر التثبيت تلقائياً بعد التثبيت.</p>
+          <p>مثبّت سطح مكتب مباشر (<code>/install/windows.bat</code>) أو تثبيت فوري من المتصفح، مع اختفاء زر التثبيت تلقائياً بعد التثبيت.</p>
         </div>
         <div class="box">
           <h3>Android</h3>
-          <p>تثبيت WebAPK كامل الشاشة من Chrome بأيقونة عالية الدقة ودعم العمل الأوفلاين والاختصارات السريعة.</p>
+          <p>تثبيت WebAPK كامل الشاشة من Chrome بأيقونة عالية الدقة ودعم العمل الأوفلاين.</p>
         </div>
         <div class="box">
           <h3>iPhone &amp; iPad</h3>
-          <p>إضافة إلى الشاشة الرئيسية من Safari مع حفظ الجلسة الدائمة والوضع الليلي والنهاري.</p>
+          <p>إضافة إلى الشاشة الرئيسية من Safari مع حفظ الجلسة الدائمة وتفضيلات اللغة والمظهر.</p>
         </div>
       </div>
-      <div class="box" style="border-color:#10b981;">
+      <div class="box" style="border-color:rgba(16, 185, 129, 0.45);">
         <h3>الملكية الفكرية وحقوق التطوير</h3>
-        <p>تم تصميم وتطوير وهندسة <strong>Free AI Gateway v6.0</strong> بالكامل لصالح <strong>Yasser Abbas Haroon</strong>.<br />Copyright (c) 2026 Yasser Abbas Haroon. All Rights Reserved.</p>
+        <p>تم تصميم وتطوير وهندسة <strong>Free AI Gateway v7.0</strong> بالكامل لصالح <strong>Yasser Abbas Haroon</strong>.<br />Copyright (c) 2026 Yasser Abbas Haroon. All Rights Reserved.</p>
       </div>
     </section>
 

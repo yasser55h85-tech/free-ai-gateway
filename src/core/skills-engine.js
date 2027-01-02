@@ -130,10 +130,46 @@ export const BUILTIN_SKILLS = [
     prompt:
       'نفّذ /DIAGRAM بإنشاء مخطط هندسي أو تدفّقي تفاعلي متقن داخل كتلة ```html ... ``` كاملة ومستقلة تستخدم رسوم SVG حادة وعالية الدقة بدعم العربية RTL وألوان زمردية داكنة عصرية، مع أسهم واضحة، تسميات دقيقة، أزرار تكبير/تصغير وزر تحميل SVG/PNG، وتفسير مختصر أسفل المخطط.',
   },
+  {
+    id: 'BLUEPRINT',
+    cmd: '/BLUEPRINT',
+    category: 'الهندسة والمخططات',
+    title: 'مخطط هندسة المنتج من 5 مراحل (MVP)',
+    placeholder: '/BLUEPRINT حوّل فكرة منصة حجز استشارات طبية إلى مواصفات MVP وجداول ومسارات API',
+    prompt:
+      'نفّذ /BLUEPRINT بمنهجية هندسة المنتجات من 5 مراحل: (1) المستخدم المستهدف والمشكلة الفعلية والحل المؤقت الحالي، (2) مصفوفة أولويات صارمة (الآن MVP / التالي / لاحقاً / خارج النطاق)، (3) رحلة المستخدم شاشة بشاشة مع معالجة الحالات الخمس (فارغ، تحميل، نجاح، خطأ، صلاحيات)، (4) مخطط الجداول الأساسي ومسارات الـ API ومعايير القبول، (5) سيناريو اختبار عملي مع 5 مستخدمين حقيقيين.',
+  },
+  {
+    id: 'ARCHITECTURE',
+    cmd: '/ARCHITECTURE',
+    category: 'الهندسة والأمان',
+    title: 'معمارية الأنظمة عالية التوسع (System Design)',
+    placeholder: '/ARCHITECTURE صمّم معمارية نظام محادثة فوري يتحمل 100 ألف مستخدم متزامن',
+    prompt:
+      'نفّذ /ARCHITECTURE كمهندس أنظمة موزعة: قدّم (1) تقدير السعة وحجم البيانات والطلبات في الثانية (RPS)، (2) طبقات النظام (CDN، موازن الحمل، بوابة API، الخدمات، الطوابير غير المتزامنة)، (3) تصميم التخزين والفهارس ومنع استعلامات N+1 واستراتيجية التخزين المؤقت (Redis)، (4) المرونة وقواطع الدائرة والنسخ الاحتياطي، (5) جدول المفاضلات الهندسية.',
+  },
+  {
+    id: 'SQL',
+    cmd: '/SQL',
+    category: 'الهندسة والأمان',
+    title: 'هندسة قواعد البيانات Postgres + RLS',
+    placeholder: '/SQL صمّم قاعدة بيانات Postgres لنظام فواتير متعدد الشركات مع عزل RLS كامل',
+    prompt:
+      'نفّذ /SQL كمهندس قواعد بيانات Postgres خبير: اكتب مخطط SQL نظيفاً وقابلاً للتشغيل يتضمن المفاتيح الأساسية والأجنبية، الفهارس المركبة للاستعلامات السريعة، وتفعيل عزل الصفوف الإلزامي (ALTER TABLE ... ENABLE ROW LEVEL SECURITY;) مع سياسات القراءة والكتابة الصارمة لكل جدول دون ترك أي جدول مكشوف.',
+  },
+  {
+    id: 'MOA',
+    cmd: '/MOA',
+    category: 'التفكير والتنفيذ',
+    title: 'مجلس ائتلاف النماذج المتعددة (Mixture-of-Agents)',
+    placeholder: '/MOA حلّل بعمق وحكّم عدة نماذج لحل مشكلة هندسية أو رياضية أو استراتيجية معقدة',
+    prompt:
+      'نفّذ /MOA بأعلى درجات الرصانة والتحقق المتقاطع: فكّك المسألة إلى أصولها العلمية والهندسية، دقّق الحسابات والافتراضات والحالات الحدية، وقدّم مخرجاً نهائياً موحّداً خالياً من التناقضات مع خطوات عملية قابلة للتنفيذ الفوري.',
+  },
 ];
 
 /**
- * Detects whether a user message starts with a built-in slash skill command (e.g. /SWOT, /DIAGRAM).
+ * Detects whether a user message starts with a built-in slash skill command (e.g. /SWOT, /DIAGRAM, /MOA).
  */
 export function resolveSlashSkill(promptText = '') {
   const src = String(promptText || '').trim();
@@ -141,11 +177,13 @@ export function resolveSlashSkill(promptText = '') {
   if (!m) return null;
   let key = m[1].toUpperCase();
   if (key === 'REPURPOS') key = 'REPURPOSE';
+  if (key === 'IDEA') key = 'BLUEPRINT';
   const skill = BUILTIN_SKILLS.find((s) => s.id === key);
   if (!skill) return null;
   return {
     skill,
     cleanedUserText: (m[2] || '').trim() || src,
     forceCodeArtifact: skill.id === 'DIAGRAM',
+    forceMoa: skill.id === 'MOA',
   };
 }

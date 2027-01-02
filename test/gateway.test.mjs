@@ -113,8 +113,8 @@ test('1. Health, PWA manifest, PNG icons, Windows installer, Service Worker, CSP
   assert.match(html, /dir="rtl"/);
   assert.match(html, /apple-mobile-web-app-capable/);
   assert.match(html, /\/apple-touch-icon\.png/);
-  assert.match(html, /installModal/);
-  assert.match(html, /themeToggleBtn/);
+  assert.match(html, /settingsInstallGroup/);
+  assert.match(html, /themeModePicker/);
   assert.match(html, /data-theme="light"/);
   assert.match(html, /Yasser Abbas Haroon/);
 
@@ -629,14 +629,14 @@ test('10. v3.0 Pro Image Studio (FLUX steps fix + Leonardo fallback), Cloudflare
   const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4, 5, 6, 7, 8]);
   const pngB64 = Buffer.from(pngBytes).toString('base64');
 
-  // Verify v5.0 UI markers & health version
+  // Verify v7.0 UI markers & health version
   const envBase = { GATEWAY_KEY: MASTER_KEY, ENCRYPTION_KEY: ENC_KEY };
   const health = await (await worker.fetch(makeReq('/api/health', { bearer: null }), envBase, {})).json();
-  assert.equal(health.version, '6.0.0');
+  assert.equal(health.version, '7.0.0');
 
   const html = await (await worker.fetch(makeReq('/', { bearer: null }), envBase, {})).text();
-  for (const marker of ['workspaceSwitcher', 'viewImageStudio', 'viewArena', 'webSearchToggle', 'deepThinkingToggle', 'accept="image/*"']) {
-    assert.ok(html.includes(marker), `v3.0 Studio HTML must include ${marker}`);
+  for (const marker of ['sidebarNav', 'viewImageStudio', 'viewArena', 'webSearchToggle', 'intelModeSelect', 'accept="image/*"']) {
+    assert.ok(html.includes(marker), `v7.0 Studio HTML must include ${marker}`);
   }
 
   // Track exact AI.run payloads to verify FLUX uses steps (never num_steps) and Vision keeps image_url
@@ -875,23 +875,23 @@ test('12. v4.0 Autonomous Agent: map/follow-up image classification, [[TOOL:IMAG
   assert.equal(toolData.assistantMessage.content.includes('[[TOOL:IMAGE'), false, 'Tool directive tag must be stripped from visible text');
 });
 
-test('13. v5.0 Sci-Fi 3D Neural Command Deck & 14-Skill Engine (/api/skills, /SWOT, /DIAGRAM)', async () => {
+test('13. v7.0 Spatial 3D Command Deck & 18-Skill Engine (/api/skills, /SWOT, /DIAGRAM, /MOA)', async () => {
   const envBase = { GATEWAY_KEY: MASTER_KEY, ENCRYPTION_KEY: ENC_KEY };
 
-  // A) /api/skills returns all 14 structured executive skills
+  // A) /api/skills returns all 18 structured executive & engineering skills
   const skillsRes = await worker.fetch(makeReq('/api/skills', { bearer: null }), envBase, {});
   assert.equal(skillsRes.status, 200);
   const skillsData = await skillsRes.json();
-  assert.equal(skillsData.version, '6.0.0');
-  assert.equal(skillsData.skills.length, 14);
-  for (const cmd of ['/SWOT', '/PRICING', '/PERSONA', '/ADCOPY', '/HOOKS', '/REPURPOSE', '/PLAN', '/DECIDE', '/CRITIC', '/TEACH', '/QUIZ', '/MEETING', '/SECURITY', '/DIAGRAM']) {
+  assert.equal(skillsData.version, '7.0.0');
+  assert.equal(skillsData.skills.length, 18);
+  for (const cmd of ['/SWOT', '/PRICING', '/PERSONA', '/ADCOPY', '/HOOKS', '/REPURPOSE', '/PLAN', '/DECIDE', '/CRITIC', '/TEACH', '/QUIZ', '/MEETING', '/SECURITY', '/DIAGRAM', '/BLUEPRINT', '/ARCHITECTURE', '/SQL', '/MOA']) {
     assert.ok(skillsData.skills.some((s) => s.cmd === cmd), `Missing skill ${cmd}`);
   }
 
-  // B) Studio HTML includes 3D Neural Core canvas, ordered 3D deck buttons, and 14-Skill modal
+  // B) Studio HTML includes 3D Neural Core canvas, 3D Orbital Sidebar canvas, ordered 3D deck buttons, and 18-Skill modal
   const html = await (await worker.fetch(makeReq('/', { bearer: null }), envBase, {})).text();
-  for (const marker of ['neural3dCanvas', 'deck-grid-3d', 'skillsModal', 'openSkillsToolbarBtn', 'تسجيل دخول دائم']) {
-    assert.ok(html.includes(marker), `v6.0 Studio HTML must include ${marker}`);
+  for (const marker of ['neural3dCanvas', 'sidebar3dCanvas', 'deck-grid-3d', 'skillsModal', 'openSkillsToolbarBtn', 'تسجيل دخول دائم']) {
+    assert.ok(html.includes(marker), `v7.0 Studio HTML must include ${marker}`);
   }
 
   // C) Invoking /SWOT injects the SWOT + TOWS framework into the model system prompt
@@ -915,7 +915,7 @@ test('13. v5.0 Sci-Fi 3D Neural Command Deck & 14-Skill Engine (/api/skills, /SW
   assert.ok(capturedSys.includes('/SWOT') && capturedSys.includes('TOWS'), '/SWOT command must inject SWOT + TOWS framework');
 });
 
-test('14. v6.0 Live Cloud App Hosting (/app/:id), Excuse Sanitizer, OWNER 403, PWA Session Replant & Logout Revocation, Multi-Session Isolation, and /presentation', async () => {
+test('14. v6.0/v7.0 Live Cloud App Hosting (/app/:id), Excuse Sanitizer, OWNER 403, PWA Session Replant & Logout Revocation, Multi-Session Isolation, and /presentation', async () => {
   resetMemoryStoreForTests();
   const env = {
     GATEWAY_KEY: MASTER_KEY,
@@ -1089,16 +1089,151 @@ test('14. v6.0 Live Cloud App Hosting (/app/:id), Excuse Sanitizer, OWNER 403, P
   );
   assert.equal(replayAfterLogout.status, 401, 'Logged-out session token MUST be rejected immediately');
 
-  // G) Live /presentation deck & v6.0 UI markers
+  // G) Live /presentation deck & v7.0 UI markers
   const presRes = await worker.fetch(makeReq('/presentation', { bearer: null }), env, {});
   assert.equal(presRes.status, 200);
   const presHtml = await presRes.text();
-  assert.ok(presHtml.includes('Free AI Gateway v6.0') && presHtml.includes('8. التثبيت والحقوق'), '/presentation must serve full 8-slide deck');
+  assert.ok(presHtml.includes('Free AI Gateway v7.0') && presHtml.includes('8. التثبيت والحقوق'), '/presentation must serve full 8-slide deck');
 
   const studioHtml = await (await worker.fetch(makeReq('/', { bearer: null }), env, {})).text();
   for (const marker of ['topNewChatBtn', 'sessionTabsBar', 'sessionFilterTabs', 'pwa-install-trigger', 'data-holo-mode="matrix"']) {
-    assert.ok(studioHtml.includes(marker), `v6.0 Studio HTML missing marker: ${marker}`);
+    assert.ok(studioHtml.includes(marker), `v7.0 Studio HTML missing marker: ${marker}`);
   }
+});
+
+test('15. v7.0 Minimalist 3D Spatial UI, Single-Place Sidebar Copyright, Unified Settings Account Profile/Password API, HTML Auto-Healing & Parallel Mixture-of-Agents (MoA) Council', async () => {
+  resetMemoryStoreForTests();
+  const invokedModels = [];
+  let synthesisPromptSeen = '';
+
+  const env = {
+    GATEWAY_KEY: MASTER_KEY,
+    ENCRYPTION_KEY: ENC_KEY,
+    AI: {
+      async run(apiModel, input) {
+        invokedModels.push(apiModel);
+        const sys = (input?.messages || []).map((m) => m.content || '').join('\n');
+        if (sys.includes('Mixture-of-Agents Synthesis')) {
+          synthesisPromptSeen = sys;
+          return {
+            choices: [
+              {
+                message: {
+                  role: 'assistant',
+                  content:
+                    '<think>تمت مقارنة المسودات الثلاث وتوحيد الحل الأمثل.</think>\n' +
+                    'النتيجة الموحّدة بعد تحكيم 3 نماذج:\n' +
+                    '```html\n<div id="healedApp"><h1>حاسبة هندسية محكّمة</h1><button>احسب</button></div>\n```',
+                },
+              },
+            ],
+          };
+        }
+        return {
+          choices: [
+            {
+              message: {
+                role: 'assistant',
+                content: `حل مقترح من النموذج ${apiModel}: خطوات هندسية دقيقة.`,
+              },
+            },
+          ],
+        };
+      },
+    },
+  };
+
+  // A) Verify Minimalist 3D Spatial UI & SINGLE-PLACE copyright strictly at bottom of sidebar
+  const studioHtml = await (await worker.fetch(makeReq('/', { bearer: null }), env, {})).text();
+  const bodyOnly = studioHtml.split('<body>')[1] || '';
+  const visibleMarkupBeforeScript = bodyOnly.split('<script>')[0] || '';
+  const copyrightMatches = visibleMarkupBeforeScript.match(/© 2026 Yasser Abbas Haroon/g) || [];
+  assert.equal(
+    copyrightMatches.length,
+    1,
+    'Copyright notice in visible Studio UI MUST appear in exactly ONE place (bottom of sidebar)'
+  );
+  assert.ok(visibleMarkupBeforeScript.includes('id="sidebarCopyright"'), 'Single copyright must live in #sidebarCopyright');
+
+  for (const id of ['sidebar3dCanvas', 'openSettingsBtn', 'settingsModal', 'setPane-account', 'setPane-appearance', 'setPane-language', 'setPane-intelligence', 'intelModeSelect', 'viewApps']) {
+    assert.ok(studioHtml.includes(id), `v7.0 Studio UI must include ${id}`);
+  }
+
+  // B) Verify User Account Profile Update (PATCH /api/user/profile) & Password Change (POST /api/user/password)
+  const regRes = await worker.fetch(
+    makeReq('/api/auth/register', {
+      bearer: null,
+      method: 'POST',
+      body: { displayName: 'مهندس أول', email: 'eng-v7@example.com', password: 'InitialPass123!', rememberMe: true },
+    }),
+    env,
+    {}
+  );
+  assert.equal(regRes.status, 201);
+  let userCookie = extractCookiePair(regRes);
+
+  const profRes = await worker.fetch(
+    makeReq('/api/user/profile', {
+      bearer: null,
+      cookie: userCookie,
+      method: 'PATCH',
+      body: { displayName: 'ياسر المهندس', email: 'yasser-v7-updated@example.com' },
+    }),
+    env,
+    {}
+  );
+  assert.equal(profRes.status, 200);
+  const profData = await profRes.json();
+  assert.equal(profData.user.displayName, 'ياسر المهندس');
+  assert.equal(profData.user.email, 'yasser-v7-updated@example.com');
+  assert.ok(profData.sessionRecoveryToken?.startsWith('fag_s1.'));
+  userCookie = extractCookiePair(profRes);
+
+  const passRes = await worker.fetch(
+    makeReq('/api/user/password', {
+      bearer: null,
+      cookie: userCookie,
+      method: 'POST',
+      body: { currentPassword: 'InitialPass123!', newPassword: 'UpdatedStrongPass777!' },
+    }),
+    env,
+    {}
+  );
+  assert.equal(passRes.status, 200);
+
+  const reloginRes = await worker.fetch(
+    makeReq('/api/auth/login', {
+      bearer: null,
+      method: 'POST',
+      body: { email: 'yasser-v7-updated@example.com', password: 'UpdatedStrongPass777!' },
+    }),
+    env,
+    {}
+  );
+  assert.equal(reloginRes.status, 200, 'User must be able to sign in with updated email and password');
+
+  // C) Verify Parallel Mixture-of-Agents (MoA) Council Synthesis + HTML Fragment Auto-Healing
+  const moaRes = await worker.fetch(
+    makeReq('/api/chat', {
+      bearer: null,
+      cookie: userCookie,
+      method: 'POST',
+      body: {
+        message: 'ابنِ حاسبة هندسية محكّمة عبر ائتلاف النماذج',
+        intelligenceMode: 'moa',
+        responseLang: 'ar',
+      },
+    }),
+    env,
+    {}
+  );
+  assert.equal(moaRes.status, 200);
+  const moaData = await moaRes.json();
+  assert.ok(invokedModels.length >= 4, 'MoA Council must invoke 3 parallel proposer models + 1 lead judge model');
+  assert.ok(synthesisPromptSeen.includes('مسودة الوكيل 1') && synthesisPromptSeen.includes('مسودة الوكيل 3'), 'Judge must receive all 3 parallel drafts');
+  assert.equal(moaData.assistantMessage.failover?.moaCouncil?.proposers?.length, 3);
+  assert.ok(moaData.artifact?.code?.includes('<!DOCTYPE html>') && moaData.artifact?.code?.includes('</html>'), 'HTML fragment must be auto-healed into complete valid HTML5 document');
+  assert.ok(moaData.artifact?.liveUrl?.includes(`/app/${moaData.artifact.appId}`), 'Auto-healed MoA app must be live hosted');
 });
 
 

@@ -158,7 +158,7 @@ export async function handleRequest(request, env, ctx) {
       'chcp 65001 >nul',
       'title Free AI Gateway — Windows Installer (Yasser Abbas Haroon)',
       'echo ------------------------------------------------------------------------',
-      'echo   Free AI Gateway v6.0 — Windows Desktop App Installer',
+      'echo   Free AI Gateway v7.0 — Windows Desktop App Installer',
       'echo   Copyright (c) 2026 Yasser Abbas Haroon. All Rights Reserved.',
       'echo ------------------------------------------------------------------------',
       'echo.',
@@ -299,7 +299,7 @@ export async function handleRequest(request, env, ctx) {
 
   if (method === 'GET' && path === '/sw.js') {
     const swCode = `
-const CACHE_NAME = 'fag-shell-v6.0';
+const CACHE_NAME = 'fag-shell-v7.0';
 const SHELL_URLS = ['/', '/presentation', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png', '/favicon.ico', '/api/offline-pack', '/api/skills'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(SHELL_URLS)).catch(() => {}));
@@ -651,7 +651,58 @@ self.addEventListener('fetch', (e) => {
       );
     }
 
-    // 6. USER SELF-SERVICE: PERSONAL OPENAI KEYS (fag_sk_*) & BYOK VAULT
+    // 6. USER SELF-SERVICE: PROFILE, PASSWORD, PERSONAL OPENAI KEYS (fag_sk_*) & BYOK VAULT
+
+    if (method === 'PATCH' && path === '/api/user/profile') {
+      const body = await parseJsonBody(request);
+      const displayName = typeof body?.displayName === 'string' ? body.displayName.trim().slice(0, 80) : undefined;
+      const email = typeof body?.email === 'string' ? cleanCredentialInput(body.email).toLowerCase() : undefined;
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        return errorResponse('صيغة البريد الإلكتروني غير صحيحة.', 400, 'invalid_email', corsHeaders);
+      }
+      const updatedUser = await db.updateUserProfile(currentUser.id, { displayName, email });
+      if (!updatedUser) return errorResponse('تعذر العثور على الحساب.', 404, 'not_found', corsHeaders);
+
+      const sess = await db.createSession(updatedUser, {
+        ip: clientIp,
+        userAgent: request.headers.get('User-Agent') || '',
+        ttlMs: 3650 * 24 * 60 * 60 * 1000,
+        persistent: true,
+      });
+      return jsonResponse(
+        {
+          ok: true,
+          user: updatedUser,
+          sessionRecoveryToken: sess.rawToken,
+        },
+        200,
+        {
+          ...corsHeaders,
+          'Set-Cookie': buildSessionCookie(sess.rawToken, request, PERSISTENT_COOKIE_MAX_AGE_SEC),
+        }
+      );
+    }
+
+    if (method === 'POST' && path === '/api/user/password') {
+      if (currentUser.id === 'owner-admin') {
+        return errorResponse('حساب المالك الرئيسي محمي بمفتاح GATEWAY_KEY في إعدادات السحابة.', 400, 'owner_key_managed', corsHeaders);
+      }
+      const body = await parseJsonBody(request);
+      const currentPassword = String(body?.currentPassword || '');
+      const newPassword = String(body?.newPassword || '');
+      if (newPassword.length < 8) {
+        return errorResponse('يجب أن تتكون كلمة المرور الجديدة من 8 أحرف على الأقل.', 400, 'weak_password', corsHeaders);
+      }
+      const fullRow = await db.findUserByEmail(currentUser.email);
+      if (fullRow && fullRow.password_hash && fullRow.password_hash !== 'stateless-session') {
+        if (!currentPassword || !(await verifyPassword(currentPassword, fullRow.password_hash))) {
+          return errorResponse('كلمة المرور الحالية غير صحيحة.', 401, 'invalid_current_password', corsHeaders);
+        }
+      }
+      const newHash = await hashPassword(newPassword);
+      await db.updateUserPassword(currentUser.id, newHash);
+      return jsonResponse({ ok: true }, 200, corsHeaders);
+    }
 
     if (method === 'GET' && path === '/api/user/keys') {
       const keys = await db.listUserApiKeys(currentUser.id);
@@ -1461,10 +1512,19 @@ self.addEventListener('fetch', (e) => {
       const personaId = String(body?.personaId || 'general');
       const deepThinking = Boolean(body?.deepThinking);
       const slashSkillMatch = resolveSlashSkill(effectivePrompt);
+      const requestedIntel = String(body?.intelligenceMode || (body?.moaCouncil ? 'moa' : deepThinking ? 'deep' : 'auto'));
+      const intelligenceMode = slashSkillMatch?.forceMoa
+        ? 'moa'
+        : ['auto', 'deep', 'moa'].includes(requestedIntel)
+        ? requestedIntel
+        : 'auto';
+      const responseLang = ['auto', 'ar', 'en'].includes(String(body?.responseLang || ''))
+        ? String(body.responseLang)
+        : 'auto';
       const effectiveTaskType = slashSkillMatch?.forceCodeArtifact ? 'code' : intentInfo.intent;
       const wantWebSearch = (Boolean(body?.webSearch) || Boolean(intentInfo.autoWebSearch)) && !storedVision;
 
-      // Self-Learning Personal Memory + Active 14-Skill Playbook context (sanitized, bounded)
+      // Self-Learning Personal Memory + Active 18-Skill Playbook context (sanitized, bounded)
       const memItems = Array.isArray(body?.userMemory)
         ? body.userMemory
             .map((x) => String(x || '').trim().slice(0, 200))
@@ -1515,6 +1575,8 @@ self.addEventListener('fetch', (e) => {
           taskType: effectiveTaskType,
           personaId,
           deepThinking,
+          intelligenceMode,
+          responseLang,
           webContextBlock,
           userMemoryBlock,
           temperature: body?.temperature,
@@ -1539,6 +1601,7 @@ self.addEventListener('fetch', (e) => {
                     providerLabel: streamMeta.providerLabel,
                     skippedCount: streamMeta.skippedCount,
                     attempts: streamMeta.attempts,
+                    moaCouncil: streamMeta.moaCouncil || null,
                     usedByok: hasByok,
                     webSources,
                   })}\n\n`
@@ -1626,6 +1689,7 @@ self.addEventListener('fetch', (e) => {
                   skippedCount: streamMeta.skippedCount,
                   attempts: streamMeta.attempts,
                   reasoning: parsed.reasoning,
+                  moaCouncil: streamMeta.moaCouncil || null,
                   artifact,
                   webSources,
                   usedByok: hasByok,
@@ -1656,6 +1720,7 @@ self.addEventListener('fetch', (e) => {
                     assistantMessage,
                     artifact,
                     webSources,
+                    moaCouncil: streamMeta.moaCouncil || null,
                   })}\n\n`
                 )
               );
@@ -1694,13 +1759,15 @@ self.addEventListener('fetch', (e) => {
         taskType: effectiveTaskType,
         personaId,
         deepThinking,
+        intelligenceMode,
+        responseLang,
         webContextBlock,
         userMemoryBlock,
         temperature: body?.temperature,
         maxTokens: body?.maxTokens,
         allowFallbackOnManual: body?.allowFallback !== false,
         injectStudioSystemPrompt: !project.system_prompt,
-        enableCache: !regenerate && !project.system_prompt && !wantWebSearch && !userMemoryBlock,
+        enableCache: !regenerate && !project.system_prompt && !wantWebSearch && !userMemoryBlock && intelligenceMode !== 'moa',
       });
 
       const toolImg = extractToolImageDirective(completion.content);
@@ -1763,6 +1830,7 @@ self.addEventListener('fetch', (e) => {
           skippedCount: completion.skippedCount,
           attempts: completion.attempts,
           reasoning: completion.reasoning,
+          moaCouncil: completion.moaCouncil || null,
           artifact: publishedSyncArtifact,
           webSources,
           cacheHit: Boolean(completion.cacheHit),

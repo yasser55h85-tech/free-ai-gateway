@@ -393,6 +393,58 @@ export function createRepository(env) {
       await d1.prepare('UPDATE users SET last_login_at = ? WHERE id = ?').bind(now, userId).run().catch(() => {});
     },
 
+    async updateUserProfile(userId, { displayName, email } = {}) {
+      const cleanName = typeof displayName === 'string' && displayName.trim() ? displayName.trim().slice(0, 80) : null;
+      const cleanEmail =
+        typeof email === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
+          ? email.trim().toLowerCase()
+          : null;
+
+      if (!d1) {
+        let u = mem.users.get(userId);
+        if (!u && userId === OWNER_USER_ID) {
+          await this.ensureOwnerAdmin(cleanEmail || '');
+          u = mem.users.get(OWNER_USER_ID);
+        }
+        if (!u) return null;
+        if (cleanEmail && cleanEmail !== u.email) {
+          for (const other of mem.users.values()) {
+            if (other.id !== userId && other.email === cleanEmail) {
+              throw Object.assign(new Error('البريد الإلكتروني مستخدم بالفعل لحساب آخر.'), { status: 409 });
+            }
+          }
+          u.email = cleanEmail;
+        }
+        if (cleanName) u.display_name = cleanName;
+        return sanitizeUser(u);
+      }
+
+      if (cleanEmail) {
+        const dup = await d1.prepare('SELECT id FROM users WHERE email = ? AND id != ?').bind(cleanEmail, userId).first();
+        if (dup) throw Object.assign(new Error('البريد الإلكتروني مستخدم بالفعل لحساب آخر.'), { status: 409 });
+      }
+      if (cleanName && cleanEmail) {
+        await d1.prepare('UPDATE users SET display_name = ?, email = ? WHERE id = ?').bind(cleanName, cleanEmail, userId).run();
+      } else if (cleanName) {
+        await d1.prepare('UPDATE users SET display_name = ? WHERE id = ?').bind(cleanName, userId).run();
+      } else if (cleanEmail) {
+        await d1.prepare('UPDATE users SET email = ? WHERE id = ?').bind(cleanEmail, userId).run();
+      }
+      return this.findUserById(userId);
+    },
+
+    async updateUserPassword(userId, newPasswordHash) {
+      if (!newPasswordHash) return false;
+      if (!d1) {
+        const u = mem.users.get(userId);
+        if (!u) return false;
+        u.password_hash = newPasswordHash;
+        return true;
+      }
+      const res = await d1.prepare('UPDATE users SET password_hash = ? WHERE id = ?').bind(newPasswordHash, userId).run();
+      return Boolean(res?.meta?.changes ?? true);
+    },
+
     // ---------------- SESSIONS (HttpOnly Cookies) ----------------
 
     async createSession(userOrId, { ip = '', userAgent = '', ttlMs = 3650 * 24 * 60 * 60 * 1000, persistent = true } = {}) {

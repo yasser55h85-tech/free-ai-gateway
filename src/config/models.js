@@ -3,16 +3,16 @@
 
 export const GATEWAY_CONFIG = {
   brandName: 'Free AI Gateway',
-  brandSubtitle: 'نظام القيادة الذكي ثلاثي الأبعاد · v6.0',
+  brandSubtitle: 'الواجهة الفضائية ثلاثية الأبعاد وائتلاف النماذج · v7.0',
   author: 'Yasser Abbas Haroon',
   copyright: '© 2026 Yasser Abbas Haroon — جميع الحقوق محفوظة',
-  version: '6.0.0',
+  version: '7.0.0',
   defaultTimeoutMs: 28000,
   maxContextMessages: 24,
   maxContextChars: 56000,
   maxRequestBytes: 8 * 1024 * 1024, // 8 MB to support high-res compressed photos & multi-file docs
   defaultTemperature: 0.7,
-  defaultMaxTokens: 4096,
+  defaultMaxTokens: 6144,
 };
 
 /**
